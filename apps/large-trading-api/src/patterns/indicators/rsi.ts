@@ -1,10 +1,15 @@
 import { Bar, RsiValues } from '@shared';
 
 export function stepRsi(bars: Bar[], period: number): void {
-  const index: number = bars.length - 1;
+  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
+  if (bars.at(-1)?.indicators?.rsi === undefined) calcRsi(bars, period, bars.length - 2);
+  calcRsi(bars, period, bars.length - 1);
+}
+
+function calcRsi(bars: Bar[], period: number, index: number): void {
   if (index < period) return;
 
-  const previousRsi: RsiValues | undefined = bars.at(-2)?.indicators?.rsi;
+  const previousRsi: RsiValues | undefined = bars[index - 1]?.indicators?.rsi;
   let avgGain: number = 0;
   let avgLoss: number = 0;
 

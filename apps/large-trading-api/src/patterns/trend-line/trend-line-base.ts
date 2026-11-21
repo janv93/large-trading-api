@@ -77,6 +77,7 @@ export default abstract class TrendLineBase extends Base {
   }
 
   // a price within floating-point noise of the line touches it rather than crossing it
+  // does not account for gap cases. if breakthrough occurred during gap, it still sets it in the current bar
   protected isPriceCrossingTrendLine(bars: Bar[], trendLine: TrendLine, index: number): boolean {
     const linePrice: number = trendLine.function.getY(index);
     const tolerance: number = 1e-9 * Math.abs(linePrice);

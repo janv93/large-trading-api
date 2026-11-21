@@ -14,7 +14,10 @@ import {
   createSignal,
 } from '@shared';
 import TrendLineController from '../../patterns/trend-line/trend-line';
+import Ema from '../../strategies/ema';
+import Macd from '../../strategies/macd';
 import MeanReversion from '../../strategies/mean-reversion';
+import Rsi from '../../strategies/rsi';
 import RsiDivergence from '../../strategies/rsi-divergence';
 import Backtester from '../backtester/backtester';
 import LiveWorkerLifecycle from './worker-lifecycle';
@@ -603,6 +606,87 @@ describe('live worker lifecycle', () => {
     expect(continued.backtest.openPositionSize).toBeCloseTo(95 / 70);
     expect(stepSetSignals).toHaveBeenCalledTimes(strategyCallsAtCompletion);
   });
+
+  it.each([
+    {
+      name: 'EMA',
+      Strategy: Ema,
+      params: { periodOpen: 1, periodClose: 2 },
+      prices: [100, 102, 104],
+      signalPrice: 101,
+      signal: Signal.Sell,
+      close: 110,
+      nextPrice: 109,
+    },
+    {
+      name: 'RSI',
+      Strategy: Rsi,
+      params: { length: 2 },
+      prices: [100, 102, 101],
+      signalPrice: 90,
+      signal: Signal.Buy,
+      close: 110,
+      nextPrice: 109,
+    },
+    {
+      name: 'MACD',
+      Strategy: Macd,
+      params: { fast: 1, slow: 2, signal: 2 },
+      prices: [100, 100, 100, 103, 109],
+      signalPrice: 115,
+      signal: Signal.Sell,
+      close: 120,
+      nextPrice: 121,
+    },
+  ])(
+    'corrects the frozen $name baseline on the next bar without replaying trades',
+    async ({ Strategy, params, prices, signalPrice, signal, close, nextPrice }) => {
+      const strategy = new Strategy();
+      const stepSetSignals = jest.spyOn(strategy, 'stepSetSignals');
+      const backtester = new Backtester();
+      const stepBacktester = jest.spyOn(backtester, 'stepCalcBacktestPerformance');
+      const lifecycle: LiveWorkerLifecycle = createLifecycle(strategy, backtester, params);
+      await lifecycle.initialize(prices.map((price, index) => createBar(index * 60_000, price)));
+
+      const completed: Bar = await lifecycle.processTick(signalPrice);
+      expect(completed.backtest.signals).toContainEqual(expect.objectContaining({ signal, price: signalPrice }));
+      expect(stepSetSignals.mock.calls.at(-1)![1].barDone).toBe(true);
+      const frozenIndicators = structuredClone(completed.indicators);
+      const strategyCalls: number = stepSetSignals.mock.calls.length;
+
+      await lifecycle.processTick(close);
+      expect(stepSetSignals).toHaveBeenCalledTimes(strategyCalls);
+      expect(completed.indicators).toEqual(frozenIndicators);
+      const completedBacktest = structuredClone(completed.backtest);
+      const backtesterCalls: number = stepBacktester.mock.calls.length;
+
+      jest.spyOn(Date, 'now').mockReturnValue(completed.times.open + 60_000);
+      expect(lifecycle.finalizeBar()).toBe(completed);
+      expect(completed.prices.close).toBe(close);
+      expect(completed.indicators).toEqual(frozenIndicators);
+      expect(stepSetSignals).toHaveBeenCalledTimes(strategyCalls);
+      expect(stepBacktester).toHaveBeenCalledTimes(backtesterCalls);
+
+      const next: Bar = await lifecycle.processTick(nextPrice);
+      expect(stepSetSignals).toHaveBeenCalledTimes(strategyCalls + 1);
+      expect(stepBacktester).toHaveBeenCalledTimes(backtesterCalls + 1);
+      expect(completed.backtest).toEqual(completedBacktest);
+      expect(completed.indicators).not.toEqual(frozenIndicators);
+
+      const historicalStrategy = new Strategy();
+      const historicalState: LiveStrategyState = {};
+      const historicalBars: Bar[] = [];
+
+      [...prices, close, nextPrice].forEach((price, index) => {
+        historicalBars.push(createBar(index * 60_000, price));
+        historicalState.barDone = false;
+        historicalStrategy.stepSetSignals(historicalBars, historicalState, params);
+      });
+
+      expect(completed.indicators).toEqual(historicalBars.at(-2)!.indicators);
+      expect(next.indicators).toEqual(historicalBars.at(-1)!.indicators);
+    },
+  );
 
   it('keeps mean-reversion buys and their size progression to once per bar', async () => {
     const lifecycle: LiveWorkerLifecycle = createLifecycle(new MeanReversion(), new Backtester(), {

@@ -1,10 +1,15 @@
 import { Bar } from '@shared';
 
 export function stepEma(bars: Bar[], period: number): void {
-  const index: number = bars.length - 1;
+  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
+  if (bars.at(-1)?.indicators?.ema?.[period] === undefined) calcEma(bars, period, bars.length - 2);
+  calcEma(bars, period, bars.length - 1);
+}
+
+function calcEma(bars: Bar[], period: number, index: number): void {
   if (index < period - 1) return;
 
-  const previousEma: number | undefined = bars.at(-2)?.indicators?.ema?.[period];
+  const previousEma: number | undefined = bars[index - 1]?.indicators?.ema?.[period];
   let currentEma: number;
 
   if (previousEma === undefined) {

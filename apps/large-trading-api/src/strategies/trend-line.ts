@@ -21,15 +21,19 @@ export default class TrendLineBreakthrough extends Base {
       const position: TrendLinePosition = trendLine.position;
       const score: number = length / 100;
       const breakthoughPrice: number = trendLine.function.getY(trendLine.breakThroughIndex!);
+      const entryPrice: number = Math.min(bar.prices.high, Math.max(bar.prices.low, breakthoughPrice));
       const trendLineCloses: number[] = bars.slice(trendLine.startIndex, trendLine.endIndex).map((b) => b.prices.close);
       const averagePriceChange: number = calcAverageChangeInPercent(trendLineCloses);
+      const entryDistance: number = Math.abs(entryPrice - breakthoughPrice) / breakthoughPrice;
+      if (entryDistance > averagePriceChange * 0.5) return;
+
       const tp: number = averagePriceChange * 5;
       const sl: number = averagePriceChange * 2;
 
       if (position === TrendLinePosition.Above) {
-        this.openBuyPosition(bar, trendLine, score, breakthoughPrice, tp, sl, percentOfProfit);
+        this.openBuyPosition(bar, trendLine, score, entryPrice, tp, sl, percentOfProfit);
       } else if (position === TrendLinePosition.Below) {
-        this.openSellPosition(bar, trendLine, score, breakthoughPrice, tp, sl, percentOfProfit);
+        this.openSellPosition(bar, trendLine, score, entryPrice, tp, sl, percentOfProfit);
       }
     });
   }
@@ -38,7 +42,7 @@ export default class TrendLineBreakthrough extends Base {
     bar: Bar,
     trendLine: TrendLine,
     score: number,
-    breakthoughPrice: number,
+    entryPrice: number,
     tp: number,
     sl: number,
     percentOfProfit: number,
@@ -48,7 +52,7 @@ export default class TrendLineBreakthrough extends Base {
     signals.push({
       signal: Signal.Buy,
       size: score,
-      price: breakthoughPrice,
+      price: entryPrice,
       positionCloseTrigger:
         this.strategy === 'tpSl'
           ? {
@@ -70,7 +74,7 @@ export default class TrendLineBreakthrough extends Base {
     bar: Bar,
     trendLine: TrendLine,
     score: number,
-    breakthoughPrice: number,
+    entryPrice: number,
     tp: number,
     sl: number,
     percentOfProfit: number,
@@ -80,7 +84,7 @@ export default class TrendLineBreakthrough extends Base {
     signals.push({
       signal: Signal.Sell,
       size: score,
-      price: breakthoughPrice,
+      price: entryPrice,
       positionCloseTrigger:
         this.strategy === 'tpSl'
           ? {

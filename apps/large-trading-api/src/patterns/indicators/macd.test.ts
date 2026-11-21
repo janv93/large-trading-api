@@ -83,6 +83,39 @@ describe('stepMacd', () => {
     }
   });
 
+  it.each([
+    { fast: 12, slow: 26, signal: 9 },
+    { fast: 26, slow: 12, signal: 9 },
+    { fast: 2, slow: 3, signal: 2 },
+    { fast: 5, slow: 5, signal: 3 },
+    { fast: 1, slow: 3, signal: 1 },
+    { fast: 3, slow: 1, signal: 4 },
+    { fast: 1, slow: 1, signal: 1 },
+  ])('corrects consecutive frozen bars without advancing the $fast/$slow/$signal warm-up early', ({ fast, slow, signal }) => {
+    const prices: number[] = Array.from({ length: 60 }, (_value, index) => 100 + index / 10 + Math.sin(index / 3) * 4);
+    const expected: (MacdValues | undefined)[] = calculateLegacyMacd(prices, fast, slow, signal);
+    const bars: Bar[] = [];
+
+    prices.forEach((close, index) => {
+      bars.push(createBar(index * 60_000, close + 5));
+      stepMacd(bars, fast, slow, signal);
+      const closedIndicators = bars.at(-2)?.indicators;
+
+      for (const price of [close + 5, close + 5, close - 3, close + 5]) {
+        bars.at(-1)!.prices.close = price;
+        stepMacd(bars, fast, slow, signal);
+        expect(bars.at(-2)?.indicators).toBe(closedIndicators);
+        expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...prices.slice(0, index), price], fast, slow, signal).at(-1));
+
+        if (index > 0) {
+          expect(bars.at(-2)!.indicators?.macd).toEqual(expected[index - 1]);
+        }
+      }
+
+      bars.at(-1)!.prices.close = close;
+    });
+  });
+
   it('does not finish the fast and slow warm-up by counting repeated ticks as bars', () => {
     const bars: Bar[] = [];
 
