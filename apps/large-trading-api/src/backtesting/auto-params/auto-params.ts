@@ -1,6 +1,5 @@
-import { StrategyConfigMulti, BacktesterState, Bar, MultiBenchmark, countBars } from '@shared';
+import { StrategyConfigMulti, Bar, MultiBenchmark, countBars } from '@shared';
 import Base from '../../base';
-import Backtester from '../backtester/backtester';
 import deepmerge from 'deepmerge';
 import { Worker } from 'worker_threads';
 import * as os from 'os';
@@ -9,13 +8,12 @@ import * as path from 'path';
 type ParamRange = { key: string, values: number[] };
 
 export default class AutoParams extends Base {
-  private backtest = new Backtester();
   private readonly maxParallelWorkers = Math.max(1, os.cpus().length - 2); // reserve 2 cores for MongoDB/OS
 
-  /** every combo walks all bars twice, once for the signals and once for the backtest, plus a final pass with the best params */
+  /** every combo walks all bars twice, once for the signals and once for the backtest, plus a final signal pass with the best params */
   public countSteps(tickers: Bar[][], config: Record<string, StrategyConfigMulti>): number {
     const combos: number = this.buildRanges(config).reduce((count, range) => count * range.values.length, 1);
-    return (combos + 1) * countBars(tickers) * 2;
+    return (combos * 2 + 1) * countBars(tickers);
   }
 
   public async handleStrategy(tickers: Bar[][], config: Record<string, StrategyConfigMulti>, strategyInstance: any, onProgress: (steps: number) => void): Promise<Bar[][]> {
@@ -158,15 +156,6 @@ export default class AutoParams extends Base {
       for (let i = 0; i < currentTicker.length; i++) {
         signalWindow.push(currentTicker[i]);
         await strategyInstance.stepSetSignals(signalWindow, signalState, params);
-        onProgress(1);
-      }
-
-      const backtesterState: BacktesterState = {};
-      const backtesterWindow: Bar[] = [];
-
-      for (let i = 0; i < currentTicker.length; i++) {
-        backtesterWindow.push(currentTicker[i]);
-        this.backtest.stepCalcBacktestPerformance(backtesterWindow, backtesterState, 0);
         onProgress(1);
       }
 
