@@ -1,11 +1,11 @@
-import { StrategyConfigMulti, Bar, MultiBenchmark, countBars } from '@shared';
-import Base from '../../base';
+import { Bar, MultiBenchmark, StrategyConfigMulti, countBars } from '@shared';
 import deepmerge from 'deepmerge';
-import { Worker } from 'worker_threads';
 import * as os from 'os';
 import * as path from 'path';
+import { Worker } from 'worker_threads';
+import Base from '../../base';
 
-type ParamRange = { key: string, values: number[] };
+type ParamRange = { key: string; values: number[] };
 
 export default class AutoParams extends Base {
   private readonly maxParallelWorkers = Math.max(1, os.cpus().length - 2); // reserve 2 cores for MongoDB/OS
@@ -16,7 +16,12 @@ export default class AutoParams extends Base {
     return (combos * 2 + 1) * countBars(tickers);
   }
 
-  public async handleStrategy(tickers: Bar[][], config: Record<string, StrategyConfigMulti>, strategyInstance: any, onProgress: (steps: number) => void): Promise<Bar[][]> {
+  public async handleStrategy(
+    tickers: Bar[][],
+    config: Record<string, StrategyConfigMulti>,
+    strategyInstance: any,
+    onProgress: (steps: number) => void,
+  ): Promise<Bar[][]> {
     const ranges: ParamRange[] = this.buildRanges(config);
     const benchmarks: MultiBenchmark[] = [];
     let bestTickers: Bar[][] = [];
@@ -25,7 +30,7 @@ export default class AutoParams extends Base {
     const workerBenchmarks = await this.runWithWorkers(tickers, ranges, strategyModulePath!, onProgress);
     benchmarks.push(...workerBenchmarks);
 
-    const best = workerBenchmarks.reduce((b, c) => c.score > b.score ? c : b, workerBenchmarks[0]);
+    const best = workerBenchmarks.reduce((b, c) => (c.score > b.score ? c : b), workerBenchmarks[0]);
 
     if (best?.params) {
       bestTickers = await this.runStrategy(tickers, best.params, strategyInstance, onProgress);
@@ -34,8 +39,10 @@ export default class AutoParams extends Base {
     benchmarks.sort((a, b) => a.score - b.score);
     this.log();
 
-    benchmarks.slice(-10).forEach(b => {
-      const paramStr: string = Object.entries(b.params ?? {}).map(([k, v]) => `${k}=${v}`).join(' ');
+    benchmarks.slice(-10).forEach((b) => {
+      const paramStr: string = Object.entries(b.params ?? {})
+        .map(([k, v]) => `${k}=${v}`)
+        .join(' ');
       this.log(paramStr, 'score:', Math.round(b.score * 1000) / 1000);
     });
 
@@ -47,16 +54,18 @@ export default class AutoParams extends Base {
     tickers: Bar[][],
     ranges: ParamRange[],
     strategyModulePath: string,
-    onProgress: (steps: number) => void
+    onProgress: (steps: number) => void,
   ): Promise<MultiBenchmark[]> {
     const combinations = this.generateCombinations(ranges);
     const encoded = Buffer.from(JSON.stringify(tickers), 'utf-8');
     const sharedBuffer = new SharedArrayBuffer(encoded.byteLength);
     new Uint8Array(sharedBuffer).set(encoded);
 
-    const spawnWorker = (combo: Record<string, number>): Promise<{ result: MultiBenchmark, peakRss: number }> =>
+    const spawnWorker = (combo: Record<string, number>): Promise<{ result: MultiBenchmark; peakRss: number }> =>
       new Promise((resolve, reject) => {
-        const worker = new Worker(path.join(__dirname, 'worker.js'), { workerData: { sharedBuffer, bufferLength: encoded.byteLength, combo, strategyModulePath } });
+        const worker = new Worker(path.join(__dirname, 'worker.js'), {
+          workerData: { sharedBuffer, bufferLength: encoded.byteLength, combo, strategyModulePath },
+        });
 
         worker.on('message', (message: any) => {
           if (message.steps) onProgress(message.steps);
@@ -64,7 +73,9 @@ export default class AutoParams extends Base {
         });
 
         worker.on('error', reject);
-        worker.on('exit', code => { if (code !== 0) reject(new Error(`Worker exited with code ${code}`)); });
+        worker.on('exit', (code) => {
+          if (code !== 0) reject(new Error(`Worker exited with code ${code}`));
+        });
       });
 
     // Probe a single worker to measure its real RSS — all workers are identical so this is exact.
@@ -76,22 +87,25 @@ export default class AutoParams extends Base {
 
     while (true) {
       // Derive concurrency from current free memory — reserve 2 cores for MongoDB/OS.
-      const maxWorkers = Math.max(1, Math.min(this.maxParallelWorkers, Math.floor(os.freemem() * 0.85 / memPerWorker)));
+      const maxWorkers = Math.max(1, Math.min(this.maxParallelWorkers, Math.floor((os.freemem() * 0.85) / memPerWorker)));
       const batch: Record<string, number>[] = [];
       let exhausted = false;
 
       for (let i = 0; i < maxWorkers; i++) {
         const next = combinations.next();
-        if (next.done) { exhausted = true; break; }
+        if (next.done) {
+          exhausted = true;
+          break;
+        }
         batch.push(next.value);
       }
 
       if (batch.length === 0) break;
 
       // Spawn this wave, await all — workers die afterwards and memory is freed.
-      const results = await Promise.all(batch.map(combo => spawnWorker(combo)));
+      const results = await Promise.all(batch.map((combo) => spawnWorker(combo)));
 
-      allResults.push(...results.map(r => r.result));
+      allResults.push(...results.map((r) => r.result));
       if (exhausted) break;
     }
 
@@ -102,9 +116,7 @@ export default class AutoParams extends Base {
     const ctor = strategyInstance?.constructor;
     if (!ctor) return undefined;
 
-    return Object.keys(require.cache).find(
-      key => require.cache[key]?.exports?.default === ctor
-    );
+    return Object.keys(require.cache).find((key) => require.cache[key]?.exports?.default === ctor);
   }
 
   private buildRanges(configs: Record<string, StrategyConfigMulti>): ParamRange[] {
@@ -121,7 +133,10 @@ export default class AutoParams extends Base {
   }
 
   private *generateCombinations(ranges: ParamRange[]): Generator<Record<string, number>> {
-    if (ranges.length === 0) { yield {}; return; }
+    if (ranges.length === 0) {
+      yield {};
+      return;
+    }
 
     const indices = new Array(ranges.length).fill(0);
 
@@ -134,14 +149,23 @@ export default class AutoParams extends Base {
 
       for (let i = ranges.length - 1; i >= 0 && carry; i--) {
         indices[i]++;
-        if (indices[i] >= ranges[i].values.length) { indices[i] = 0; } else { carry = 0; }
+        if (indices[i] >= ranges[i].values.length) {
+          indices[i] = 0;
+        } else {
+          carry = 0;
+        }
       }
 
       if (carry) break;
     }
   }
 
-  private async runStrategy(tickers: Bar[][], params: Record<string, number>, strategyInstance: any, onProgress: (steps: number) => void): Promise<Bar[][]> {
+  private async runStrategy(
+    tickers: Bar[][],
+    params: Record<string, number>,
+    strategyInstance: any,
+    onProgress: (steps: number) => void,
+  ): Promise<Bar[][]> {
     const clonedTickers: Bar[][] = deepmerge([], tickers);
     const result: Bar[][] = [];
 
