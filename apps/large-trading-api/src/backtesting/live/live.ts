@@ -14,7 +14,7 @@ export default class Live {
     timeframeMs: number,
     intervalMs: number,
     commission: number,
-    onBar: (bar: Bar) => void,
+    onBars: (bars: Bar[]) => void,
     res: Response,
   ): Promise<void> {
     if (tickers.length === 0 || res.destroyed || res.writableEnded) return;
@@ -24,7 +24,7 @@ export default class Live {
 
     try {
       for (const bars of tickers) {
-        workers.push(this.spawnWorker(bars, strategyEntry, strategyModulePath, timeframeMs, intervalMs, commission, onBar));
+        workers.push(this.spawnWorker(bars, strategyEntry, strategyModulePath, timeframeMs, intervalMs, commission, onBars));
       }
       const workerFailed = new Promise<never>((_, reject) => {
         workers.forEach((worker) => worker.once('error', reject));
@@ -48,19 +48,19 @@ export default class Live {
     timeframeMs: number,
     intervalMs: number,
     commission: number,
-    onBar: (bar: Bar) => void,
+    onBars: (bars: Bar[]) => void,
   ): Worker {
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
       workerData: { bars, strategyConfig: strategyEntry.config, strategyModulePath, timeframeMs, intervalMs, commission },
     });
 
-    worker.on('message', (message: Bar | string) => {
+    worker.on('message', (message: Bar[] | string) => {
       if (message === 'getLatestPrice') {
         this.handleLatestPriceRequest(worker, bars[0]).catch((err) => {
           worker.postMessage({ error: err.message });
         });
       } else if (typeof message !== 'string') {
-        onBar(message);
+        onBars(message);
       }
     });
 

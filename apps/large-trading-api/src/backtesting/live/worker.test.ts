@@ -13,7 +13,7 @@ describe('live worker', () => {
       backtest: { signals: [] },
     };
 
-    const published: Bar[] = [];
+    const published: Bar[][] = [];
     const requests: string[] = [];
     const strategyPrices: Bar['prices'][] = [];
     const backtesterPrices: Bar['prices'][] = [];
@@ -39,7 +39,7 @@ describe('live worker', () => {
         once: (_event: string, callback: typeof respond) => {
           respond = callback;
         },
-        postMessage: (message: Bar | string) => {
+        postMessage: (message: Bar[] | string) => {
           if (message === 'getLatestPrice') {
             requests.push(message);
             respond({ price });
@@ -91,10 +91,13 @@ describe('live worker', () => {
 
       expect(requests).toEqual(Array.from({ length: 5 }, () => 'getLatestPrice'));
       expect(published).toHaveLength(6);
-      expect(published[4].times).toEqual({ open: 60_000 });
-      expect(published[4].prices).toEqual({ open: 11, high: 16, low: 8, close: 12 });
-      expect(published[5].times.open).toBe(120_000);
-      expect(published[5].prices).toEqual({ open: 20, high: 20, low: 20, close: 20 });
+      expect(published[0]).toEqual([historical]);
+      expect(published.slice(1, 5).map((bars) => bars.map((bar) => bar.times.open))).toEqual([[60_000], [60_000], [60_000], [60_000]]);
+      expect(published[5]).toHaveLength(2);
+      expect(published[5][0].times).toEqual({ open: 60_000 });
+      expect(published[5][0].prices).toEqual({ open: 11, high: 16, low: 8, close: 12 });
+      expect(published[5][1].times.open).toBe(120_000);
+      expect(published[5][1].prices).toEqual({ open: 20, high: 20, low: 20, close: 20 });
       const expectedPrices = [10, 11, 16, 8, 12, 20].map((value) => ({ open: value, high: value, low: value, close: value }));
       expect(strategyPrices).toEqual(expectedPrices);
       expect(backtesterPrices).toEqual(expectedPrices);

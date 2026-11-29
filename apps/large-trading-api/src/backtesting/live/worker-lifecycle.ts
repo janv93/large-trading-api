@@ -2,6 +2,7 @@ import { BacktesterState, BacktestSignal, Bar, BarPrices, LiveStrategyState, Liv
 
 export default class LiveWorkerLifecycle {
   private readonly bars: Bar[] = [];
+  private readonly sentBarTexts: string[] = [];
   private readonly strategyState: LiveStrategyState = {};
   private observedPrices?: BarPrices;
   private readonly backtesterState: BacktesterState = {};
@@ -22,15 +23,14 @@ export default class LiveWorkerLifecycle {
     return Date.now() >= this.bars.at(-1)!.times.open + this.options.timeframeMs;
   }
 
-  public finalizeBar(): Bar | undefined {
+  public finalizeBar(): void {
     if (!this.observedPrices || !this.isActiveBarClosed()) return;
     this.bars.at(-1)!.prices = this.observedPrices;
     this.strategyState.barDone = false;
     this.observedPrices = undefined;
-    return this.bars.at(-1)!;
   }
 
-  public async processTick(price: number): Promise<Bar> {
+  public async processTick(price: number): Promise<void> {
     const prices: BarPrices = { open: price, high: price, low: price, close: price };
 
     if (!this.observedPrices) {
@@ -47,8 +47,21 @@ export default class LiveWorkerLifecycle {
 
     this.runBacktester();
     this.updateObservedPrices(price);
+  }
 
-    return this.bars.at(-1)!;
+  public takeChangedBars(): Bar[] {
+    const changedBars: Bar[] = [];
+
+    this.bars.forEach((bar: Bar, index: number) => {
+      const text: string = JSON.stringify(bar);
+
+      if (text !== this.sentBarTexts[index]) {
+        this.sentBarTexts[index] = text;
+        changedBars.push(bar);
+      }
+    });
+
+    return changedBars;
   }
 
   private updateObservedPrices(price: number): void {

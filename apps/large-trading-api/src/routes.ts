@@ -78,11 +78,11 @@ export default class Routes extends Base {
       const tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times, true);
       const timeframeMs: number = timeframeToMilliseconds(timeframe);
 
-      const onBar = (bar: Bar) => {
-        if (!res.writableEnded) res.write(JSON.stringify(bar) + '\n');
+      const onBars = (bars: Bar[]) => {
+        if (!res.writableEnded) res.write(JSON.stringify(bars) + '\n');
       };
 
-      await this.live.run(tickers, strategy, this.backtests[strategy.strategy], timeframeMs, intervalMs, Number(commission), onBar, res);
+      await this.live.run(tickers, strategy, this.backtests[strategy.strategy], timeframeMs, intervalMs, Number(commission), onBars, res);
     } finally {
       clearInterval(heartbeat);
       res.end();

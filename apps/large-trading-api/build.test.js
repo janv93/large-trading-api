@@ -155,16 +155,17 @@ describe('bundled backend', () => {
     });
 
     try {
-      const bar = await waitForWorkerMessage(worker, (message) => {
+      const changedBars = await waitForWorkerMessage(worker, (message) => {
         if (message === 'getLatestPrice') {
           worker.postMessage({ price: 101 });
           return false;
         }
 
-        return typeof message === 'object';
+        return Array.isArray(message) && message.at(-1).prices.close === 101;
       });
 
-      expect(bar.prices.close).toBe(101);
+      expect(changedBars).toHaveLength(1);
+      expect(changedBars[0].prices.close).toBe(101);
     } finally {
       await worker.terminate();
     }

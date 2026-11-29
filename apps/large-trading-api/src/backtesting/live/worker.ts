@@ -1,5 +1,5 @@
-import { MessagePort, workerData, parentPort } from 'worker_threads';
 import { Bar, LiveLatestPriceResponse, sleep } from '@shared';
+import { MessagePort, parentPort, workerData } from 'worker_threads';
 import Backtester from '../backtester/backtester';
 import LiveWorkerLifecycle from './worker-lifecycle';
 
@@ -26,25 +26,26 @@ function getLatestPrice(): Promise<number> {
   });
 }
 
-function finalizeBar(): void {
-  const finalized: Bar | undefined = lifecycle.finalizeBar();
-  if (finalized) port.postMessage(finalized);
+function publishChangedBars(): void {
+  const changedBars: Bar[] = lifecycle.takeChangedBars();
+  if (changedBars.length) port.postMessage(changedBars);
 }
 
 async function tick(): Promise<void> {
   if (lifecycle.isActiveBarClosed()) return;
   const price: number = await getLatestPrice();
   if (lifecycle.isActiveBarClosed()) return; // Ignore a price fetched after its bar closed
-  const tickBar: Bar = await lifecycle.processTick(price);
-  port.postMessage(tickBar);
+  await lifecycle.processTick(price);
 }
 
 async function run(): Promise<void> {
   await lifecycle.initialize(bars);
+  publishChangedBars();
 
   while (true) {
-    finalizeBar();
+    lifecycle.finalizeBar();
     await tick();
+    publishChangedBars();
     await sleep(intervalMs);
   }
 }

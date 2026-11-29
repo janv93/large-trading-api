@@ -12,6 +12,8 @@ Everything specific to live follows from this mismatch between "once per complet
 
 Carrying information forward is the starting point, because rebuilding it on each tick adds complexity and can discard findings that must survive, such as a trend line that already broke or a signal that was already emitted. Keeping those findings with the same bars also preserves the links between calculations and chart drawings.
 
+Because findings stay on the bars they belong to, a tick can change bars far behind the current one, partly through objects that a strategy also keeps in its state. The worker therefore cannot know which bars a tick changed, so it compares every bar with what it last sent and sends the ones that differ. This costs time proportional to the number of bars on every tick, which is accepted because each ticker runs in its own worker.
+
 Repeated ticks belong to the same bar, so indicator accumulators and bar counters must not treat each tick as an additional bar.
 
 Positions are not reset between ticks, because an opened or closed position cannot be taken back: a position opened on one tick stays open, and a stop loss hit on one tick stays hit even if the price recovers. For the same reason, nothing runs again when the bar closes. Running the strategy again would produce signals that never acted on any position, and running the backtester again would open and close positions a second time and could stop out a position because of a price extreme from before it was opened.

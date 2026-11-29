@@ -255,7 +255,8 @@ describe('market structure strategy', () => {
     const bars: Bar[] = [10, 14, 11, 16, 12, 18, 13, 20, 14, 19].map((price, index) => createBar(index, 100 + reflection * price));
     await lifecycle.initialize(bars);
     const step = jest.spyOn(strategy, 'stepSetSignals');
-    const active: Bar = await lifecycle.processTick(100 + reflection * 13);
+    await lifecycle.processTick(100 + reflection * 13);
+    const active: Bar = (lifecycle as any).bars.at(-1);
 
     expect(active.backtest.signals).toEqual([
       { signal: reflection === 1 ? Signal.Sell : Signal.Buy, size: 6, price: 100 + reflection * 13 },
@@ -263,14 +264,17 @@ describe('market structure strategy', () => {
     expect(step.mock.calls[0][1].barDone).toBe(true);
 
     for (const price of [16, 12, 15]) {
-      expect(await lifecycle.processTick(100 + reflection * price)).toBe(active);
+      await lifecycle.processTick(100 + reflection * price);
+      expect((lifecycle as any).bars.at(-1)).toBe(active);
       expect(active.backtest.signals).toHaveLength(1);
       expect(active.chart?.marketStructure).toBeUndefined();
     }
 
     expect(step).toHaveBeenCalledTimes(1);
     jest.spyOn(Date, 'now').mockReturnValue(11 * 60_000);
-    expect(lifecycle.finalizeBar()).toBe(active);
+    expect(lifecycle.isActiveBarClosed()).toBe(true);
+    lifecycle.finalizeBar();
+    expect(lifecycle.isActiveBarClosed()).toBe(false);
     await lifecycle.processTick(100 + reflection * 16);
     expect(active.chart?.marketStructure).toEqual({ direction: reflection === 1 ? Direction.Down : Direction.Up, streak: 1 });
   });
