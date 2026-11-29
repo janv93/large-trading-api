@@ -1,10 +1,10 @@
 ﻿import { Injectable } from '@angular/core';
 import {
-  Bar,
-  Strategy,
   BacktestSignal,
+  Bar,
   ChartBacktestStats,
   Signal,
+  Strategy,
   getBarProfit,
 } from '@shared';
 
@@ -29,7 +29,9 @@ export class StatsService {
     return {
       profit: Number(finalProfit.toFixed(2)),
       numberOfTrades: tradesCount,
-      maxDrawback: Number(this.calcMaxDrawback(bars, strategy, hasCommission).toFixed(2)),
+      maxDrawback: Number(
+        this.calcMaxDrawback(bars, strategy, hasCommission).toFixed(2),
+      ),
     };
   }
 
@@ -52,7 +54,11 @@ export class StatsService {
     return `rgb(${red}, ${green}, ${blue})`;
   }
 
-  private calcMaxDrawback(bars: Bar[], strategy: Strategy, hasCommission: boolean): number {
+  private calcMaxDrawback(
+    bars: Bar[],
+    strategy: Strategy,
+    hasCommission: boolean,
+  ): number {
     let high: number = 0;
     let maxDrawback: number = 0;
 

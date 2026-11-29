@@ -81,7 +81,10 @@ export class AppComponent {
           if (isMultiConfig(activeConfig)) {
             this.tickers.update((tickers) =>
               [...tickers].sort((a: Bar[], b: Bar[]) => {
-                return getBarProfit(a.at(-1)!, false) - getBarProfit(b.at(-1)!, false);
+                return (
+                  getBarProfit(a.at(-1)!, false) -
+                  getBarProfit(b.at(-1)!, false)
+                );
               }),
             );
           }

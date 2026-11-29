@@ -1,8 +1,8 @@
 ﻿import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
 import { Bar, ChartConfig } from '@shared';
-import { StrategyConfigs } from './strategy-configs';
+import { Observable } from 'rxjs';
 import { LoadingService } from './loader/loading.service';
+import { StrategyConfigs } from './strategy-configs';
 
 @Injectable({
   providedIn: 'root',

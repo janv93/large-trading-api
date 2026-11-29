@@ -468,9 +468,7 @@ export class MixedChartComponent
         this.getPositionSizeAlpha(),
       );
       this.indicatorSeriesService.setRsiData(
-        logicalRange
-          ? logicalRange.to - logicalRange.from
-          : this.bars.length,
+        logicalRange ? logicalRange.to - logicalRange.from : this.bars.length,
       );
     };
 

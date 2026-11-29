@@ -1,7 +1,6 @@
-﻿import { describe, expect, it, beforeEach } from '@jest/globals';
+﻿import { beforeEach, describe, expect, it } from '@jest/globals';
+import { BacktestData, BacktesterState, Bar, Exchange, Signal, Timeframe } from '@shared';
 import Backtester from './backtester';
-import { Bar, Exchange, Signal, Timeframe, BacktestData, BacktesterState } from '@shared';
-
 
 describe('Backtester', () => {
   let backtester: Backtester;
@@ -30,82 +29,94 @@ describe('Backtester', () => {
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 200 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 200 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 300 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 300 }, { signal: Signal.Buy, price: 300, size: 1 }] }
+        backtest: {
+          signals: [
+            { signal: Signal.CloseAll, price: 300 },
+            { signal: Signal.Buy, price: 300, size: 1 },
+          ],
+        },
       },
-      { // 4
+      {
+        // 4
         ...baseBar,
         prices: { ...basePrices, close: 450 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 450 }, { signal: Signal.Sell, price: 450, size: 1 }] }
+        backtest: {
+          signals: [
+            { signal: Signal.CloseAll, price: 450 },
+            { signal: Signal.Sell, price: 450, size: 1 },
+          ],
+        },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 900 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 900 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 900 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 10 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 10 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 10 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 10 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 100 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 100 }] },
       },
-      { // 9
+      {
+        // 9
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 2 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 2 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 2 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 2 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 400 },
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 400 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 400, size: 2 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 400, size: 2 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 200 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 200 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [] }
-      }
+        backtest: { signals: [] },
+      },
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map(k => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
     expect(backtests[0].profitWithFees).toBe(0);
     expect(backtests[1].profitWithFees).toBe(1);
@@ -134,82 +145,94 @@ describe('Backtester', () => {
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 200, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 200, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 300 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 300 }, { signal: Signal.Buy, price: 300, size: 1 }] }
+        backtest: {
+          signals: [
+            { signal: Signal.CloseAll, price: 300 },
+            { signal: Signal.Buy, price: 300, size: 1 },
+          ],
+        },
       },
-      { // 4
+      {
+        // 4
         ...baseBar,
         prices: { ...basePrices, close: 450 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 450 }, { signal: Signal.Sell, price: 450, size: 1 }] }
+        backtest: {
+          signals: [
+            { signal: Signal.CloseAll, price: 450 },
+            { signal: Signal.Sell, price: 450, size: 1 },
+          ],
+        },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 900 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 900 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 900 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 10 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 10 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 10 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 10 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 100 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 100 }] },
       },
-      { // 9
+      {
+        // 9
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 2 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 2 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 2 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 2 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 400 },
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 400 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 400, size: 2 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 400, size: 2 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 200 }] }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 200 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [] }
-      }
+        backtest: { signals: [] },
+      },
     ];
 
     runStep(bars, 0.001);
-    const backtests: BacktestData[] = bars.map(k => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
     expect(backtests[0].profitWithFees).toBeCloseTo(-0.001);
     expect(backtests[1].profitWithFees).toBeCloseTo(0.997);
@@ -244,32 +267,32 @@ describe('Backtester', () => {
       {
         ...baseBar,
         prices: { ...basePrices, close: 100, high: 120, low: 80 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 150, high: 150, low: 80 },
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 150, high: 200, low: 120 },
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 300, high: 400, low: 250 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 300, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 300, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 50, high: 100, low: 0 },
-        backtest: { signals: [] }
-      }
+        backtest: { signals: [] },
+      },
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map(k => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
     expect(backtests[0].profitWithFees).toBe(0);
     expect(backtests[1].profitWithFees).toBe(-0.5);
@@ -286,22 +309,22 @@ describe('Backtester', () => {
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1 }] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 120 },
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       },
       {
         ...baseBar,
         prices: { ...basePrices, close: 140 },
-        backtest: { signals: [] }
-      }
+        backtest: { signals: [] },
+      },
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map(k => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
     expect(backtests[0].profitWithFees).toBe(0);
     expect(backtests[1].profitWithFees).toBe(-0.2);
@@ -317,27 +340,29 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 0, low: 0 },
-          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }] }
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 110, high: 100, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 89 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 80, high: 100, low: 80 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsBuySl, 0);
-      const backtestsBuySl: BacktestData[] = barsBuySl.map(k => k.backtest!);
+      const backtestsBuySl: BacktestData[] = barsBuySl.map((k) => k.backtest!);
 
       expect(backtestsBuySl[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsBuySl[1].profitWithFees).toBeCloseTo(0.1);
@@ -351,34 +376,35 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 0, low: 0 },
-          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }] }
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 110, high: 100, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 130, high: 130, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 150, high: 150, low: 100 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsBuyTp, 0);
-      const backtestsBuyTp: BacktestData[] = barsBuyTp.map(k => k.backtest!);
+      const backtestsBuyTp: BacktestData[] = barsBuyTp.map((k) => k.backtest!);
 
       expect(backtestsBuyTp[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsBuyTp[1].profitWithFees).toBeCloseTo(0.1);
       expect(backtestsBuyTp[2].profitWithFees).toBeCloseTo(0.2);
       expect(backtestsBuyTp[2].signals[0].signal).toBe(Signal.TakeProfit);
       expect(backtestsBuyTp[3].profitWithFees).toBeCloseTo(0.2);
-
     });
 
     it('short sl', () => {
@@ -386,27 +412,29 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 0, low: 0 },
-          backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }] }
+          backtest: {
+            signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 110, high: 110, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 130, high: 130, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 140, high: 140, low: 100 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsSellSl, 0);
-      const backtestsSellSl: BacktestData[] = barsSellSl.map(k => k.backtest!);
+      const backtestsSellSl: BacktestData[] = barsSellSl.map((k) => k.backtest!);
 
       expect(backtestsSellSl[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsSellSl[1].profitWithFees).toBeCloseTo(-0.1);
@@ -420,27 +448,29 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 0, low: 0 },
-          backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }] }
+          backtest: {
+            signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 90, high: 100, low: 90 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 70, high: 100, low: 70 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 60, high: 100, low: 60 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsSellTp, 0);
-      const backtestsSellTp: BacktestData[] = barsSellTp.map(k => k.backtest!);
+      const backtestsSellTp: BacktestData[] = barsSellTp.map((k) => k.backtest!);
 
       expect(backtestsSellTp[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsSellTp[1].profitWithFees).toBeCloseTo(0.1);
@@ -459,35 +489,33 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 100 },
-          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1 } } }] }
+          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1 } } }] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 120, high: 120, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 150, high: 150, low: 120 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 130, high: 140, low: 130 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsLongTsl, 0);
-      const backtestsLongTsl: BacktestData[] = barsLongTsl.map(k => k.backtest!);
+      const backtestsLongTsl: BacktestData[] = barsLongTsl.map((k) => k.backtest!);
 
       expect(backtestsLongTsl[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsLongTsl[1].profitWithFees).toBeCloseTo(0.2);
       expect(backtestsLongTsl[2].profitWithFees).toBeCloseTo(0.5);
       expect(backtestsLongTsl[3].profitWithFees).toBeCloseTo(0.35); // Stopped out at 135
       expect(backtestsLongTsl[3].signals[0].signal).toBe(Signal.StopLoss);
-
-
     });
 
     it('short', () => {
@@ -495,27 +523,27 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 100 },
-          backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1 } } }] }
+          backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1 } } }] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 90, high: 90, low: 90 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 80, high: 80, low: 80 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 115, high: 115, low: 80 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsShortTsl, 0);
-      const backtestsShortTsl: BacktestData[] = barsShortTsl.map(k => k.backtest!);
+      const backtestsShortTsl: BacktestData[] = barsShortTsl.map((k) => k.backtest!);
 
       expect(backtestsShortTsl[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsShortTsl[1].profitWithFees).toBeCloseTo(0.1);
@@ -535,27 +563,29 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 100 },
-          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1, percentOfProfit: 0.5 } } }] }
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1, percentOfProfit: 0.5 } } }],
+          },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 150, high: 150, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 200, high: 200, low: 150 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 160, high: 200, low: 140 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsLongTslWithPercentOfProfit, 0);
-      const backtestsLongTslPercentOfProfit: BacktestData[] = barsLongTslWithPercentOfProfit.map(k => k.backtest!);
+      const backtestsLongTslPercentOfProfit: BacktestData[] = barsLongTslWithPercentOfProfit.map((k) => k.backtest!);
 
       expect(backtestsLongTslPercentOfProfit[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsLongTslPercentOfProfit[1].profitWithFees).toBeCloseTo(0.5);
@@ -570,32 +600,34 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 100 },
-          backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1, percentOfProfit: 0.5 } } }] }
+          backtest: {
+            signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1, percentOfProfit: 0.5 } } }],
+          },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 85, high: 100, low: 85 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 50, high: 85, low: 50 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 70, high: 75, low: 50 },  // 75 is exactly half the profit, so stop loss is not triggered yet
-          backtest: { signals: [] }
+          prices: { ...basePrices, close: 70, high: 75, low: 50 }, // 75 is exactly half the profit, so stop loss is not triggered yet
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 76, high: 80, low: 70 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(barsShortTslWithPercentOfProfit, 0);
-      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map(k => k.backtest!);
+      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((k) => k.backtest!);
 
       expect(backtestsShortTslPercentOfProfit[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsShortTslPercentOfProfit[1].profitWithFees).toBeCloseTo(0.15);
@@ -605,29 +637,30 @@ describe('Backtester', () => {
       expect(backtestsShortTslPercentOfProfit[4].signals[0].signal).toBe(Signal.StopLoss);
     });
 
-
     it('long triggered by stop loss', () => {
       // long triggered by stopLoss
       const barsLongTslStopLossTriggersFirst: Bar[] = [
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 100 },
-          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.01, percentOfProfit: 0.5 } } }] }
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.01, percentOfProfit: 0.5 } } }],
+          },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 101, high: 101, low: 100 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 99 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
       ];
 
       runStep(barsLongTslStopLossTriggersFirst, 0);
-      const backtestsLongStopLossTriggersFirst: BacktestData[] = barsLongTslStopLossTriggersFirst.map(k => k.backtest!);
+      const backtestsLongStopLossTriggersFirst: BacktestData[] = barsLongTslStopLossTriggersFirst.map((k) => k.backtest!);
 
       expect(backtestsLongStopLossTriggersFirst[0].profitWithFees).toBeCloseTo(0);
       expect(backtestsLongStopLossTriggersFirst[1].profitWithFees).toBeCloseTo(0.01);
@@ -649,27 +682,39 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 90 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
-        { // true range=20, volatility=20/100=0.2 at end of this bar
+        {
+          // true range=20, volatility=20/100=0.2 at end of this bar
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 110, low: 90 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
-        { // Buy: effective tp=1*0.2→tpPrice=120, sl=1*0.2→slPrice=80; no trigger this bar
+        {
+          // Buy: effective tp=1*0.2→tpPrice=120, sl=1*0.2→slPrice=80; no trigger this bar
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 105, low: 95 },
-          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 1, stopLoss: 1, asVolatilityFactor: true } } }] }
+          backtest: {
+            signals: [
+              {
+                signal: Signal.Buy,
+                price: 100,
+                size: 1,
+                positionCloseTrigger: { tpSl: { takeProfit: 1, stopLoss: 1, asVolatilityFactor: true } },
+              },
+            ],
+          },
         },
-        { // high=125 > tpPrice(120) → take profit triggers
+        {
+          // high=125 > tpPrice(120) → take profit triggers
           ...baseBar,
           prices: { ...basePrices, close: 125, high: 125, low: 95 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(bars, 0);
-      const backtests: BacktestData[] = bars.map(k => k.backtest!);
+      const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
       expect(backtests[2].profitWithFees).toBeCloseTo(0);
       expect(backtests[3].profitWithFees).toBeCloseTo(0.2);
@@ -681,27 +726,37 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 100, low: 90 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 110, low: 90 },
-          backtest: { signals: [] }
+          backtest: { signals: [] },
         },
         {
           ...baseBar,
           prices: { ...basePrices, close: 100, high: 105, low: 95 },
-          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 1, stopLoss: 1, asVolatilityFactor: true } } }] }
+          backtest: {
+            signals: [
+              {
+                signal: Signal.Buy,
+                price: 100,
+                size: 1,
+                positionCloseTrigger: { tpSl: { takeProfit: 1, stopLoss: 1, asVolatilityFactor: true } },
+              },
+            ],
+          },
         },
-        { // low=75 < slPrice(80) → stop loss triggers
+        {
+          // low=75 < slPrice(80) → stop loss triggers
           ...baseBar,
           prices: { ...basePrices, close: 75, high: 90, low: 75 },
-          backtest: { signals: [] }
-        }
+          backtest: { signals: [] },
+        },
       ];
 
       runStep(bars, 0);
-      const backtests: BacktestData[] = bars.map(k => k.backtest!);
+      const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
       expect(backtests[2].profitWithFees).toBeCloseTo(0);
       expect(backtests[3].profitWithFees).toBeCloseTo(-0.2);
@@ -714,40 +769,44 @@ describe('Backtester', () => {
     const basePrices = { open: 0, high: 0, low: 1 };
 
     const bars: Bar[] = [
-      { // 0: open position A
+      {
+        // 0: open position A
         ...baseBar,
         prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] },
       },
-      { // 1: open position B
+      {
+        // 1: open position B
         ...baseBar,
         prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 1 }] }
+        backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 1 }] },
       },
-      { // 2: close only position A (targeting barIndex:0, signalIndex:0) — position B stays open
+      {
+        // 2: close only position A (targeting barIndex:0, signalIndex:0) — position B stays open
         ...baseBar,
         prices: { ...basePrices, close: 300 },
-        backtest: { signals: [{ signal: Signal.Close, price: 300, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] }] }
+        backtest: { signals: [{ signal: Signal.Close, price: 300, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] }] },
       },
-      { // 3: close remaining position B
+      {
+        // 3: close remaining position B
         ...baseBar,
         prices: { ...basePrices, close: 400 },
-        backtest: { signals: [{ signal: Signal.CloseAll, price: 400 }] }
-      }
+        backtest: { signals: [{ signal: Signal.CloseAll, price: 400 }] },
+      },
     ];
 
     const state: BacktesterState = runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map(k => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-    expect(backtests[0].profitWithFees).toBe(0);    // A just opened
-    expect(backtests[1].profitWithFees).toBe(1);    // A unrealised: 100→200 (+100%)
-    expect(backtests[2].profitWithFees).toBe(2.5);  // A closed (200→300, +100%) + B unrealised (200→300, +50%)
+    expect(backtests[0].profitWithFees).toBe(0); // A just opened
+    expect(backtests[1].profitWithFees).toBe(1); // A unrealised: 100→200 (+100%)
+    expect(backtests[2].profitWithFees).toBe(2.5); // A closed (200→300, +100%) + B unrealised (200→300, +50%)
     expect(backtests[2].openPositionSize).toBeCloseTo(1.5); // only B remains open (size = 1 * (1 + 0.5))
-    expect(backtests[3].profitWithFees).toBe(3);    // B closed (300→400, +50%)
+    expect(backtests[3].profitWithFees).toBe(3); // B closed (300→400, +50%)
     expect(backtests[3].openPositionSize).toBe(0);
-    expect(state.positions!.map(position => position.closeSignalReference)).toEqual([
+    expect(state.positions!.map((position) => position.closeSignalReference)).toEqual([
       { barIndex: 2, signalIndex: 0 },
-      { barIndex: 3, signalIndex: 0 }
+      { barIndex: 3, signalIndex: 0 },
     ]);
   });
 
@@ -760,13 +819,15 @@ describe('Backtester', () => {
       prices: { open: 100, high: 100, low: 100, close: 100 },
       volume: 0,
       backtest: {
-        signals: [{
-          signal: Signal.Buy,
-          price: 100,
-          size: 1,
-          positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } }
-        }]
-      }
+        signals: [
+          {
+            signal: Signal.Buy,
+            price: 100,
+            size: 1,
+            positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } },
+          },
+        ],
+      },
     };
 
     const state: BacktesterState = {};
@@ -792,19 +853,29 @@ describe('Backtester', () => {
 
   it('replaces CloseAll with targeted closes before opening replacement positions', () => {
     const first: Bar = {
-      symbol: 'BTCUSDT', timeframe: Timeframe._1Day, exchange: Exchange.Binance,
-      times: { open: 0 }, prices: { open: 100, high: 100, low: 100, close: 100 }, volume: 0,
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      prices: { open: 100, high: 100, low: 100, close: 100 },
+      volume: 0,
       backtest: {
         signals: [
           { signal: Signal.Buy, price: 100, size: 1 },
-          { signal: Signal.Buy, price: 100, size: 1 }
-        ]
-      }
+          { signal: Signal.Buy, price: 100, size: 1 },
+        ],
+      },
     };
     const second: Bar = {
       ...first,
-      times: { open: 1 }, prices: { open: 110, high: 110, low: 110, close: 110 },
-      backtest: { signals: [{ signal: Signal.CloseAll, price: 110 }, { signal: Signal.Buy, price: 110, size: 1 }] }
+      times: { open: 1 },
+      prices: { open: 110, high: 110, low: 110, close: 110 },
+      backtest: {
+        signals: [
+          { signal: Signal.CloseAll, price: 110 },
+          { signal: Signal.Buy, price: 110, size: 1 },
+        ],
+      },
     };
 
     const state: BacktesterState = {};
@@ -814,14 +885,11 @@ describe('Backtester', () => {
     second.prices = { open: 120, high: 120, low: 120, close: 120 };
     backtester.stepCalcBacktestPerformance([first, second], state, 0);
 
-    expect(second.backtest.signals.map(signal => signal.signal)).toEqual([
-      Signal.Close, Signal.Close, Signal.Buy
-    ]);
-    expect(second.backtest.signals.slice(0, 2).map(signal => signal.openSignalReferences)).toEqual([
+    expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Close, Signal.Close, Signal.Buy]);
+    expect(second.backtest.signals.slice(0, 2).map((signal) => signal.openSignalReferences)).toEqual([
       [{ barIndex: 0, signalIndex: 0 }],
-      [{ barIndex: 0, signalIndex: 1 }]
+      [{ barIndex: 0, signalIndex: 1 }],
     ]);
-    expect(state.positions!.map(position => position.closed)).toEqual([true, true, false]);
+    expect(state.positions!.map((position) => position.closed)).toEqual([true, true, false]);
   });
-
 });
