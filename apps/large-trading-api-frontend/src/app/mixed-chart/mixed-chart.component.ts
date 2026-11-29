@@ -13,13 +13,13 @@
 } from '@angular/core';
 import { Bar, ChartBacktestStats, ChartConfig, getBarProfit } from '@shared';
 import {
+  BaselineData,
+  BaselineSeries,
   CandlestickData,
   CandlestickSeries,
   createChart,
   createSeriesMarkers,
   CrosshairMode,
-  HistogramData,
-  HistogramSeries,
   IChartApi,
   IRange,
   ISeriesApi,
@@ -67,7 +67,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
   private chart: IChartApi;
   private candlestickSeries: ISeriesApi<'Candlestick'>;
   private profitSeries: ISeriesApi<'Line'> | undefined;
-  private openPositionSizeSeries: ISeriesApi<'Histogram'> | undefined;
+  private openPositionSizeSeries: ISeriesApi<'Baseline'> | undefined;
   private trendLinesPrimitive: TrendLinesPrimitive | undefined;
   private compactCirclePrimitive: CompactCirclePrimitive | undefined;
   private watermarkPrimitive: WatermarkPrimitive | undefined;
@@ -162,7 +162,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
       height,
       leftPriceScale: { visible: !this.isMulti },
       rightPriceScale: { visible: !this.isMulti },
-      timeScale: { minBarSpacing: 0.001, timeVisible: true },
+      timeScale: { minBarSpacing: 0.001, timeVisible: true, enableConflation: true },
     });
 
     this.applyDarkTheme(this.chart);
@@ -184,18 +184,27 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
   }
 
   private drawSeries(): void {
-    this.indicatorSeriesService.draw(this.chart, this.bars, this.getPositionSizeAlpha());
+    this.indicatorSeriesService.draw(this.chart, this.bars);
     this.drawProfitSeries();
-    this.initHistogramSeries();
+    this.initOpenPositionSizeSeries();
     this.drawCandlestickSeries();
   }
 
-  private initHistogramSeries(): void {
+  private initOpenPositionSizeSeries(): void {
     if (!this.openPositionSizeSeries) {
-      this.openPositionSizeSeries = this.chart.addSeries(HistogramSeries, {
-        priceScaleId: 'histogram',
+      this.openPositionSizeSeries = this.chart.addSeries(BaselineSeries, {
+        priceScaleId: 'positionSize',
+        baseValue: { type: 'price', price: 0 },
+        lineWidth: 1,
+        topLineColor: 'rgba(0, 255, 162, 0.4)',
+        topFillColor1: 'rgba(0, 255, 162, 0.15)',
+        topFillColor2: 'rgba(0, 255, 162, 0.15)',
+        bottomLineColor: 'rgba(255, 0, 170, 0.4)',
+        bottomFillColor1: 'rgba(255, 0, 170, 0.15)',
+        bottomFillColor2: 'rgba(255, 0, 170, 0.15)',
         priceLineVisible: false,
         lastValueVisible: false,
+        crosshairMarkerVisible: false,
       });
     }
   }
@@ -271,29 +280,11 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
     }
   }
 
-  private getPositionSizeAlpha(): number {
-    const logicalRange = this.chart?.timeScale().getVisibleLogicalRange();
-    const numVisibleBars: number = logicalRange ? logicalRange.to - logicalRange.from : 100;
-    const chartWidth: number = this.containerRef?.nativeElement?.clientWidth || 1000;
-    const barsPerPixel: number = numVisibleBars / chartWidth;
-    if (barsPerPixel <= 1) return 0.15;
-    // target effective alpha per pixel = 0.15  =>  alpha = 1 - 0.85^(1/barsPerPixel)
-    return Math.max(0.01, 1 - Math.pow(0.85, 1 / barsPerPixel));
-  }
-
   private setOpenPositionSizeSeriesData(): void {
-    const alpha: number = this.getPositionSizeAlpha();
-
-    const mapped = this.bars.map((bar: Bar) => {
-      const openPositionSize: number = bar.backtest.openPositionSize!;
-      const color: string =
-        openPositionSize === 0 ? 'transparent' : openPositionSize > 0 ? `rgba(0, 255, 162, ${alpha})` : `rgba(255, 0, 170, ${alpha})`;
-      return {
-        time: (bar.times.open / 1000) as Time,
-        value: openPositionSize,
-        color,
-      };
-    });
+    const mapped = this.bars.map((bar: Bar) => ({
+      time: (bar.times.open / 1000) as Time,
+      value: bar.backtest.openPositionSize!,
+    }));
 
     if (this.openPositionSizeSeries) {
       this.openPositionSizeSeries.setData(mapped);
@@ -382,11 +373,6 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
         this.markersChartingService.drawMarkers(this.chart, this.seriesMarkersPlugin!, this.compactCirclePrimitive!, this.isMulti);
       }
 
-      if (this.openPositionSizeSeries && this.positionSizeChecked) {
-        this.setOpenPositionSizeSeriesData();
-      }
-
-      this.indicatorSeriesService.setMacdData(this.bars, this.getPositionSizeAlpha());
       this.indicatorSeriesService.setRsiData(logicalRange ? logicalRange.to - logicalRange.from : this.bars.length);
     };
 
@@ -441,7 +427,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
     ]);
 
     if (this.openPositionSizeSeries) {
-      const openPositionSize: HistogramData = param.seriesData.get(this.openPositionSizeSeries) as HistogramData;
+      const openPositionSize: BaselineData = param.seriesData.get(this.openPositionSizeSeries) as BaselineData;
 
       if (openPositionSize) {
         this.openPositionSize.set(Number(openPositionSize.value.toFixed(2)));

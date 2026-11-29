@@ -1,5 +1,5 @@
 ﻿import { Bar } from '@shared';
-import { HistogramData, HistogramSeries, IChartApi, ISeriesApi, LineData, LineSeries, MouseEventParams, Time } from 'lightweight-charts';
+import { BaselineData, BaselineSeries, IChartApi, ISeriesApi, LineData, LineSeries, MouseEventParams, Time } from 'lightweight-charts';
 
 export class IndicatorSeriesService {
   private emaSeries: Map<number, ISeriesApi<'Line'>> = new Map();
@@ -15,9 +15,9 @@ export class IndicatorSeriesService {
   private rsiBars: Bar[] = [];
   private rsiHovered: boolean = false;
   private atrSeries: ISeriesApi<'Line'> | undefined;
-  private macdHistogramSeries: ISeriesApi<'Histogram'> | undefined;
+  private macdHistogramSeries: ISeriesApi<'Baseline'> | undefined;
 
-  public draw(chart: IChartApi, bars: Bar[], macdAlpha: number): void {
+  public draw(chart: IChartApi, bars: Bar[]): void {
     const emaPeriods: Set<number> = new Set<number>();
     const smaPeriods: Set<number> = new Set<number>();
     let hasRsi: boolean = false;
@@ -215,16 +215,25 @@ export class IndicatorSeriesService {
     }
 
     if (hasMacd && !this.macdHistogramSeries) {
-      this.macdHistogramSeries = chart.addSeries(HistogramSeries, {
+      this.macdHistogramSeries = chart.addSeries(BaselineSeries, {
         priceScaleId: 'macd',
+        baseValue: { type: 'price', price: 0 },
+        lineWidth: 1,
+        topLineColor: 'rgba(100, 180, 255, 0.5)',
+        topFillColor1: 'rgba(100, 180, 255, 0.25)',
+        topFillColor2: 'rgba(100, 180, 255, 0.25)',
+        bottomLineColor: 'rgba(255, 160, 50, 0.5)',
+        bottomFillColor1: 'rgba(255, 160, 50, 0.25)',
+        bottomFillColor2: 'rgba(255, 160, 50, 0.25)',
         priceLineVisible: false,
         lastValueVisible: false,
+        crosshairMarkerVisible: false,
       });
 
       chart.priceScale('macd').applyOptions({ visible: false });
     }
     if (hasMacd && this.macdHistogramSeries) {
-      this.setMacdData(bars, macdAlpha);
+      this.setMacdData(bars);
     }
   }
 
@@ -257,22 +266,8 @@ export class IndicatorSeriesService {
     this.rsiSeries.setData(data);
   }
 
-  public setMacdData(bars: Bar[], alpha: number): void {
-    if (!this.macdHistogramSeries) return;
-
-    const data: HistogramData[] = bars
-      .filter((k) => k.indicators?.macd !== undefined)
-      .map((k) => ({
-        time: (k.times.open / 1000) as Time,
-        value: k.indicators!.macd!.histogram,
-        color: k.indicators!.macd!.histogram >= 0 ? `rgba(100, 180, 255, ${alpha})` : `rgba(255, 160, 50, ${alpha})`,
-      }));
-
-    this.macdHistogramSeries.setData(data);
-  }
-
   public setVisible(visible: boolean): void {
-    const applyVisible = (series: ISeriesApi<'Line'> | ISeriesApi<'Histogram'>) => series.applyOptions({ visible });
+    const applyVisible = (series: ISeriesApi<'Line'> | ISeriesApi<'Baseline'>) => series.applyOptions({ visible });
 
     this.emaSeries.forEach(applyVisible);
     this.smaSeries.forEach(applyVisible);
@@ -325,10 +320,23 @@ export class IndicatorSeriesService {
       if (d) values.push({ label: 'ATR', value: d.value.toFixed(2) });
     }
     if (this.macdHistogramSeries) {
-      const d = param.seriesData.get(this.macdHistogramSeries) as HistogramData;
+      const d = param.seriesData.get(this.macdHistogramSeries) as BaselineData;
       if (d) values.push({ label: 'MACD', value: d.value.toFixed(4) });
     }
 
     return values;
+  }
+
+  private setMacdData(bars: Bar[]): void {
+    if (!this.macdHistogramSeries) return;
+
+    const data: BaselineData[] = bars
+      .filter((k) => k.indicators?.macd !== undefined)
+      .map((k) => ({
+        time: (k.times.open / 1000) as Time,
+        value: k.indicators!.macd!.histogram,
+      }));
+
+    this.macdHistogramSeries.setData(data);
   }
 }
