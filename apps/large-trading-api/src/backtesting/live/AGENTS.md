@@ -17,3 +17,7 @@ Repeated ticks belong to the same bar, so indicator accumulators and bar counter
 Positions are not reset between ticks, because an opened or closed position cannot be taken back: a position opened on one tick stays open, and a stop loss hit on one tick stays hit even if the price recovers. For the same reason, nothing runs again when the bar closes. Running the strategy again would produce signals that never acted on any position, and running the backtester again would open and close positions a second time and could stop out a position because of a price extreme from before it was opened.
 
 Live results therefore differ from a backtest on the same period: a live bar contains only the prices that were actually observed, and decisions were made on them as they arrived.
+
+Auto params is not part of live trading. It is a backtest tool that searches historical data for the parameters that performed best, so a live run always uses one fixed set of parameters.
+
+The Example strategy is backtest only as well. It demonstrates the signal types at fixed bar positions near the start of the history, so it never trades live.
