@@ -1,5 +1,5 @@
 ﻿import { Component, computed, signal } from '@angular/core';
-import { ChartConfig, Run } from '@shared';
+import { Bar, ChartConfig, getBarProfit } from '@shared';
 import { finalize } from 'rxjs';
 import {
   copyChartConfig,
@@ -17,7 +17,7 @@ import { LoadingService } from '../loader/loading.service';
   standalone: false,
 })
 export class AppComponent {
-  public readonly tickers = signal<Run[][]>([]);
+  public readonly tickers = signal<Bar[][]>([]);
   public readonly commissionChecked = signal(false);
   public readonly positionSizeChecked = signal(false);
   public readonly chartingChecked = signal(true);
@@ -67,8 +67,8 @@ export class AppComponent {
       .backtest(activeConfig)
       .pipe(finalize(() => this.backtestRunning.set(false)))
       .subscribe({
-        next: (runs: Run[]) => {
-          this.tickers.update((tickers) => [...tickers, runs]);
+        next: (bars: Bar[]) => {
+          this.tickers.update((tickers) => [...tickers, bars]);
         },
         error: (err) => {
           this.loadingService.setErrorText(err);
@@ -80,11 +80,8 @@ export class AppComponent {
           }
           if (isMultiConfig(activeConfig)) {
             this.tickers.update((tickers) =>
-              [...tickers].sort((a: Run[], b: Run[]) => {
-                return (
-                  (a[0].bars.at(-1)?.backtest!.profit || 0) -
-                  (b[0].bars.at(-1)?.backtest!.profit || 0)
-                );
+              [...tickers].sort((a: Bar[], b: Bar[]) => {
+                return getBarProfit(a.at(-1)!, false) - getBarProfit(b.at(-1)!, false);
               }),
             );
           }

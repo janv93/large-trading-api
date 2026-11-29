@@ -90,7 +90,7 @@ describe('trend-line breakthrough strategy', () => {
     expect(bars[70].backtest.signals).toHaveLength(1);
     expect(bars[70].backtest.signals[0].price).toBe(entryPrice);
     expect(backtesterState.positions).toHaveLength(1);
-    expect(bars[70].backtest.profit).toBe(0);
+    expect(bars[70].backtest.profitWithFees).toBe(0);
   });
 
   it.each([

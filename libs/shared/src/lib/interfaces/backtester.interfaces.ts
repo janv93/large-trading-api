@@ -2,7 +2,8 @@ import { SignalReference } from './shared.interfaces';
 
 export interface BacktesterState {
   positions?: BacktesterPosition[];
-  profit?: number;
+  profitWithFees?: number;
+  profitWithoutFees?: number;
 }
 
 export interface BacktesterPosition {

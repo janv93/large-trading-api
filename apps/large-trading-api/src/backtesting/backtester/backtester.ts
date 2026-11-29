@@ -22,7 +22,8 @@ export default class Backtester extends Base {
    */
   public stepCalcBacktestPerformance(bars: Bar[], state: BacktesterState, commission: number): void {
     state.positions ??= [];
-    state.profit ??= 0;
+    state.profitWithFees ??= 0;
+    state.profitWithoutFees ??= 0;
 
     const i: number = bars.length - 1;
     const bar: Bar = bars[i];
@@ -32,12 +33,14 @@ export default class Backtester extends Base {
       if (position.closed) return;
 
       const closeSignal: Signal | undefined = this.getCloseSignal(position, bar);
-      state.profit! += this.calcProfitChange(position, bar, closeSignal);
+      const profitChange: number = this.calcProfitChange(position, bar, closeSignal);
+      state.profitWithFees! += profitChange;
+      state.profitWithoutFees! += profitChange;
 
       if (closeSignal) {
         this.addForceCloseSignal(position, bar, closeSignal);
         this.setCloseSignalReference(position, bar, closeSignal, i);
-        state.profit! -= this.calcCloseFee(position, bar, closeSignal, commission);
+        state.profitWithFees! -= this.calcCloseFee(position, bar, closeSignal, commission);
         position.closed = true;
       } else {
         this.updateExistingPosition(position, bar, bars);
@@ -45,9 +48,10 @@ export default class Backtester extends Base {
     });
 
     const openedSignals: BacktestSignal[] = this.addNewPositions(state.positions, bars, i);
-    state.profit -= this.calcOpenFee(openedSignals, commission);
+    state.profitWithFees -= this.calcOpenFee(openedSignals, commission);
     const backtest: BacktestData = bar.backtest!;
-    backtest.profit = state.profit;
+    backtest.profitWithFees = state.profitWithFees;
+    backtest.profitWithoutFees = state.profitWithoutFees;
     backtest.openPositionSize = this.calcPositionSize(state.positions as BacktesterPosition[]);
   }
 

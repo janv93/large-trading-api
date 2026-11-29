@@ -11,7 +11,7 @@
   SimpleChanges,
   ViewChild,
 } from '@angular/core';
-import { Bar, ChartBacktestStats, ChartConfig, Run } from '@shared';
+import { Bar, ChartBacktestStats, ChartConfig, getBarProfit } from '@shared';
 import {
   CandlestickData,
   CandlestickSeries,
@@ -52,7 +52,7 @@ export class MixedChartComponent
 {
   @ViewChild('container') containerRef: ElementRef;
   @ViewChild('legend') legend: ElementRef;
-  @Input() runs: Run[];
+  @Input() bars: Bar[];
   @Input() hasCommission: boolean = false;
   @Input() showPositionSize: boolean = false;
   @Input() showCharting: boolean = true;
@@ -68,7 +68,6 @@ export class MixedChartComponent
     { label: string; value: string }[]
   >([]);
   public stats: ChartBacktestStats;
-  public currentBars: Bar[];
 
   private chart: IChartApi;
   private candlestickSeries: ISeriesApi<'Candlestick'>;
@@ -119,7 +118,6 @@ export class MixedChartComponent
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['hasCommission'] && this.chart) {
-      this.setBars();
       this.setFinalProfits();
       this.updateStats();
       this.drawSeries();
@@ -138,7 +136,6 @@ export class MixedChartComponent
   }
 
   ngOnInit(): void {
-    this.setBars();
     this.setFinalProfits();
     this.updateStats();
     this.handleResize();
@@ -209,17 +206,6 @@ export class MixedChartComponent
     this.chart.timeScale().fitContent();
   }
 
-  private setBars(): void {
-    this.currentBars = this.hasCommission
-      ? this.runs[1].bars
-      : this.runs[0].bars;
-    this.watermarkPrimitive?.setConfig(
-      this.currentBars[0].symbol,
-      this.currentBars[0].exchange,
-      this.isMulti,
-    );
-  }
-
   private handleResize(): void {
     this.resizeUnlisten = this.renderer.listen('window', 'resize', () => {
       const container = this.containerRef.nativeElement;
@@ -233,7 +219,7 @@ export class MixedChartComponent
   private drawSeries(): void {
     this.indicatorSeriesService.draw(
       this.chart,
-      this.currentBars,
+      this.bars,
       this.getPositionSizeAlpha(),
     );
     this.drawProfitSeries();
@@ -270,13 +256,13 @@ export class MixedChartComponent
       this.watermarkPrimitive = new WatermarkPrimitive();
       this.candlestickSeries.attachPrimitive(this.watermarkPrimitive);
       this.watermarkPrimitive.setConfig(
-        this.currentBars[0].symbol,
-        this.currentBars[0].exchange,
+        this.bars[0].symbol,
+        this.bars[0].exchange,
         this.isMulti,
       );
     }
 
-    const mapped = this.currentBars.map((bar: Bar) => ({
+    const mapped = this.bars.map((bar: Bar) => ({
       time: (bar.times.open / 1000) as Time,
       open: bar.prices.open,
       high: bar.prices.high,
@@ -297,8 +283,8 @@ export class MixedChartComponent
       crosshairMarkerVisible: false,
     });
 
-    const mapped = this.currentBars.map((bar: Bar) => {
-      const currentProfit: number = (bar.backtest.profit || 0) * 100;
+    const mapped = this.bars.map((bar: Bar) => {
+      const currentProfit: number = getBarProfit(bar, this.hasCommission) * 100;
       const color: string =
         currentProfit === 0
           ? 'rgba(255,255,255,0.3)'
@@ -317,7 +303,7 @@ export class MixedChartComponent
 
   private drawMarkersAndCharting(): void {
     this.markersChartingService.drawAll(
-      this.currentBars,
+      this.bars,
       this.chart,
       this.seriesMarkersPlugin!,
       this.compactCirclePrimitive!,
@@ -350,7 +336,7 @@ export class MixedChartComponent
   private setOpenPositionSizeSeriesData(): void {
     const alpha: number = this.getPositionSizeAlpha();
 
-    const mapped = this.currentBars.map((bar: Bar) => {
+    const mapped = this.bars.map((bar: Bar) => {
       const openPositionSize: number = bar.backtest.openPositionSize!;
       const color: string =
         openPositionSize === 0
@@ -430,15 +416,16 @@ export class MixedChartComponent
 
   private updateStats(): void {
     this.stats = this.statsService.calcStats(
-      this.currentBars,
+      this.bars,
       this.config.strategy,
       this.finalProfit[0],
+      this.hasCommission,
     );
   }
 
   private setFinalProfits(): void {
-    const finalBar = this.currentBars.at(-1)!;
-    this.finalProfit = [(finalBar.backtest.profit || 0) * 100];
+    const finalBar = this.bars.at(-1)!;
+    this.finalProfit = [getBarProfit(finalBar, this.hasCommission) * 100];
   }
 
   private subscribeVisibleRangeChange(): void {
@@ -477,13 +464,13 @@ export class MixedChartComponent
       }
 
       this.indicatorSeriesService.setMacdData(
-        this.currentBars,
+        this.bars,
         this.getPositionSizeAlpha(),
       );
       this.indicatorSeriesService.setRsiData(
         logicalRange
           ? logicalRange.to - logicalRange.from
-          : this.currentBars.length,
+          : this.bars.length,
       );
     };
 
@@ -495,7 +482,7 @@ export class MixedChartComponent
   private subscribeCrosshairMove(): void {
     this.crosshairMoveHandler = (param: MouseEventParams<Time>) => {
       const index: number = param.logical as number;
-      const bar: Bar = this.currentBars[index];
+      const bar: Bar = this.bars[index];
       this.indicatorSeriesService.setRsiHover(
         param.hoveredSeries === this.indicatorSeriesService.getRsiSeries(),
       );
@@ -504,7 +491,7 @@ export class MixedChartComponent
       if (bar && this.showCharting) {
         this.markersChartingService.highlightOpenSignals(
           bar,
-          this.currentBars,
+          this.bars,
           this.seriesMarkersPlugin!,
           this.compactCirclePrimitive!,
           this.chart,

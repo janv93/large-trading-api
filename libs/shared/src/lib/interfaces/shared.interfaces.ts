@@ -89,11 +89,6 @@ export interface ExchangeSymbol {
   feed?: AlpacaFeed;
 }
 
-export interface Run {
-  bars: Bar[];
-  commission: number;
-}
-
 export interface Bar {
   symbol: string;
   timeframe: Timeframe;
@@ -131,7 +126,8 @@ export interface BarChart {
 // information for backtest and calculated backtest data
 export interface BacktestData {
   signals: BacktestSignal[]; // allow multiple independent signals for multiple independent positions
-  profit?: number; // calculated profit at current bar
+  profitWithFees?: number; // calculated profit at current bar
+  profitWithoutFees?: number;
   openPositionSize?: number; // calculated position size open at current bar
 }
 

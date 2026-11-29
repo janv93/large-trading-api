@@ -1,6 +1,6 @@
 ﻿import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ChartConfig, Run } from '@shared';
+import { Bar, ChartConfig } from '@shared';
 import { StrategyConfigs } from './strategy-configs';
 import { LoadingService } from './loader/loading.service';
 
@@ -12,7 +12,7 @@ export class HttpService {
 
   constructor(private loadingService: LoadingService) {}
 
-  public backtest(config: ChartConfig): Observable<Run[]> {
+  public backtest(config: ChartConfig): Observable<Bar[]> {
     const { autoSymbols, symbols, rank, timeframe, times, commission } = config;
 
     const body = {
@@ -36,7 +36,7 @@ export class HttpService {
     const url = this.baseUrl + '/backtest';
     this.loadingService.setLoadingText('Fetching backtest', '/backtest');
 
-    return new Observable<Run[]>((observer) => {
+    return new Observable<Bar[]>((observer) => {
       const controller = new AbortController();
 
       (async () => {

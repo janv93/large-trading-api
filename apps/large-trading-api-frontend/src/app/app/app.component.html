@@ -38,7 +38,7 @@
       }
     </div>
     @if (!isMulti()) {
-    <mixed-chart class="mixed-chart" [runs]="tickers()[0]" [hasCommission]="commissionChecked()"
+    <mixed-chart class="mixed-chart" [bars]="tickers()[0]" [hasCommission]="commissionChecked()"
       [showPositionSize]="positionSizeChecked()" [showCharting]="chartingChecked()"
       [showIndicators]="indicatorsChecked()" [config]="activeConfig()"></mixed-chart>
     }
@@ -46,7 +46,7 @@
     <div class="mixed-chart-multi-wrapper">
       <div class="mixed-chart-multi-container">
         @for (ticker of pagedTickers(); track ticker) {
-        <mixed-chart class="mixed-chart-multi" [runs]="ticker" [hasCommission]="commissionChecked()"
+        <mixed-chart class="mixed-chart-multi" [bars]="ticker" [hasCommission]="commissionChecked()"
           [config]="activeConfig()"></mixed-chart>
         }
       </div>

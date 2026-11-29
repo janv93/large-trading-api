@@ -3,7 +3,6 @@
   Bar,
   Exchange,
   ExchangeSymbol,
-  Run,
   Strategy,
   Timeframe,
   countBars,
@@ -54,8 +53,8 @@ export default class Routes extends Base {
         const bars: Bar[] = tickers[i];
         (tickers[i] as any) = null; // free memory as frontend allocates it
 
-        const runs: Run[] = this.backtestTicker(bars, Number(commission));
-        await this.streamRuns(runs, res);
+        this.backtestTicker(bars, Number(commission));
+        await this.streamBars(bars, res);
       }
 
       this.log(`Run finished in ${formatDuration(Date.now() - startTime)}`);
@@ -139,29 +138,19 @@ export default class Routes extends Base {
     return tickers;
   }
 
-  private backtestTicker(bars: Bar[], commission: number): Run[] {
-    const barsZeroCommission: Bar[] = JSON.parse(JSON.stringify(bars));
-    const stateZero: BacktesterState = {};
-    const stateActual: BacktesterState = {};
-    const windowZero: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
-    const windowActual: Bar[] = [];
+  private backtestTicker(bars: Bar[], commission: number): void {
+    const state: BacktesterState = {};
+    const window: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
 
-    for (let j = 0; j < bars.length; j++) {
-      windowZero.push(barsZeroCommission[j]);
-      windowActual.push(bars[j]);
-      this.backtester.stepCalcBacktestPerformance(windowZero, stateZero, 0);
-      this.backtester.stepCalcBacktestPerformance(windowActual, stateActual, commission);
+    for (const bar of bars) {
+      window.push(bar);
+      this.backtester.stepCalcBacktestPerformance(window, state, commission);
       this.addProgress(1);
     }
-
-    return [
-      { bars: barsZeroCommission, commission: 0 },
-      { bars, commission },
-    ];
   }
 
-  private async streamRuns(runs: Run[], res: Response): Promise<void> {
-    const line: string = JSON.stringify(runs) + '\n';
+  private async streamBars(bars: Bar[], res: Response): Promise<void> {
+    const line: string = JSON.stringify(bars) + '\n';
     const drained: boolean = res.write(line);
     if (drained) return;
 
