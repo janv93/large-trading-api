@@ -3,7 +3,6 @@ import database from '../data/database';
 import { Tweet, TweetSymbol } from '@shared';
 import Base from '../base';
 
-
 export default class OpenAi extends Base {
   private baseUrl = 'https://api.openai.com/v1';
   private database = database;
@@ -13,16 +12,20 @@ export default class OpenAi extends Base {
   private model = 'gpt-3.5-turbo';
 
   private headers = {
-    'Authorization': `Bearer ${process.env.openai_secret}`
+    Authorization: `Bearer ${process.env.openai_secret}`,
   };
 
   public async getSentiments(tweets: Tweet[]): Promise<Tweet[]> {
-    const tweetsWithSentiments = await Promise.all(tweets.map(async (tweet) => {
-      tweet.symbols = await Promise.all(tweet.symbols.map((symbol) => this.getSentiment(tweet, symbol)));
-      return tweet;
-    }));
+    const tweetsWithSentiments = await Promise.all(
+      tweets.map(async (tweet) => {
+        tweet.symbols = await Promise.all(tweet.symbols.map((symbol) => this.getSentiment(tweet, symbol)));
+        return tweet;
+      }),
+    );
 
-    const sentiments = tweetsWithSentiments.flatMap(t => t.symbols.map(s => ({ id: t.id, symbol: s.symbol, model: this.model, sentiment: s.sentiment! })));
+    const sentiments = tweetsWithSentiments.flatMap((t) =>
+      t.symbols.map((s) => ({ id: t.id, symbol: s.symbol, model: this.model, sentiment: s.sentiment! })),
+    );
     this.database.writeTweetSentiments(sentiments); // bulk write to prevent concurrent writes on same timelines
 
     return tweetsWithSentiments;
@@ -31,9 +34,11 @@ export default class OpenAi extends Base {
   public async getSentiment(tweet: Tweet, symbol: TweetSymbol): Promise<TweetSymbol> {
     const dbSentiment = await this.database.getTweetSentiment(tweet.id, symbol.symbol, this.model);
 
-    if (dbSentiment) { // in database
+    if (dbSentiment) {
+      // in database
       return { symbol: symbol.symbol, originalSymbol: symbol.originalSymbol, sentiment: dbSentiment };
-    } else {  // not in database, make call
+    } else {
+      // not in database, make call
       const sentiment = await this.postCompletionChat(tweet, symbol.originalSymbol, symbol.price!);
       return { symbol: symbol.symbol, originalSymbol: symbol.originalSymbol, sentiment };
     }
@@ -51,7 +56,7 @@ export default class OpenAi extends Base {
       top_p: 1, // alternative to temperature, filters output tokens by probability, 0.1 = only top 10% of tokens
       n: 1, // amount of responses/completions for 1 prompt
       stream: false, // real time stream
-      logprobs: null // returns probability for each response token
+      logprobs: null, // returns probability for each response token
     };
 
     try {
@@ -85,7 +90,7 @@ export default class OpenAi extends Base {
       top_p: 1, // alternative to temperature, filters output tokens by probability, 0.1 = only top 10% of tokens
       n: 1, // amount of responses/completions for 1 prompt
       stream: false, // real time stream
-      presence_penalty: 2 // punishment for repeated tokens
+      presence_penalty: 2, // punishment for repeated tokens
     };
 
     try {

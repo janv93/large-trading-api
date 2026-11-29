@@ -6,7 +6,7 @@ enum Action {
   StartTrail,
   Close,
   SetHigh,
-  Skip
+  Skip,
 }
 
 export default class MeanReversion extends Base {
@@ -26,10 +26,18 @@ export default class MeanReversion extends Base {
     const action: Action = this.getAction(bar, state);
 
     switch (action) {
-      case Action.Buy: this.buy(bar, state); break;
-      case Action.StartTrail: this.startTrail(bar, state); break;
-      case Action.Close: this.close(bar, state, startStreak); break;
-      case Action.SetHigh: this.setHigh(bar, state); break;
+      case Action.Buy:
+        this.buy(bar, state);
+        break;
+      case Action.StartTrail:
+        this.startTrail(bar, state);
+        break;
+      case Action.Close:
+        this.close(bar, state, startStreak);
+        break;
+      case Action.SetHigh:
+        this.setHigh(bar, state);
+        break;
     }
   }
 
@@ -64,7 +72,7 @@ export default class MeanReversion extends Base {
     const diffFromPeak: number = (state.peak - close) / state.peak;
     const excess: number = diffFromPeak - state.minDrop;
     const thresholdMultiple: number = excess / state.threshold;
-    const minDropReached: boolean = diffFromPeak > state.minDrop;  // minimum drop to start buying
+    const minDropReached: boolean = diffFromPeak > state.minDrop; // minimum drop to start buying
     const isBuy: boolean = thresholdMultiple > state.streak; // e.g. multiple of threshold = 2, streak = 1 -> buy again
     return minDropReached && isBuy;
   }
@@ -99,8 +107,8 @@ export default class MeanReversion extends Base {
 
     signals.push({
       signal: Signal.Buy,
-      size: Math.pow(2, state.streak),  // start at 2^0
-      price: closePrice
+      size: Math.pow(2, state.streak), // start at 2^0
+      price: closePrice,
     });
 
     state.streak++;
@@ -124,7 +132,7 @@ export default class MeanReversion extends Base {
 
     signals.push({
       signal: Signal.CloseAll,
-      price: closePrice
+      price: closePrice,
     });
 
     state.streak = startStreak;

@@ -10,7 +10,7 @@ class Alpaca extends Base {
   private baseUrls = {
     baseUrlDatav1: 'https://data.alpaca.markets/v1beta1',
     baseUrlDatav2: 'https://api.alpaca.markets/v2',
-    baseUrlv2: 'https://data.alpaca.markets/v2'
+    baseUrlv2: 'https://data.alpaca.markets/v2',
   };
 
   private rateLimitPerMinute = 190;
@@ -22,7 +22,7 @@ class Alpaca extends Base {
 
     const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlv2}/stocks/${symbol}/trades/latest`, {
       ...this.getRequestOptions(),
-      params: feed ? { feed } : undefined
+      params: feed ? { feed } : undefined,
     });
 
     const price = Number(response.data.trade?.p);
@@ -34,14 +34,20 @@ class Alpaca extends Base {
     return price;
   }
 
-  public async getBars(symbol: string, timeframe: Timeframe, feed?: AlpacaFeed, startTime?: number, pageToken?: string): Promise<AlpacaResponse> {
+  public async getBars(
+    symbol: string,
+    timeframe: Timeframe,
+    feed?: AlpacaFeed,
+    startTime?: number,
+    pageToken?: string,
+  ): Promise<AlpacaResponse> {
     const url = `${this.baseUrls.baseUrlv2}/stocks/${symbol}/bars`;
 
     const query = {
       timeframe: this.mapTimeframe(timeframe),
       end: this.getBarsEndTime(feed),
       adjustment: 'split',
-      ...(feed ? { feed } : {})
+      ...(feed ? { feed } : {}),
     };
 
     if (startTime) {
@@ -92,7 +98,8 @@ class Alpaca extends Base {
     const lastBarTime: number = dbBars[dbBars.length - 1].times.open;
 
     const cacheKey = `${symbol}_${timeframe}_${feed ?? 'sip'}`;
-    const lastFetch: number | undefined = this.lastFetchTime.get(cacheKey) ?? await database.getBarFetchTime(symbol, timeframe, this.exchange, feed);
+    const lastFetch: number | undefined =
+      this.lastFetchTime.get(cacheKey) ?? (await database.getBarFetchTime(symbol, timeframe, this.exchange, feed));
 
     if (fetchLatest || isBarOutdated(timeframe, lastBarTime, lastFetch)) {
       const hasNewStockSplits: boolean = (await this.getStockSplitSymbols([symbol], lastBarTime)).length > 0;
@@ -104,7 +111,7 @@ class Alpaca extends Base {
 
       const newStart: number = hasNewStockSplits ? startTime : lastBarTime;
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, newStart, timeframe, feed);
-      newBars.shift();    // remove first bar, since it's the same as last of dbBars
+      newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`${newBars.length} new ${symbol} bars added to database`);
       this.lastFetchTime.set(cacheKey, Date.now());
       await database.updateBarFetchTime(symbol, timeframe, this.exchange, feed);
@@ -127,7 +134,7 @@ class Alpaca extends Base {
     const finalUrl: string = createUrl(url, query);
     const options: AxiosRequestConfig = this.getRequestOptions();
     const res: AxiosResponse = await axios.get(finalUrl, options);
-    const mostActiveSymbols: string[] = res.data.most_actives.map(m => m.symbol);
+    const mostActiveSymbols: string[] = res.data.most_actives.map((m) => m.symbol);
     await database.updateAlpacaSymbols(mostActiveSymbols);
     return mostActiveSymbols;
   }
@@ -164,7 +171,7 @@ class Alpaca extends Base {
       }
     }
 
-    const dateRange = timestampsToDateRange(bars[0]?.times.open, bars[bars.length - 1]?.times.open)
+    const dateRange = timestampsToDateRange(bars[0]?.times.open, bars[bars.length - 1]?.times.open);
     this.log(`${bars.length} ${symbol} bars received - ${dateRange}`);
 
     bars.sort((a, b) => a.times.open - b.times.open);
@@ -181,16 +188,17 @@ class Alpaca extends Base {
       symbols: symbols.join(','),
       start,
       types: 'forward_split,reverse_split',
-      limit: 1000
+      limit: 1000,
     };
 
     const finalUrl: string = createUrl(url, query);
     const options: AxiosRequestConfig = this.getRequestOptions();
     const res: AxiosResponse = await axios.get(finalUrl, options);
     const allSplits: any[] = [...(res.data.corporate_actions.forward_splits || []), ...(res.data.corporate_actions.reverse_splits || [])];
-    const symbolsWithSplits: string[] = allSplits.map(split => split.symbol);
+    const symbolsWithSplits: string[] = allSplits.map((split) => split.symbol);
     const uniqueSymbolsWithSplits: string[] = Array.from(new Set(symbolsWithSplits));
-    if (uniqueSymbolsWithSplits.length) this.log(`Found stock splits for ${uniqueSymbolsWithSplits}`); else this.log(`No stock splits for ${symbols}`);
+    if (uniqueSymbolsWithSplits.length) this.log(`Found stock splits for ${uniqueSymbolsWithSplits}`);
+    else this.log(`No stock splits for ${symbols}`);
     return uniqueSymbolsWithSplits;
   }
 
@@ -198,8 +206,8 @@ class Alpaca extends Base {
     return {
       headers: {
         'APCA-API-KEY-ID': process.env.alpaca_api_key,
-        'APCA-API-SECRET-KEY': process.env.alpaca_api_secret
-      }
+        'APCA-API-SECRET-KEY': process.env.alpaca_api_secret,
+      },
     };
   }
 
@@ -210,24 +218,24 @@ class Alpaca extends Base {
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any, feed?: AlpacaFeed): Bar[] {
-    return bars.map(k => {
+    return bars.map((k) => {
       return {
         symbol,
         exchange: this.exchange,
         ...(feed ? { feed } : {}),
         timeframe,
         times: {
-          open: (new Date(k.t)).getTime()
+          open: new Date(k.t).getTime(),
         },
         prices: {
           open: k.o,
           high: k.h,
           low: k.l,
-          close: k.c
+          close: k.c,
         },
         volume: k.v,
         numberOfTrades: k.n,
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       };
     });
   }
@@ -237,11 +245,16 @@ class Alpaca extends Base {
     const unit = timeframe.replace(/[0-9]/g, '');
 
     switch (unit) {
-      case 'm': return amount + 'Min';
-      case 'h': return amount + 'Hour';
-      case 'd': return amount + 'Day';
-      case 'w': return amount + 'Week';
-      default: throw `Invalid timeframe ${timeframe}`;
+      case 'm':
+        return amount + 'Min';
+      case 'h':
+        return amount + 'Hour';
+      case 'd':
+        return amount + 'Day';
+      case 'w':
+        return amount + 'Week';
+      default:
+        throw `Invalid timeframe ${timeframe}`;
     }
   }
 

@@ -1,14 +1,5 @@
 ﻿import { Bar } from '@shared';
-import {
-  HistogramData,
-  HistogramSeries,
-  IChartApi,
-  ISeriesApi,
-  LineData,
-  LineSeries,
-  MouseEventParams,
-  Time,
-} from 'lightweight-charts';
+import { HistogramData, HistogramSeries, IChartApi, ISeriesApi, LineData, LineSeries, MouseEventParams, Time } from 'lightweight-charts';
 
 export class IndicatorSeriesService {
   private emaSeries: Map<number, ISeriesApi<'Line'>> = new Map();
@@ -36,14 +27,8 @@ export class IndicatorSeriesService {
 
     bars.forEach((bar: Bar) => {
       if (!bar.indicators) return;
-      if (bar.indicators.ema)
-        Object.keys(bar.indicators.ema).forEach((p) =>
-          emaPeriods.add(Number(p)),
-        );
-      if (bar.indicators.sma)
-        Object.keys(bar.indicators.sma).forEach((p) =>
-          smaPeriods.add(Number(p)),
-        );
+      if (bar.indicators.ema) Object.keys(bar.indicators.ema).forEach((p) => emaPeriods.add(Number(p)));
+      if (bar.indicators.sma) Object.keys(bar.indicators.sma).forEach((p) => smaPeriods.add(Number(p)));
       if (bar.indicators.rsi !== undefined) hasRsi = true;
       if (bar.indicators.atr !== undefined) hasAtr = true;
       if (bar.indicators.macd) hasMacd = true;
@@ -200,9 +185,7 @@ export class IndicatorSeriesService {
         }),
       });
 
-      chart
-        .priceScale('rsi')
-        .applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
+      chart.priceScale('rsi').applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
     }
     if (hasRsi) {
       this.rsiBars = bars.filter((k) => k.indicators?.rsi !== undefined);
@@ -253,9 +236,7 @@ export class IndicatorSeriesService {
     if (!this.rsiSeries || this.rsiHovered === hovered) return;
     this.rsiHovered = hovered;
     this.rsiSeries.applyOptions(
-      hovered
-        ? { color: 'rgba(155, 89, 182, 1.0)', lineWidth: 2 }
-        : { color: 'rgba(155, 89, 182, 0.4)', lineWidth: 1 },
+      hovered ? { color: 'rgba(155, 89, 182, 1.0)', lineWidth: 2 } : { color: 'rgba(155, 89, 182, 0.4)', lineWidth: 1 },
     );
   }
 
@@ -284,19 +265,14 @@ export class IndicatorSeriesService {
       .map((k) => ({
         time: (k.times.open / 1000) as Time,
         value: k.indicators!.macd!.histogram,
-        color:
-          k.indicators!.macd!.histogram >= 0
-            ? `rgba(100, 180, 255, ${alpha})`
-            : `rgba(255, 160, 50, ${alpha})`,
+        color: k.indicators!.macd!.histogram >= 0 ? `rgba(100, 180, 255, ${alpha})` : `rgba(255, 160, 50, ${alpha})`,
       }));
 
     this.macdHistogramSeries.setData(data);
   }
 
   public setVisible(visible: boolean): void {
-    const applyVisible = (
-      series: ISeriesApi<'Line'> | ISeriesApi<'Histogram'>,
-    ) => series.applyOptions({ visible });
+    const applyVisible = (series: ISeriesApi<'Line'> | ISeriesApi<'Histogram'>) => series.applyOptions({ visible });
 
     this.emaSeries.forEach(applyVisible);
     this.smaSeries.forEach(applyVisible);
@@ -312,9 +288,7 @@ export class IndicatorSeriesService {
     if (this.macdHistogramSeries) applyVisible(this.macdHistogramSeries);
   }
 
-  public getLegendValues(
-    param: MouseEventParams<Time>,
-  ): { label: string; value: string }[] {
+  public getLegendValues(param: MouseEventParams<Time>): { label: string; value: string }[] {
     const values: { label: string; value: string }[] = [];
 
     this.emaSeries.forEach((series, period) => {

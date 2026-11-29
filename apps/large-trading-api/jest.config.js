@@ -1,20 +1,23 @@
 module.exports = {
-  testEnvironment: "node",
+  testEnvironment: 'node',
   transform: {
-    "^.+\\.tsx?$": ["@swc/jest", {
-      jsc: {
-        parser: {
-          syntax: "typescript"
+    '^.+\\.tsx?$': [
+      '@swc/jest',
+      {
+        jsc: {
+          parser: {
+            syntax: 'typescript',
+          },
+          target: 'es2022',
         },
-        target: "es2022"
+        module: {
+          type: 'commonjs',
+        },
       },
-      module: {
-        type: "commonjs"
-      }
-    }]
+    ],
   },
   moduleNameMapper: {
-    "^@shared$": "<rootDir>/../../libs/shared/src/index.ts",
-    "^@large-trading-api/shared$": "<rootDir>/../../libs/shared/src/index.ts"
-  }
+    '^@shared$': '<rootDir>/../../libs/shared/src/index.ts',
+    '^@large-trading-api/shared$': '<rootDir>/../../libs/shared/src/index.ts',
+  },
 };

@@ -11,7 +11,7 @@ export default class Dca extends Base {
       bar.backtest.signals.push({
         signal: Signal.Buy,
         size: 1,
-        price: bar.prices.close
+        price: bar.prices.close,
       });
     }
 

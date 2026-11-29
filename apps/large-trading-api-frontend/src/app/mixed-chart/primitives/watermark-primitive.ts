@@ -7,15 +7,15 @@ import {
   PrimitivePaneViewZOrder,
   SeriesAttachedParameter,
   SeriesType,
-  Time
+  Time,
 } from 'lightweight-charts';
 
 class WatermarkPaneRenderer implements IPrimitivePaneRenderer {
   constructor(
     private readonly _symbol: string,
     private readonly _image: HTMLImageElement | null,
-    private readonly _isMulti: boolean
-  ) { }
+    private readonly _isMulti: boolean,
+  ) {}
 
   draw(target: any): void {
     target.useBitmapCoordinateSpace(({ context: ctx, bitmapSize, verticalPixelRatio }: any) => {

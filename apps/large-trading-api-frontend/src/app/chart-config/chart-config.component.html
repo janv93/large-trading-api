@@ -3,80 +3,83 @@
     <span>timeframe</span>
     <select [(ngModel)]="config.timeframe">
       @for (timeframe of timeframes; track timeframe) {
-      <option [ngValue]="timeframe">{{ timeframe }}</option>
+        <option [ngValue]="timeframe">{{ timeframe }}</option>
       }
     </select>
   </label>
 
   <label>
     <span>times</span>
-    <input class="times-input" type="number" min="1" step="1" [ngModel]="config.times"
-      (ngModelChange)="setTimes($event)">
+    <input class="times-input" type="number" min="1" step="1" [ngModel]="config.times" (ngModelChange)="setTimes($event)" />
   </label>
 
   <label>
     <span>commission</span>
-    <input type="number" min="0" step="0.0001" [(ngModel)]="config.commission">
+    <input type="number" min="0" step="0.0001" [(ngModel)]="config.commission" />
   </label>
 
   <label>
     <span>main</span>
     <select [(ngModel)]="config.strategy">
       @for (strategy of strategies; track strategy) {
-      <option [ngValue]="strategy">{{ strategy }}</option>
+        <option [ngValue]="strategy">{{ strategy }}</option>
       }
     </select>
   </label>
 
   <label class="checkbox-label">
-    <input type="checkbox" [(ngModel)]="config.autoParams">
+    <input type="checkbox" [(ngModel)]="config.autoParams" />
     <span>auto params</span>
   </label>
 
   @if (!config.autoSymbols) {
-  <button class="symbols-trigger" type="button" popovertarget="symbols-popover">
-    symbols
-  </button>
+    <button class="symbols-trigger" type="button" popovertarget="symbols-popover">symbols</button>
   }
 
-  <div #symbolsPopover class="symbols-popover" id="symbols-popover" popover tabindex="-1"
-    (keydown.enter)="closeSymbolsOnEnter($event)">
+  <div #symbolsPopover class="symbols-popover" id="symbols-popover" popover tabindex="-1" (keydown.enter)="closeSymbolsOnEnter($event)">
     <div class="popover-title">symbols</div>
     @for (item of config.symbols; track $index; let index = $index) {
-    <div class="symbol-row">
-      <select [ngModel]="item.exchange" (ngModelChange)="setExchange(item, $event)" aria-label="Exchange">
-        @for (exchange of exchanges; track exchange) {
-        <option [ngValue]="exchange">{{ exchange | titlecase }}</option>
+      <div class="symbol-row">
+        <select [ngModel]="item.exchange" (ngModelChange)="setExchange(item, $event)" aria-label="Exchange">
+          @for (exchange of exchanges; track exchange) {
+            <option [ngValue]="exchange">{{ exchange | titlecase }}</option>
+          }
+        </select>
+        <input type="text" [(ngModel)]="item.symbol" (blur)="normalizeSymbol(item)" aria-label="Symbol" placeholder="Symbol" />
+        @if (item.exchange === 'ALPACA') {
+          <label class="symbol-feed">
+            <input type="checkbox" [ngModel]="item.feed === 'iex'" (ngModelChange)="setIexFeed(item, $event)" />
+            <span>IEX</span>
+          </label>
+        } @else {
+          <span></span>
         }
-      </select>
-      <input type="text" [(ngModel)]="item.symbol" (blur)="normalizeSymbol(item)" aria-label="Symbol"
-        placeholder="Symbol">
-      @if (item.exchange === 'ALPACA') {
-      <label class="symbol-feed">
-        <input type="checkbox" [ngModel]="item.feed === 'iex'" (ngModelChange)="setIexFeed(item, $event)">
-        <span>IEX</span>
-      </label>
-      } @else {
-      <span></span>
-      }
-      <button class="icon-button" type="button" title="Delete symbol" aria-label="Delete symbol"
-        [disabled]="config.symbols.length === 1" (click)="deleteSymbolOnClick(index)"
-        (keydown.enter)="deleteSymbolOnEnter(index, $event)">&times;</button>
-    </div>
+        <button
+          class="icon-button"
+          type="button"
+          title="Delete symbol"
+          aria-label="Delete symbol"
+          [disabled]="config.symbols.length === 1"
+          (click)="deleteSymbolOnClick(index)"
+          (keydown.enter)="deleteSymbolOnEnter(index, $event)"
+        >
+          &times;
+        </button>
+      </div>
     }
     <button class="add-symbol" type="button" (click)="addSymbol()">+ Add symbol</button>
   </div>
 
   <label class="checkbox-label">
-    <input type="checkbox" [(ngModel)]="config.autoSymbols">
+    <input type="checkbox" [(ngModel)]="config.autoSymbols" />
     <span>auto symbols</span>
   </label>
 
   @if (config.autoSymbols) {
-  <label>
-    <span>rank</span>
-    <input type="number" min="1" step="1" [(ngModel)]="config.rank">
-  </label>
+    <label>
+      <span>rank</span>
+      <input type="number" min="1" step="1" [(ngModel)]="config.rank" />
+    </label>
   }
 
   <button #runButton class="run-button" type="button" [disabled]="!canRun" (click)="run()">Run</button>

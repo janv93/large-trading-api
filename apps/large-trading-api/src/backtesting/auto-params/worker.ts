@@ -29,7 +29,8 @@ tickers.forEach((currentTicker: Bar[]) => {
 async function run() {
   let steps = 0;
 
-  const reportProgress = () => { // batched so a long run does not flood the main thread
+  const reportProgress = () => {
+    // batched so a long run does not flood the main thread
     if (++steps % 1000 === 0) parentPort!.postMessage({ steps: 1000 });
   };
 

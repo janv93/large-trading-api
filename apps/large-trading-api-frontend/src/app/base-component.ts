@@ -1,7 +1,7 @@
 ﻿import { Bar, Signal } from '@shared';
 
 export class BaseComponent {
-  constructor() { }
+  constructor() {}
 
   protected isCloseSignal(signal?: Signal): boolean {
     if (!signal) return false;

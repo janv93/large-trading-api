@@ -10,18 +10,9 @@ import { LoaderComponent } from '../loader/loader.component';
 import { ChartConfigComponent } from '../chart-config/chart-config.component';
 
 @NgModule({
-  declarations: [
-    AppComponent,
-    MixedChartComponent,
-    LoaderComponent,
-    ChartConfigComponent
-  ],
-  imports: [
-    BrowserModule,
-    CommonModule,
-    FormsModule
-  ],
+  declarations: [AppComponent, MixedChartComponent, LoaderComponent, ChartConfigComponent],
+  imports: [BrowserModule, CommonModule, FormsModule],
   providers: [provideHttpClient(withXhr())],
-  bootstrap: [AppComponent]
+  bootstrap: [AppComponent],
 })
-export class AppModule { }
+export class AppModule {}

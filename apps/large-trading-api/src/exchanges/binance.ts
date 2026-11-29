@@ -15,7 +15,7 @@ class Binance extends Base {
     await this.waitIfRateLimitReached();
 
     const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v2/ticker/price', {
-      params: { symbol }
+      params: { symbol },
     });
 
     const price = Number(response.data.price);
@@ -33,7 +33,7 @@ class Binance extends Base {
     const query = {
       limit: '1000',
       interval: timeframe ? timeframe : Timeframe._1Minute,
-      symbol: symbol
+      symbol: symbol,
     };
 
     if (endTime && endTime > 0) {
@@ -74,7 +74,7 @@ class Binance extends Base {
         const end = newBars[newBars.length - 1].times.open;
         nextStart = end + timeframeToMilliseconds(timeframe);
       } else {
-        nextStart = now;  // no bars found
+        nextStart = now; // no bars found
       }
     }
 
@@ -82,7 +82,7 @@ class Binance extends Base {
       return [];
     }
 
-    const dateRange = timestampsToDateRange(bars[0].times.open, bars[bars.length - 1].times.open)
+    const dateRange = timestampsToDateRange(bars[0].times.open, bars[bars.length - 1].times.open);
     this.log(`${bars.length} ${symbol} bars received - ${dateRange}`);
 
     bars.sort((a, b) => a.times.open - b.times.open);
@@ -114,7 +114,7 @@ class Binance extends Base {
 
     if (fetchLatest || isBarOutdated(timeframe, newStart)) {
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, newStart, timeframe);
-      newBars.shift();    // remove first bar, since it's the same as last of dbBars
+      newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`${newBars.length} new ${symbol} bars added to database`);
       await database.writeBars(newBars);
       const mergedBars: Bar[] = dbBars.concat(newBars);
@@ -131,15 +131,15 @@ class Binance extends Base {
     const query = {
       symbol: symbol + 'USDT',
       leverage: leverage,
-      timestamp: now
+      timestamp: now,
     };
 
     const hmac = this.createHmac(query);
 
     const options = {
       headers: {
-        'X-MBX-APIKEY': process.env.binance_api_key
-      }
+        'X-MBX-APIKEY': process.env.binance_api_key,
+      },
     };
 
     const url = createUrl('https://fapi.binance.com/fapi/v1/leverage', { ...query, signature: hmac });
@@ -174,20 +174,20 @@ class Binance extends Base {
       timestamp: now,
       side: side,
       type: 'MARKET',
-      quantity: quantity
+      quantity: quantity,
     };
 
     const hmac: string = this.createHmac(createUrl('', queryObj));
 
     const url: string = createUrl('https://fapi.binance.com/fapi/v1/order', {
       ...queryObj,
-      signature: hmac
+      signature: hmac,
     });
 
     const options = {
       headers: {
-        'X-MBX-APIKEY': process.env.binance_api_key
-      }
+        'X-MBX-APIKEY': process.env.binance_api_key,
+      },
     };
 
     return axios.post(url, null, options);
@@ -202,9 +202,9 @@ class Binance extends Base {
     const invalidSubstrings: string[] = ['UP', 'DOWN', 'SHIBUSDT', 'SHIBBUSD', 'SHIBUSDC']; // bugged or redundant tokens
 
     const symbols: string[] = res.data.symbols
-      .map(s => s.symbol)
-      .filter(s => this.usdPairs.some(coin => s.includes(coin)))
-      .filter(s => !invalidSubstrings.some(sub => s.includes(sub)));
+      .map((s) => s.symbol)
+      .filter((s) => this.usdPairs.some((coin) => s.includes(coin)))
+      .filter((s) => !invalidSubstrings.some((sub) => s.includes(sub)));
 
     const uniqueSymbols: string[] = symbols.filter((symbol: string, index: number) => symbols.indexOf(symbol) === index);
     uniqueSymbols.sort();
@@ -213,7 +213,7 @@ class Binance extends Base {
   }
 
   public pairsToSymbols(pairs: string[]): string[] {
-    return pairs.map(p => this.pairToSymbol(p));
+    return pairs.map((p) => this.pairToSymbol(p));
   }
 
   // 'BTCUSDT' to 'btc'
@@ -223,37 +223,38 @@ class Binance extends Base {
 
   // 'btc' to e.g. 'BTCUSDT' or 'BTCBUSD'
   public symbolsToPairs(symbols: string[], pairList: string[]): Array<string | undefined> {
-    return symbols.map(s => this.symbolToPair(s, pairList));
+    return symbols.map((s) => this.symbolToPair(s, pairList));
   }
 
   public symbolToPair(symbol: string, pairList: string[]): string | undefined {
-    return this.usdPairs
-      .map(coin => symbol.toUpperCase() + coin)
-      .find(pair => pairList.includes(pair));
+    return this.usdPairs.map((coin) => symbol.toUpperCase() + coin).find((pair) => pairList.includes(pair));
   }
 
   private createHmac(query): string {
-    return crypto.createHmac('sha256', process.env.binance_api_key_secret as any).update(query).digest('hex');
+    return crypto
+      .createHmac('sha256', process.env.binance_api_key_secret as any)
+      .update(query)
+      .digest('hex');
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any): Bar[] {
-    return bars.map(k => {
+    return bars.map((k) => {
       return {
         symbol,
         exchange: this.exchange,
         timeframe,
         times: {
-          open: k[0]
+          open: k[0],
         },
         prices: {
           open: Number(k[1]),
           high: Number(k[2]),
           low: Number(k[3]),
-          close: Number(k[4])
+          close: Number(k[4]),
         },
         volume: Number(k[5]),
         numberOfTrades: k[8],
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       };
     });
   }

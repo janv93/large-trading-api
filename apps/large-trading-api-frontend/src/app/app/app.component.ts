@@ -1,12 +1,7 @@
 ﻿import { Component, computed, signal } from '@angular/core';
 import { Bar, ChartConfig, getBarProfit } from '@shared';
 import { finalize } from 'rxjs';
-import {
-  copyChartConfig,
-  isMultiConfig,
-  loadChartConfig,
-  saveChartConfig,
-} from '../chart-config/chart-config';
+import { copyChartConfig, isMultiConfig, loadChartConfig, saveChartConfig } from '../chart-config/chart-config';
 import { HttpService } from '../http.service';
 import { LoadingService } from '../loader/loading.service';
 
@@ -28,9 +23,7 @@ export class AppComponent {
 
   public readonly pageSize = 50;
   public readonly currentPage = signal(0);
-  public readonly totalPages = computed(() =>
-    Math.ceil(this.tickers().length / this.pageSize),
-  );
+  public readonly totalPages = computed(() => Math.ceil(this.tickers().length / this.pageSize));
 
   public readonly pagedTickers = computed(() => {
     const start = this.currentPage() * this.pageSize;
@@ -49,9 +42,7 @@ export class AppComponent {
   }
 
   public nextPage(): void {
-    this.currentPage.update((page) =>
-      Math.min(this.totalPages() - 1, page + 1),
-    );
+    this.currentPage.update((page) => Math.min(this.totalPages() - 1, page + 1));
   }
 
   public runBacktest(config: ChartConfig): void {
@@ -81,10 +72,7 @@ export class AppComponent {
           if (isMultiConfig(activeConfig)) {
             this.tickers.update((tickers) =>
               [...tickers].sort((a: Bar[], b: Bar[]) => {
-                return (
-                  getBarProfit(a.at(-1)!, false) -
-                  getBarProfit(b.at(-1)!, false)
-                );
+                return getBarProfit(a.at(-1)!, false) - getBarProfit(b.at(-1)!, false);
               }),
             );
           }

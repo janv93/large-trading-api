@@ -8,8 +8,8 @@ export default class Btse extends Base {
 
     const body = {
       symbol: this.mapSymbol(symbol),
-      leverage
-    }
+      leverage,
+    };
 
     const btseSignContent = '/api/v2.1/leverage' + now + JSON.stringify(body);
     const btseSign = this.createHmac(btseSignContent);
@@ -18,8 +18,8 @@ export default class Btse extends Base {
       headers: {
         'btse-api': process.env.btse_api_key,
         'btse-nonce': now,
-        'btse-sign': btseSign
-      }
+        'btse-sign': btseSign,
+      },
     };
 
     const url = 'https://api.btse.com/futures/api/v2.1/leverage';
@@ -51,7 +51,7 @@ export default class Btse extends Base {
         symbol: mappedSymbol,
         size: this.mapSize(mappedSymbol, quantity),
         side: side,
-        type: 'MARKET'
+        type: 'MARKET',
       };
 
       const btseSignContent = '/api/v2.1/order' + now + JSON.stringify(body);
@@ -61,8 +61,8 @@ export default class Btse extends Base {
         headers: {
           'btse-api': process.env.btse_api_key,
           'btse-nonce': now,
-          'btse-sign': btseSign
-        }
+          'btse-sign': btseSign,
+        },
       };
 
       const url = 'https://api.btse.com/futures/api/v2.1/order';
@@ -83,7 +83,7 @@ export default class Btse extends Base {
 
     const body = {
       symbol: mappedSymbol,
-      type: 'MARKET'
+      type: 'MARKET',
     };
 
     const btseSignContent = '/api/v2.1/order/close_position' + now + JSON.stringify(body);
@@ -93,8 +93,8 @@ export default class Btse extends Base {
       headers: {
         'btse-api': process.env.btse_api_key,
         'btse-nonce': now,
-        'btse-sign': btseSign
-      }
+        'btse-sign': btseSign,
+      },
     };
 
     const url = 'https://api.btse.com/futures/api/v2.1/order/close_position';
@@ -106,14 +106,20 @@ export default class Btse extends Base {
   }
 
   private createHmac(query): string {
-    return crypto.createHmac('sha384', process.env.btse_api_secret as any).update(query).digest('hex');
+    return crypto
+      .createHmac('sha384', process.env.btse_api_secret as any)
+      .update(query)
+      .digest('hex');
   }
 
   private mapSymbol(symbol: string): string {
     switch (symbol) {
-      case 'BTCUSDT': return 'BTCPFC';
-      case 'ETHUSDT': return 'ETHPFC';
-      default: return '';
+      case 'BTCUSDT':
+        return 'BTCPFC';
+      case 'ETHUSDT':
+        return 'ETHPFC';
+      default:
+        return '';
     }
   }
 
@@ -128,5 +134,4 @@ export default class Btse extends Base {
 
     return quantity / contractSizes[symbol];
   }
-
 }

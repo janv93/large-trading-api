@@ -4,7 +4,7 @@ import { Component, OnDestroy, signal } from '@angular/core';
   selector: 'loader',
   templateUrl: './loader.component.html',
   styleUrls: ['./loader.component.scss'],
-  standalone: false
+  standalone: false,
 })
 export class LoaderComponent implements OnDestroy {
   public readonly show = signal(true);

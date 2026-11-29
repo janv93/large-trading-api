@@ -15,35 +15,33 @@ class CompactCirclePaneRenderer implements IPrimitivePaneRenderer {
   constructor(private readonly _items: ChartRenderedCompactCircle[]) {}
 
   draw(target: any): void {
-    target.useBitmapCoordinateSpace(
-      ({ context: ctx, horizontalPixelRatio, verticalPixelRatio }: any) => {
-        const pixelRatio = Math.min(horizontalPixelRatio, verticalPixelRatio);
-        const radius = 2 * pixelRatio;
-        const offset = 5 * pixelRatio;
+    target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio, verticalPixelRatio }: any) => {
+      const pixelRatio = Math.min(horizontalPixelRatio, verticalPixelRatio);
+      const radius = 2 * pixelRatio;
+      const offset = 5 * pixelRatio;
 
-        const itemsByColor = new Map<string, ChartRenderedCompactCircle[]>();
+      const itemsByColor = new Map<string, ChartRenderedCompactCircle[]>();
 
-        for (const item of this._items) {
-          if (!itemsByColor.has(item.color)) itemsByColor.set(item.color, []);
-          itemsByColor.get(item.color)!.push(item);
+      for (const item of this._items) {
+        if (!itemsByColor.has(item.color)) itemsByColor.set(item.color, []);
+        itemsByColor.get(item.color)!.push(item);
+      }
+
+      for (const [color, items] of itemsByColor) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+
+        for (const item of items) {
+          const x = item.x * horizontalPixelRatio;
+          const baseY = item.y * verticalPixelRatio;
+          const y = item.side === 'above' ? baseY - offset : baseY + offset;
+          ctx.moveTo(x + radius, y);
+          ctx.arc(x, y, radius, 0, 2 * Math.PI);
         }
 
-        for (const [color, items] of itemsByColor) {
-          ctx.fillStyle = color;
-          ctx.beginPath();
-
-          for (const item of items) {
-            const x = item.x * horizontalPixelRatio;
-            const baseY = item.y * verticalPixelRatio;
-            const y = item.side === 'above' ? baseY - offset : baseY + offset;
-            ctx.moveTo(x + radius, y);
-            ctx.arc(x, y, radius, 0, 2 * Math.PI);
-          }
-
-          ctx.fill();
-        }
-      },
-    );
+        ctx.fill();
+      }
+    });
   }
 }
 

@@ -26,9 +26,7 @@ export class HttpService {
         return {
           strategy: config.strategy,
           autoParams: config.autoParams,
-          config: config.autoParams
-            ? strategyConfig?.autoParams
-            : strategyConfig?.default,
+          config: config.autoParams ? strategyConfig?.autoParams : strategyConfig?.default,
         };
       })(),
     };
