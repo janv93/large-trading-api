@@ -63,7 +63,7 @@ export default class Logger {
       } else if (rounded !== this.lastLoggedPercent) {
         this.progressActive = true;
         this.lastLoggedPercent = rounded;
-        process.stdout.write(`\x1b[?25l\x1b[2K\r${this.getParentLog(caller)} ${bar} ${rounded}%`);
+        process.stdout.write(`\x1b[?25l\x1b[?7l\x1b[2K\r${this.getParentLog(caller)} ${bar} ${rounded}%\x1b[?7h`);
       }
     }
   }
