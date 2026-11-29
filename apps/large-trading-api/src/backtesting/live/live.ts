@@ -1,9 +1,10 @@
-import { Worker } from 'worker_threads';
-import * as path from 'path';
 import { Bar, Exchange, LiveStrategyEntry } from '@shared';
 import { Response } from 'express';
-import binance from '../../exchanges/binance';
+import * as path from 'path';
+import { Worker } from 'worker_threads';
 import alpaca from '../../exchanges/alpaca';
+import binance from '../../exchanges/binance';
+import kucoin from '../../exchanges/kucoin';
 
 export default class Live {
   public async run(
@@ -77,6 +78,8 @@ export default class Live {
         return binance.getLatestPrice(bar.symbol);
       case Exchange.Alpaca:
         return alpaca.getLatestPrice(bar.symbol, bar.feed);
+      case Exchange.Kucoin:
+        return kucoin.getLatestPrice(bar.symbol);
       default:
         throw new Error(`Live prices not supported for ${bar.exchange}`);
     }

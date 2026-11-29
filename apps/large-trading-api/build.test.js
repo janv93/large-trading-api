@@ -85,6 +85,7 @@ describe('bundled backend', () => {
       const clients = {
         binance: require(path.join(output, 'exchanges/binance.js')),
         alpaca: require(path.join(output, 'exchanges/alpaca.js')),
+        kucoin: require(path.join(output, 'exchanges/kucoin.js')),
       };
       const imports = new Set();
       const load = Module._load;

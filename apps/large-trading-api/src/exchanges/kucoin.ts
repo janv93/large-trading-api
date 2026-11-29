@@ -1,13 +1,37 @@
-﻿import axios from 'axios';
-import crypto from 'crypto';
+﻿import {
+  Bar,
+  calcStartTime,
+  createQuery,
+  createUrl,
+  cutOngoingBar,
+  Exchange,
+  Timeframe,
+  timeframeToMilliseconds,
+  timeframeToMinutes,
+  timestampsToDateRange,
+} from '@shared';
+import axios, { AxiosResponse } from 'axios';
 import btoa from 'btoa';
-import { Bar, Exchange, Timeframe } from '@shared';
+import crypto from 'crypto';
 import Base from '../base';
-import { createUrl, createQuery, calcStartTime, timeframeToMinutes, timeframeToMilliseconds, timestampsToDateRange, cutOngoingBar } from '@shared';
 import database from '../data/database';
 
-export default class Kucoin extends Base {
+class Kucoin extends Base {
   readonly exchange = Exchange.Kucoin;
+
+  public async getLatestPrice(symbol: string): Promise<number> {
+    const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/ticker', {
+      params: { symbol },
+    });
+
+    const price = Number(response.data.data?.price);
+
+    if (!Number.isFinite(price)) {
+      throw new Error(`Invalid Kucoin price response for ${symbol}`);
+    }
+
+    return price;
+  }
 
   public async isValidSymbol(symbol: string): Promise<boolean> {
     try {
@@ -23,7 +47,7 @@ export default class Kucoin extends Base {
 
     const query = {
       granularity: timeframeToMinutes(timeframe),
-      symbol: symbol
+      symbol: symbol,
     };
 
     if (endTime && endTime > 0) {
@@ -89,7 +113,7 @@ export default class Kucoin extends Base {
     }
 
     if (!bars.length) return [];
-    const dateRange: string = timestampsToDateRange(bars[0].times.open, bars[bars.length - 1].times.open)
+    const dateRange: string = timestampsToDateRange(bars[0].times.open, bars[bars.length - 1].times.open);
     this.log(`Received total of ${bars.length} bars: ${dateRange}`);
 
     bars.sort((a, b) => a.times.open - b.times.open);
@@ -118,7 +142,7 @@ export default class Kucoin extends Base {
       const lastBar = dbBars[dbBars.length - 1];
       const endTime = lastBar.times.open + timeframeToMilliseconds(timeframe) * 200;
       const newBars = await this.getBarsFromStartUntilNow(symbol, lastBar.times.open, endTime, timeframe);
-      newBars.shift();    // remove first bar, since it's the same as last of dbBars
+      newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`Added ${newBars.length} new bars to the database`);
       await database.writeBars(newBars);
       const mergedBars = dbBars.concat(newBars);
@@ -148,11 +172,11 @@ export default class Kucoin extends Base {
       symbol: mappedSymbol,
       type: 'market',
       clientOid: now,
-      closeOrder: true
+      closeOrder: true,
     };
 
     const kcApiPassphrase = btoa(this.createHmac(process.env.kucoin_api_passphrase));
-    const kcApiSignContent = now + 'POST' + '/api/v1/orders' + createQuery(query) + JSON.stringify(query)
+    const kcApiSignContent = now + 'POST' + '/api/v1/orders' + createQuery(query) + JSON.stringify(query);
     const kcApiSign = btoa(this.createHmac(kcApiSignContent));
 
     const options = {
@@ -162,8 +186,8 @@ export default class Kucoin extends Base {
         'KC-API-SIGN': kcApiSign,
         'KC-API-TIMESTAMP': now,
         'KC-API-PASSPHRASE': kcApiPassphrase,
-        'KC-API-KEY-VERSION': 2
-      }
+        'KC-API-KEY-VERSION': 2,
+      },
     };
 
     const url = createUrl('https://api-futures.kucoin.com/api/v1/orders', query);
@@ -182,11 +206,11 @@ export default class Kucoin extends Base {
       leverage,
       type: 'market',
       size: this.mapKcLotSize(mappedSymbol, quantity),
-      clientOid: now
+      clientOid: now,
     };
 
     const kcApiPassphrase = btoa(this.createHmac(process.env.kucoin_api_passphrase));
-    const kcApiSignContent = now + 'POST' + '/api/v1/orders' + createQuery(query) + JSON.stringify(query)
+    const kcApiSignContent = now + 'POST' + '/api/v1/orders' + createQuery(query) + JSON.stringify(query);
     const kcApiSign = btoa(this.createHmac(kcApiSignContent));
 
     const options = {
@@ -196,8 +220,8 @@ export default class Kucoin extends Base {
         'KC-API-SIGN': kcApiSign,
         'KC-API-TIMESTAMP': now,
         'KC-API-PASSPHRASE': kcApiPassphrase,
-        'KC-API-KEY-VERSION': 2
-      }
+        'KC-API-KEY-VERSION': 2,
+      },
     };
 
     const url = createUrl('https://api-futures.kucoin.com/api/v1/orders', query);
@@ -207,28 +231,31 @@ export default class Kucoin extends Base {
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any[]): Bar[] {
-    return bars.map(k => {
+    return bars.map((k) => {
       return {
         symbol,
         exchange: this.exchange,
         timeframe,
         times: {
-          open: k[0]
+          open: k[0],
         },
         prices: {
           open: Number(k[1]),
           high: Number(k[2]),
           low: Number(k[3]),
-          close: Number(k[4])
+          close: Number(k[4]),
         },
         volume: Number(k[5]),
-        backtest: { signals: [] }
+        backtest: { signals: [] },
       };
     });
   }
 
   private createHmac(query): Buffer {
-    return crypto.createHmac('sha256', process.env.kucoin_api_secret as any).update(query).digest();
+    return crypto
+      .createHmac('sha256', process.env.kucoin_api_secret as any)
+      .update(query)
+      .digest();
   }
 
   /**
@@ -245,10 +272,14 @@ export default class Kucoin extends Base {
 
   private mapSymbol(symbol: string): string {
     switch (symbol) {
-      case 'BTCUSDT': return 'XBTUSDTM';
-      case 'ETHUSDT': return 'ETHUSDTM';
-      default: return '';
+      case 'BTCUSDT':
+        return 'XBTUSDTM';
+      case 'ETHUSDT':
+        return 'ETHUSDTM';
+      default:
+        return '';
     }
   }
-
 }
+
+export default new Kucoin();

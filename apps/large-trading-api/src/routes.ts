@@ -19,11 +19,10 @@ import Live from './backtesting/live/live';
 import Base from './base';
 import alpaca from './exchanges/alpaca';
 import binance from './exchanges/binance';
-import Kucoin from './exchanges/kucoin';
+import kucoin from './exchanges/kucoin';
 import Coinmarketcap from './other-apis/coinmarketcap';
 
 export default class Routes extends Base {
-  private kucoin = new Kucoin();
   private backtester = new Backtester();
   private autoParams = new AutoParams();
   private live = new Live();
@@ -208,7 +207,7 @@ export default class Routes extends Base {
       case Exchange.Binance:
         return binance.initBarsDatabase(symbol, timeframe, fetchLatest);
       case Exchange.Kucoin:
-        return this.kucoin.initBarsDatabase(symbol, timeframe);
+        return kucoin.initBarsDatabase(symbol, timeframe);
       case Exchange.Alpaca:
         return alpaca.initBarsDatabase(symbol, timeframe, feed, fetchLatest);
       default:
