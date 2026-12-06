@@ -1,7 +1,19 @@
-﻿import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { AlpacaFeed, AlpacaResponse, Bar, Exchange, Timeframe } from '@shared';
+﻿import {
+  AlpacaFeed,
+  AlpacaResponse,
+  Bar,
+  calcStartTime,
+  createUrl,
+  cutOngoingBar,
+  Exchange,
+  isBarOutdated,
+  LiveLatestPrice,
+  sleep,
+  Timeframe,
+  timestampsToDateRange,
+} from '@shared';
+import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import Base from '../base';
-import { createUrl, calcStartTime, cutOngoingBar, isBarOutdated, timestampsToDateRange, sleep } from '@shared';
 import database from '../data/database';
 
 class Alpaca extends Base {
@@ -14,24 +26,20 @@ class Alpaca extends Base {
   };
 
   private rateLimitPerMinute = 190;
-  private requestsSentThisMinute = 0;
+  private recentRequestTimes: number[] = [];
   private lastFetchTime: Map<string, number> = new Map();
 
-  public async getLatestPrice(symbol: string, feed?: AlpacaFeed): Promise<number> {
+  public async getLatestPrices(symbols: string[], feed?: AlpacaFeed): Promise<Map<string, LiveLatestPrice>> {
     await this.waitIfRateLimitReached();
 
-    const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlv2}/stocks/${symbol}/trades/latest`, {
+    const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlv2}/stocks/trades/latest`, {
       ...this.getRequestOptions(),
-      params: feed ? { feed } : undefined,
+      params: { symbols: symbols.join(','), ...(feed ? { feed } : {}) },
     });
 
-    const price = Number(response.data.trade?.p);
-
-    if (!Number.isFinite(price)) {
-      throw new Error(`Invalid Alpaca price response for ${symbol}`);
-    }
-
-    return price;
+    return new Map(
+      Object.entries(response.data.trades).map(([symbol, trade]: [string, any]) => [symbol, { price: trade.p, time: Date.parse(trade.t) }]),
+    );
   }
 
   public async getBars(
@@ -259,14 +267,18 @@ class Alpaca extends Base {
   }
 
   private async waitIfRateLimitReached(): Promise<void> {
-    this.requestsSentThisMinute++;
+    const requestTime: number = this.getNextRequestTime();
+    this.recentRequestTimes = [...this.recentRequestTimes, requestTime].slice(-this.rateLimitPerMinute);
 
-    // wait at rate limit
-    if (this.requestsSentThisMinute >= this.rateLimitPerMinute) {
+    if (requestTime > Date.now()) {
       this.log('Rate limit reached, waiting');
-      await sleep(60000);
-      this.requestsSentThisMinute = 0;
+      await sleep(requestTime - Date.now());
     }
+  }
+
+  private getNextRequestTime(): number {
+    if (this.recentRequestTimes.length < this.rateLimitPerMinute) return Date.now();
+    return Math.max(Date.now(), this.recentRequestTimes[0] + 60_000);
   }
 }
 

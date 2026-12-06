@@ -91,7 +91,6 @@ export default class Logger {
       // crypto
       case 'Binance':
       case 'Kucoin':
-      case 'Btse':
       case 'Coinmarketcap':
         color = this.colors.yellow;
         break;

@@ -26,11 +26,12 @@ export default class Routes extends Base {
   private autoParams = new AutoParams();
   private live = new Live();
   private cmc = new Coinmarketcap();
-  private backtests: Record<string, any> = {};
+  private strategies: Record<string, any> = {};
+  private strategyModulePaths: Record<string, string> = {};
 
   constructor() {
     super();
-    this.loadBacktests();
+    this.loadStrategies();
   }
 
   public async backtest(req: Request, res: Response): Promise<void> {
@@ -53,7 +54,7 @@ export default class Routes extends Base {
         const bars: Bar[] = tickers[i];
         (tickers[i] as any) = null; // free memory as frontend allocates it
 
-        this.backtestTicker(bars, Number(commission));
+        this.backtestTicker(bars, commission);
         await this.streamBars(bars, res);
       }
 
@@ -66,7 +67,7 @@ export default class Routes extends Base {
   }
 
   public async handleLive(req: Request, res: Response): Promise<void> {
-    const { timeframe, times, commission = 0, strategy, symbols, autoSymbols, rank, intervalMs = 5000 } = req.body;
+    const { timeframe, times, commission, strategy, symbols, autoSymbols, rank } = req.body;
 
     res.setHeader('Content-Type', 'application/x-ndjson');
     res.setHeader('Transfer-Encoding', 'chunked');
@@ -82,16 +83,16 @@ export default class Routes extends Base {
         if (!res.writableEnded) res.write(JSON.stringify(bars) + '\n');
       };
 
-      await this.live.run(tickers, strategy, this.backtests[strategy.strategy], timeframeMs, intervalMs, Number(commission), onBars, res);
+      await this.live.run(tickers, this.strategyModulePaths[strategy.strategy], strategy.config, timeframeMs, commission, onBars, res);
     } finally {
       clearInterval(heartbeat);
       res.end();
     }
   }
 
-  private loadBacktests(): void {
-    const backtestsDir = path.join(__dirname, 'strategies');
-    this.scanDir(backtestsDir);
+  private loadStrategies(): void {
+    const strategiesDir = path.join(__dirname, 'strategies');
+    this.scanDir(strategiesDir);
   }
 
   private scanDir(dir: string): void {
@@ -109,10 +110,11 @@ export default class Routes extends Base {
 
           if (typeof ExportedClass === 'function' && ExportedClass.name) {
             const key = ExportedClass.name.charAt(0).toLowerCase() + ExportedClass.name.slice(1);
-            this.backtests[key] = new ExportedClass();
+            this.strategies[key] = new ExportedClass();
+            this.strategyModulePaths[key] = fullPath;
           }
         } catch (err: any) {
-          console.warn(`Failed to load backtest from ${fullPath}:`, err);
+          console.warn(`Failed to load strategy from ${fullPath}:`, err);
         }
       }
     }
@@ -127,9 +129,12 @@ export default class Routes extends Base {
 
   private async handleStrategies(tickers: Bar[][], strategy: any): Promise<Bar[][]> {
     if (strategy.autoParams) {
-      const strategyInstance = this.backtests[strategy.strategy];
-      tickers = await this.autoParams.handleStrategy(tickers, strategy.config, strategyInstance, (steps: number) =>
-        this.addProgress(steps),
+      tickers = await this.autoParams.handleStrategy(
+        tickers,
+        strategy.config,
+        this.strategies[strategy.strategy],
+        this.strategyModulePaths[strategy.strategy],
+        (steps: number) => this.addProgress(steps),
       );
     } else {
       await Promise.all(tickers.map((bars: Bar[]) => this.handleStrategy(bars, strategy.strategy, strategy.config)));
@@ -174,7 +179,7 @@ export default class Routes extends Base {
       bar.backtest = { signals: [] };
     });
 
-    const strategyInstance = this.backtests[strategy];
+    const strategyInstance = this.strategies[strategy];
     if (!strategyInstance?.stepSetSignals) throw `invalid strategy ${strategy}`;
 
     const state: any = {};
@@ -199,8 +204,6 @@ export default class Routes extends Base {
         return kucoin.initBarsDatabase(symbol, timeframe);
       case Exchange.Alpaca:
         return alpaca.initBarsDatabase(symbol, timeframe, feed, fetchLatest);
-      default:
-        throw new Error(`Invalid exchange ${exchange}`);
     }
   }
 

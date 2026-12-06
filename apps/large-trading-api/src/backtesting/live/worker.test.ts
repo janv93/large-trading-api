@@ -1,63 +1,63 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, LiveLatestPriceResponse, Timeframe, clone } from '@shared';
+import { Bar, BarPrices, Exchange, LiveLatestPrice, Timeframe, clone } from '@shared';
 
 describe('live worker', () => {
-  it('finalizes observed OHLC locally and requests only current prices across bar boundaries', async () => {
-    const historical: Bar = {
+  it('answers every price with its changed bars, requests missing bars and finalizes observed OHLC', async () => {
+    const createBar = (openTime: number, price: number): Bar => ({
       symbol: 'BTCUSDT',
       exchange: Exchange.Binance,
       timeframe: Timeframe._1Minute,
-      times: { open: 0 },
-      prices: { open: 10, high: 10, low: 10, close: 10 },
+      times: { open: openTime },
+      prices: { open: price, high: price, low: price, close: price },
       volume: 100,
       backtest: { signals: [] },
-    };
+    });
+
+    const historical: Bar = createBar(0, 10);
 
     const published: Bar[][] = [];
-    const requests: string[] = [];
-    const strategyPrices: Bar['prices'][] = [];
-    const backtesterPrices: Bar['prices'][] = [];
+    const strategyPrices: BarPrices[] = [];
+    const backtesterPrices: BarPrices[] = [];
+
     const strategy = {
       stepSetSignals: jest.fn((bars: Bar[]) => {
         strategyPrices.push(clone(bars.at(-1)!.prices));
       }),
     };
 
-    let price = 11;
-    let respond!: (response: LiveLatestPriceResponse) => void;
-    let resume!: () => void;
-    let reachedSleep!: () => void;
-    let sleeping = new Promise<void>((resolve) => {
-      reachedSleep = resolve;
+    const requestedStartTimes: number[] = [];
+    let pushPrice!: (message: LiveLatestPrice) => void;
+    let sendBars!: (bars: Bar[]) => void;
+    let listening!: () => void;
+
+    const isListening = new Promise<void>((resolve) => {
+      listening = resolve;
     });
+
     const now = jest.spyOn(Date, 'now').mockReturnValue(60_000);
     const strategyModulePath: string = require.resolve('../../strategies/example');
+    const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+    const barsPort = {
+      once: (_event: string, callback: typeof sendBars) => {
+        sendBars = callback;
+      },
+      postMessage: (startTime: number) => requestedStartTimes.push(startTime),
+    };
 
     jest.doMock('worker_threads', () => ({
-      workerData: { bars: [historical], strategyConfig: {}, strategyModulePath, timeframeMs: 60_000, intervalMs: 1, commission: 0 },
+      workerData: { bars: [historical], strategyConfig: {}, strategyModulePath, timeframeMs: 60_000, commission: 0, barsPort },
       parentPort: {
-        once: (_event: string, callback: typeof respond) => {
-          respond = callback;
+        on: (_event: string, callback: typeof pushPrice) => {
+          pushPrice = callback;
+          listening();
         },
-        postMessage: (message: Bar[] | string) => {
-          if (message === 'getLatestPrice') {
-            requests.push(message);
-            respond({ price });
-          } else if (typeof message !== 'string') {
-            published.push(clone(message));
-          }
-        },
+        postMessage: (message: Bar[]) => published.push(clone(message)),
       },
     }));
-    jest.doMock('@shared', () => ({
-      ...jest.requireActual<typeof import('@shared')>('@shared'),
-      sleep: () =>
-        new Promise<void>((resolve) => {
-          resume = resolve;
-          reachedSleep();
-        }),
-    }));
+
     jest.doMock('../../strategies/example', () => ({ __esModule: true, default: jest.fn(() => strategy) }));
+
     jest.doMock('../backtester/backtester', () => ({
       __esModule: true,
       default: jest.fn(() => ({
@@ -71,40 +71,66 @@ describe('live worker', () => {
       jest.isolateModules(() => {
         require('./worker');
       });
-      await sleeping;
-      const observations = [
-        { time: 70_000, price: 16 },
-        { time: 80_000, price: 8 },
-        { time: 90_000, price: 12 },
-        { time: 120_000, price: 20 },
+
+      await isListening;
+
+      const observations: LiveLatestPrice[] = [
+        { price: 11, time: 60_000 },
+        { price: 16, time: 70_000 },
+        { price: 16, time: 75_000 },
+        { price: 8, time: 80_000 },
+        { price: 12, time: 90_000 },
+        { price: 20, time: 120_000 },
       ];
 
       for (const observation of observations) {
-        sleeping = new Promise<void>((resolve) => {
-          reachedSleep = resolve;
-        });
-        price = observation.price;
         now.mockReturnValue(observation.time);
-        resume();
-        await sleeping;
+        pushPrice(observation);
+        await settle();
       }
 
-      expect(requests).toEqual(Array.from({ length: 5 }, () => 'getLatestPrice'));
-      expect(published).toHaveLength(6);
+      pushPrice({ price: 21, time: 120_000 });
+      await settle();
+      pushPrice({ price: 24, time: 120_000 });
+      await settle();
+      now.mockReturnValue(240_000);
+      pushPrice({ price: 30, time: 240_000 });
+      expect(requestedStartTimes).toEqual([180_000]);
+      sendBars([createBar(180_000, 25)]);
+      await settle();
+
       expect(published[0]).toEqual([historical]);
-      expect(published.slice(1, 5).map((bars) => bars.map((bar) => bar.times.open))).toEqual([[60_000], [60_000], [60_000], [60_000]]);
-      expect(published[5]).toHaveLength(2);
-      expect(published[5][0].times).toEqual({ open: 60_000 });
-      expect(published[5][0].prices).toEqual({ open: 11, high: 16, low: 8, close: 12 });
-      expect(published[5][1].times.open).toBe(120_000);
-      expect(published[5][1].prices).toEqual({ open: 20, high: 20, low: 20, close: 20 });
-      const expectedPrices = [10, 11, 16, 8, 12, 20].map((value) => ({ open: value, high: value, low: value, close: value }));
+
+      expect(published.slice(1).map((bars) => bars.map((bar) => bar.prices.close))).toEqual([
+        [11],
+        [16],
+        [],
+        [8],
+        [12],
+        [12, 20],
+        [21],
+        [24],
+        [24, 25, 30],
+      ]);
+
+      expect(published[6][0].times).toEqual({ open: 60_000 });
+      expect(published[6][0].prices).toEqual({ open: 11, high: 16, low: 8, close: 12 });
+      expect(published[6][1].times.open).toBe(120_000);
+      expect(published[9].map((bar) => bar.times.open)).toEqual([120_000, 180_000, 240_000]);
+      expect(published[9][0].prices).toEqual({ open: 20, high: 24, low: 20, close: 24 });
+
+      const expectedPrices = [10, 11, 16, 8, 12, 20, 21, 24, 25, 30].map((value) => ({
+        open: value,
+        high: value,
+        low: value,
+        close: value,
+      }));
+
       expect(strategyPrices).toEqual(expectedPrices);
       expect(backtesterPrices).toEqual(expectedPrices);
     } finally {
       now.mockRestore();
       jest.dontMock('worker_threads');
-      jest.dontMock('@shared');
       jest.dontMock('../../strategies/example');
       jest.dontMock('../backtester/backtester');
     }

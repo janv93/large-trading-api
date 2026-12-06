@@ -1,87 +1,119 @@
-import { Bar, Exchange, LiveStrategyEntry } from '@shared';
+import { Bar, Exchange, LiveLatestPrice, sleep } from '@shared';
 import { Response } from 'express';
 import * as path from 'path';
-import { Worker } from 'worker_threads';
+import { MessageChannel, Worker } from 'worker_threads';
+import Base from '../../base';
 import alpaca from '../../exchanges/alpaca';
 import binance from '../../exchanges/binance';
 import kucoin from '../../exchanges/kucoin';
 
-export default class Live {
+export default class Live extends Base {
   public async run(
     tickers: Bar[][],
-    strategyEntry: LiveStrategyEntry,
-    strategyInstance: any,
+    strategyModulePath: string,
+    strategyConfig: any,
     timeframeMs: number,
-    intervalMs: number,
     commission: number,
     onBars: (bars: Bar[]) => void,
     res: Response,
   ): Promise<void> {
-    if (tickers.length === 0 || res.destroyed || res.writableEnded) return;
-    const strategyModulePath: string = this.resolveStrategyModulePath(strategyInstance);
+    if (res.destroyed || res.writableEnded) return;
     const clientDisconnected = new Promise<void>((resolve) => res.once('close', resolve));
+    const stopped = new AbortController();
     const workers: Worker[] = [];
+    const busyWorkers = new Set<Worker>();
+    const workersByPriceSource = new Map<string, Map<Bar, Worker>>();
 
     try {
       for (const bars of tickers) {
-        workers.push(this.spawnWorker(bars, strategyEntry, strategyModulePath, timeframeMs, intervalMs, commission, onBars));
+        const worker: Worker = this.spawnWorker(bars, strategyModulePath, strategyConfig, timeframeMs, commission);
+        const priceSource: string = `${bars[0].exchange}:${bars[0].feed}`;
+        workers.push(worker);
+        busyWorkers.add(worker);
+
+        worker.on('message', (changedBars: Bar[]) => {
+          busyWorkers.delete(worker);
+          if (changedBars.length) onBars(changedBars);
+        });
+
+        if (!workersByPriceSource.has(priceSource)) workersByPriceSource.set(priceSource, new Map());
+        workersByPriceSource.get(priceSource)!.set(bars[0], worker);
       }
+
       const workerFailed = new Promise<never>((_, reject) => {
         workers.forEach((worker) => worker.once('error', reject));
       });
 
-      await Promise.race([clientDisconnected, workerFailed]); // Stop on disconnect or worker failure.
+      workersByPriceSource.forEach((workersByBar: Map<Bar, Worker>) =>
+        this.publishPricesUntilStopped(workersByBar, busyWorkers, stopped.signal),
+      );
+
+      await Promise.race([clientDisconnected, workerFailed]);
     } finally {
-      await Promise.all(workers.map((worker) => worker.terminate())); // Always terminate every worker.
+      stopped.abort();
+      await Promise.all(workers.map((worker) => worker.terminate()));
     }
   }
 
-  private resolveStrategyModulePath(strategyInstance: any): string {
-    const constructor = strategyInstance.constructor;
-    return Object.keys(require.cache).find((key) => require.cache[key]?.exports?.default === constructor)!;
-  }
-
-  private spawnWorker(
-    bars: Bar[],
-    strategyEntry: LiveStrategyEntry,
-    strategyModulePath: string,
-    timeframeMs: number,
-    intervalMs: number,
-    commission: number,
-    onBars: (bars: Bar[]) => void,
-  ): Worker {
+  private spawnWorker(bars: Bar[], strategyModulePath: string, strategyConfig: any, timeframeMs: number, commission: number): Worker {
+    const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
-      workerData: { bars, strategyConfig: strategyEntry.config, strategyModulePath, timeframeMs, intervalMs, commission },
+      workerData: { bars, strategyConfig, strategyModulePath, timeframeMs, commission, barsPort: workerBarsPort },
+      transferList: [workerBarsPort],
     });
 
-    worker.on('message', (message: Bar[] | string) => {
-      if (message === 'getLatestPrice') {
-        this.handleLatestPriceRequest(worker, bars[0]).catch((err) => {
-          worker.postMessage({ error: err.message });
-        });
-      } else if (typeof message !== 'string') {
-        onBars(message);
-      }
-    });
-
+    barsPort.on('message', async (startTime: number) => barsPort.postMessage(await this.getBarsSince(bars[0], startTime)));
     return worker;
   }
 
-  private async handleLatestPriceRequest(worker: Worker, bar: Bar): Promise<void> {
-    const price: number = await this.getLatestPrice(bar);
-    worker.postMessage({ price });
+  private async publishPricesUntilStopped(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>, stopped: AbortSignal): Promise<void> {
+    while (!stopped.aborted) {
+      await this.publishLatestPrices(workersByBar, busyWorkers);
+      await sleep(1000);
+    }
   }
 
-  private getLatestPrice(bar: Bar): Promise<number> {
+  private async publishLatestPrices(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>): Promise<void> {
+    const bars: Bar[] = [...workersByBar.keys()];
+
+    try {
+      const latestPrices: Map<string, LiveLatestPrice> = await this.getLatestPrices(bars);
+
+      workersByBar.forEach((worker: Worker, bar: Bar) => {
+        const latestPrice: LiveLatestPrice | undefined = latestPrices.get(bar.symbol);
+
+        if (latestPrice && !busyWorkers.has(worker)) {
+          busyWorkers.add(worker);
+          worker.postMessage(latestPrice);
+        }
+      });
+    } catch (err: any) {
+      this.logErr(`Live prices from ${bars[0].exchange} failed: ${err.message}`);
+    }
+  }
+
+  private getLatestPrices(bars: Bar[]): Promise<Map<string, LiveLatestPrice>> {
+    switch (bars[0].exchange) {
+      case Exchange.Binance:
+        return binance.getLatestPrices();
+      case Exchange.Kucoin:
+        return kucoin.getLatestPrices();
+      case Exchange.Alpaca:
+        return alpaca.getLatestPrices(
+          bars.map((bar: Bar) => bar.symbol),
+          bars[0].feed,
+        );
+    }
+  }
+
+  private getBarsSince(bar: Bar, startTime: number): Promise<Bar[]> {
     switch (bar.exchange) {
       case Exchange.Binance:
-        return binance.getLatestPrice(bar.symbol);
-      case Exchange.Alpaca:
-        return alpaca.getLatestPrice(bar.symbol, bar.feed);
+        return binance.getBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe);
       case Exchange.Kucoin:
-        return kucoin.getLatestPrice(bar.symbol);
-      default:
-        throw new Error(`Live prices not supported for ${bar.exchange}`);
+        return kucoin.getBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe);
+      case Exchange.Alpaca:
+        return alpaca.getBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe, bar.feed);
     }
   }
 }

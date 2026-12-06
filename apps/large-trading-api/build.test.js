@@ -2,7 +2,7 @@ const { afterAll, beforeAll, describe, expect, it } = require('@jest/globals');
 const { execFileSync } = require('node:child_process');
 const { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const { join, relative, resolve } = require('node:path');
-const { Worker } = require('node:worker_threads');
+const { MessageChannel, Worker } = require('node:worker_threads');
 
 const outputDir = resolve(__dirname, '../../dist/apps/large-trading-api');
 const sourceDir = join(__dirname, 'src');
@@ -79,6 +79,7 @@ describe('bundled backend', () => {
         queueMicrotask(args.at(-1));
         return { address: () => ({ address: '127.0.0.1', port: 0 }) };
       };
+      require('axios').head = async () => ({ headers: { date: new Date().toUTCString() } });
       const database = require(path.join(output, 'data/database.js')).default;
       database.deleteOutdatedBars = async () => 0;
       database.getHadStockSplitCleanup = async () => true;
@@ -114,7 +115,7 @@ describe('bundled backend', () => {
     );
   });
 
-  it('loads every discovered strategy with its original class name and module identity', () => {
+  it('loads every discovered strategy with its original class name', () => {
     execFileSync(
       process.execPath,
       [
@@ -132,8 +133,6 @@ describe('bundled backend', () => {
         const Strategy = require(filename).default;
         assert.equal(typeof Strategy, 'function');
         assert.ok(Strategy.name);
-        const instance = new Strategy();
-        assert.equal(Object.keys(require.cache).find(key => require.cache[key]?.exports?.default === instance.constructor), filename);
       }
       assert.equal(require(path.join(output, 'trend-line.js')).default.name, 'TrendLineBreakthrough');
     `,
@@ -142,31 +141,33 @@ describe('bundled backend', () => {
     );
   });
 
-  it('runs the bundled live worker with a dynamically loaded strategy', async () => {
+  it('runs the bundled live worker with a dynamically loaded strategy and requests missing bars', async () => {
+    const openTime = Math.floor(Date.now() / 60_000) * 60_000 - 180_000;
+    const createBar = (open) => ({ ...createHistoricalBar(), times: { open } });
+    const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
     const worker = new Worker(join(outputDir, 'backtesting/live/worker.js'), {
       workerData: {
-        bars: [createHistoricalBar()],
+        bars: [createBar(openTime)],
         strategyConfig: { size: 1 },
         strategyModulePath: join(outputDir, 'strategies/example.js'),
         timeframeMs: 60_000,
-        intervalMs: 1,
         commission: 0,
+        barsPort: workerBarsPort,
       },
+      transferList: [workerBarsPort],
     });
 
+    barsPort.on('message', (startTime) => barsPort.postMessage([createBar(startTime), createBar(startTime + 60_000)]));
+
     try {
-      const changedBars = await waitForWorkerMessage(worker, (message) => {
-        if (message === 'getLatestPrice') {
-          worker.postMessage({ price: 101 });
-          return false;
-        }
+      await waitForWorkerMessage(worker, () => true);
+      const time = Date.now();
+      worker.postMessage({ price: 101, time });
+      const changedBars = await waitForWorkerMessage(worker, (message) => message.at(-1).prices.close === 101);
 
-        return Array.isArray(message) && message.at(-1).prices.close === 101;
-      });
-
-      expect(changedBars).toHaveLength(1);
-      expect(changedBars[0].prices.close).toBe(101);
+      expect(changedBars.map((bar) => bar.times.open)).toEqual([openTime + 60_000, openTime + 120_000, time - (time % 60_000)]);
     } finally {
+      barsPort.close();
       await worker.terminate();
     }
   });

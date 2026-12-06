@@ -1,4 +1,4 @@
-import { BacktesterState, BacktestSignal, Bar, BarPrices, LiveStrategyState, LiveWorkerLifecycleOptions } from '@shared';
+import { BacktesterState, BacktestSignal, Bar, BarPrices, LiveLatestPrice, LiveStrategyState, LiveWorkerLifecycleOptions } from '@shared';
 
 export default class LiveWorkerLifecycle {
   private readonly bars: Bar[] = [];
@@ -9,7 +9,7 @@ export default class LiveWorkerLifecycle {
 
   public constructor(private readonly options: LiveWorkerLifecycleOptions) {}
 
-  public async initialize(bars: Bar[]): Promise<void> {
+  public async addCompletedBars(bars: Bar[]): Promise<void> {
     for (const bar of bars) {
       this.bars.push(bar);
       await this.runStrategy();
@@ -18,9 +18,12 @@ export default class LiveWorkerLifecycle {
     }
   }
 
-  public isActiveBarClosed(): boolean {
-    if (!this.observedPrices) return false;
-    return Date.now() >= this.bars.at(-1)!.times.open + this.options.timeframeMs;
+  public getNextOpenTime(): number {
+    return this.bars.at(-1)!.times.open + this.options.timeframeMs;
+  }
+
+  public hasMissingBarsBefore(time: number): boolean {
+    return time >= this.getNextOpenTime() + this.options.timeframeMs;
   }
 
   public finalizeBar(): void {
@@ -30,11 +33,13 @@ export default class LiveWorkerLifecycle {
     this.observedPrices = undefined;
   }
 
-  public async processTick(price: number): Promise<void> {
+  public async processTick({ price, time }: LiveLatestPrice): Promise<void> {
+    const openTime: number = time - (time % this.options.timeframeMs);
+    if (!this.isActiveOrNewBarOpenTime(openTime) || price === this.observedPrices?.close) return;
     const prices: BarPrices = { open: price, high: price, low: price, close: price };
 
     if (!this.observedPrices) {
-      this.bars.push(this.createBar(prices));
+      this.bars.push(this.createBar(prices, openTime));
       this.observedPrices = prices;
     } else {
       this.bars.at(-1)!.prices = prices;
@@ -64,13 +69,22 @@ export default class LiveWorkerLifecycle {
     return changedBars;
   }
 
+  private isActiveBarClosed(): boolean {
+    return Date.now() >= this.bars.at(-1)!.times.open + this.options.timeframeMs;
+  }
+
+  private isActiveOrNewBarOpenTime(openTime: number): boolean {
+    if (this.observedPrices) return openTime === this.bars.at(-1)!.times.open;
+    return openTime > this.bars.at(-1)!.times.open;
+  }
+
   private updateObservedPrices(price: number): void {
     this.observedPrices!.high = Math.max(this.observedPrices!.high, price);
     this.observedPrices!.low = Math.min(this.observedPrices!.low, price);
     this.observedPrices!.close = price;
   }
 
-  private createBar(prices: BarPrices): Bar {
+  private createBar(prices: BarPrices, openTime: number): Bar {
     const lastCompletedBar: Bar = this.bars.at(-1)!;
 
     return {
@@ -78,7 +92,7 @@ export default class LiveWorkerLifecycle {
       exchange: lastCompletedBar.exchange,
       feed: lastCompletedBar.feed,
       timeframe: lastCompletedBar.timeframe,
-      times: { open: lastCompletedBar.times.open + this.options.timeframeMs },
+      times: { open: openTime },
       prices,
       volume: 0,
       backtest: { signals: [] },

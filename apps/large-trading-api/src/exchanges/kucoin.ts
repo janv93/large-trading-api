@@ -5,6 +5,7 @@
   createUrl,
   cutOngoingBar,
   Exchange,
+  LiveLatestPrice,
   Timeframe,
   timeframeToMilliseconds,
   timeframeToMinutes,
@@ -19,18 +20,9 @@ import database from '../data/database';
 class Kucoin extends Base {
   readonly exchange = Exchange.Kucoin;
 
-  public async getLatestPrice(symbol: string): Promise<number> {
-    const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/ticker', {
-      params: { symbol },
-    });
-
-    const price = Number(response.data.data?.price);
-
-    if (!Number.isFinite(price)) {
-      throw new Error(`Invalid Kucoin price response for ${symbol}`);
-    }
-
-    return price;
+  public async getLatestPrices(): Promise<Map<string, LiveLatestPrice>> {
+    const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/allTickers');
+    return new Map(response.data.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.ts / 1_000_000 }]));
   }
 
   public async isValidSymbol(symbol: string): Promise<boolean> {
@@ -81,7 +73,7 @@ class Kucoin extends Base {
   /**
    * get startTime to now timeframes
    */
-  public async getBarsFromStartUntilNow(symbol: string, startTime: number, endTime: number, timeframe: Timeframe): Promise<Bar[]> {
+  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
     const valid = await this.isValidSymbol(symbol);
 
     if (!valid) {
@@ -90,11 +82,10 @@ class Kucoin extends Base {
     }
 
     let newStartTime = startTime;
-    let newEndTime = endTime;
     const bars: Bar[] = [];
 
     while (true) {
-      const res: Bar[] = await this.getBars(symbol, timeframe, newEndTime, newStartTime);
+      const res: Bar[] = await this.getBars(symbol, timeframe, newStartTime + timeframeToMilliseconds(timeframe) * 200, newStartTime);
 
       if (res?.length) {
         bars.push(...res);
@@ -104,7 +95,6 @@ class Kucoin extends Base {
         newStartTime = newStartTime + timeframeToMilliseconds(timeframe) * 200;
       }
 
-      newEndTime = newStartTime + timeframeToMilliseconds(timeframe) * 200;
       const now: number = Date.now();
 
       if (newStartTime >= now) {
@@ -126,11 +116,10 @@ class Kucoin extends Base {
    */
   public async initBarsDatabase(symbol: string, timeframe: Timeframe): Promise<Bar[]> {
     const startTime = calcStartTime(timeframe);
-    const endTime = startTime + timeframeToMilliseconds(timeframe) * 200;
     const dbBars = await database.getBars(symbol, timeframe, this.exchange);
 
     if (!dbBars?.length) {
-      const newBars = await this.getBarsFromStartUntilNow(symbol, startTime, endTime, timeframe);
+      const newBars = await this.getBarsFromStartUntilNow(symbol, startTime, timeframe);
 
       if (newBars.length) {
         await database.writeBars(newBars);
@@ -140,8 +129,7 @@ class Kucoin extends Base {
       return newBars;
     } else {
       const lastBar = dbBars[dbBars.length - 1];
-      const endTime = lastBar.times.open + timeframeToMilliseconds(timeframe) * 200;
-      const newBars = await this.getBarsFromStartUntilNow(symbol, lastBar.times.open, endTime, timeframe);
+      const newBars = await this.getBarsFromStartUntilNow(symbol, lastBar.times.open, timeframe);
       newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`Added ${newBars.length} new bars to the database`);
       await database.writeBars(newBars);

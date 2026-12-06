@@ -384,27 +384,39 @@ class InspectableLifecycle {
     return (this.lifecycle as any).bars;
   }
 
-  public initialize(bars: Bar[]): Promise<void> {
-    return this.lifecycle.initialize(bars);
+  public addCompletedBars(bars: Bar[]): Promise<void> {
+    return this.lifecycle.addCompletedBars(bars);
   }
 
-  public isActiveBarClosed(): boolean {
-    return this.lifecycle.isActiveBarClosed();
+  public getNextOpenTime(): number {
+    return this.lifecycle.getNextOpenTime();
+  }
+
+  public hasMissingBarsBefore(time: number): boolean {
+    return this.lifecycle.hasMissingBarsBefore(time);
   }
 
   public takeChangedBars(): Bar[] {
     return this.lifecycle.takeChangedBars();
   }
 
-  public async processTick(price: number): Promise<Bar> {
-    await this.lifecycle.processTick(price);
+  public async processTick(price: number, time: number = this.getActiveBarTime()): Promise<Bar> {
+    await this.lifecycle.processTick({ price, time });
     return this.bars.at(-1)!;
   }
 
   public finalizeBar(): Bar | undefined {
-    const isClosed: boolean = this.lifecycle.isActiveBarClosed();
+    const wasObserving: boolean = this.isObserving();
     this.lifecycle.finalizeBar();
-    return isClosed ? this.bars.at(-1) : undefined;
+    return wasObserving && !this.isObserving() ? this.bars.at(-1) : undefined;
+  }
+
+  private isObserving(): boolean {
+    return (this.lifecycle as any).observedPrices !== undefined;
+  }
+
+  private getActiveBarTime(): number {
+    return this.isObserving() ? this.bars.at(-1)!.times.open : this.bars.at(-1)!.times.open + 60_000;
   }
 }
 
@@ -429,7 +441,7 @@ describe('live worker lifecycle', () => {
     const strategy = new CumulativeStrategy();
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
 
     const first: Bar = await lifecycle.processTick(11);
     expect(first.prices).toEqual({ open: 11, high: 11, low: 11, close: 11 });
@@ -468,7 +480,7 @@ describe('live worker lifecycle', () => {
       });
 
       const history: Bar[] = [120, 100, 110, 108, 107, 105].map((price, index) => createBar(index * 60_000, price));
-      await lifecycle.initialize(history);
+      await lifecycle.addCompletedBars(history);
 
       for (const bar of history) {
         expect(bar.indicators?.rsiDivergence).toBeUndefined();
@@ -546,7 +558,7 @@ describe('live worker lifecycle', () => {
 
       const liveBars: Bar[] = tickPaths.slice(0, warmupBarCount).map(createBarFromTicks);
       const lifecycle: InspectableLifecycle = createLifecycle(new RsiDivergence(), new RecordingBacktester(), params);
-      await lifecycle.initialize([...liveBars]);
+      await lifecycle.addCompletedBars([...liveBars]);
       const now = jest.spyOn(Date, 'now');
 
       for (let barIndex = warmupBarCount; barIndex < tickPaths.length; barIndex++) {
@@ -581,7 +593,7 @@ describe('live worker lifecycle', () => {
 
   it('deduplicates retained strategy signals before the real backtester opens positions', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new DuplicateBuyStrategy(), new Backtester());
-    await lifecycle.initialize([createBar(0, 100)]);
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     await lifecycle.processTick(101);
     const second: Bar = await lifecycle.processTick(102);
@@ -593,7 +605,7 @@ describe('live worker lifecycle', () => {
 
   it('deduplicates retained strategy signals when the strategy completes', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new CompletingDuplicateBuyStrategy(), new Backtester());
-    await lifecycle.initialize([createBar(0, 100)]);
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     await lifecycle.processTick(101);
     const completed: Bar = await lifecycle.processTick(102);
@@ -605,7 +617,7 @@ describe('live worker lifecycle', () => {
 
   it('carries a position across ticks and never reopens its retained entry after it closes', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new TrailingEntryStrategy(), new Backtester());
-    await lifecycle.initialize([createBar(0, 100)]);
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     const opened: Bar = await lifecycle.processTick(110);
     expect(opened.backtest.openPositionSize).toBe(1);
@@ -633,7 +645,7 @@ describe('live worker lifecycle', () => {
       profitBasedTrailingStopLoss: 0.5,
     });
 
-    await lifecycle.initialize([createBar(0, 100)]);
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     const completed: Bar = await lifecycle.processTick(70);
     const strategyCallsAtCompletion: number = stepSetSignals.mock.calls.length;
@@ -690,7 +702,7 @@ describe('live worker lifecycle', () => {
       const backtester = new Backtester();
       const stepBacktester = jest.spyOn(backtester, 'stepCalcBacktestPerformance');
       const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester, params);
-      await lifecycle.initialize(prices.map((price, index) => createBar(index * 60_000, price)));
+      await lifecycle.addCompletedBars(prices.map((price, index) => createBar(index * 60_000, price)));
 
       const completed: Bar = await lifecycle.processTick(signalPrice);
       expect(completed.backtest.signals).toContainEqual(expect.objectContaining({ signal, price: signalPrice }));
@@ -739,7 +751,7 @@ describe('live worker lifecycle', () => {
       profitBasedTrailingStopLoss: 0.5,
     });
 
-    await lifecycle.initialize([createBar(0, 100)]);
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     const bought: Bar = await lifecycle.processTick(70);
     expect(bought.backtest.signals).toHaveLength(1);
@@ -778,7 +790,7 @@ describe('live worker lifecycle', () => {
       profitBasedTrailingStopLoss: 0.5,
     });
 
-    await lifecycle.initialize([createBar(0, 100), createBar(60_000, 70)]);
+    await lifecycle.addCompletedBars([createBar(0, 100), createBar(60_000, 70)]);
 
     for (const price of [78, 82, 81, 100, 99, 86]) {
       const tick: Bar = await lifecycle.processTick(price);
@@ -816,7 +828,7 @@ describe('live worker lifecycle', () => {
 
   it('keeps a retained stop-loss applied after a later tick moves away from its trigger', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new StopLossStrategy(), new Backtester());
-    await lifecycle.initialize([createBar(0, 100)]);
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     const triggered: Bar = await lifecycle.processTick(89);
     const rebounded: Bar = await lifecycle.processTick(100);
@@ -831,7 +843,7 @@ describe('live worker lifecycle', () => {
 
   it('scales volatility-based exits by the observed range of the completed bar', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new VolatilityEntryStrategy(), new Backtester());
-    await lifecycle.initialize([createBar(0, 100)]);
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     for (const price of [100, 120, 80, 100]) await lifecycle.processTick(price);
     jest.spyOn(Date, 'now').mockReturnValue(120_000);
@@ -847,7 +859,7 @@ describe('live worker lifecycle', () => {
     const strategy = new BarReferenceStrategy();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
     const initialBar: Bar = createBar(0, 10);
-    await lifecycle.initialize([initialBar]);
+    await lifecycle.addCompletedBars([initialBar]);
 
     const active: Bar = await lifecycle.processTick(11);
     expect(await lifecycle.processTick(12)).toBe(active);
@@ -868,7 +880,7 @@ describe('live worker lifecycle', () => {
   it('keeps a retained trend-line breakthrough retired after a later tick rebounds', async () => {
     const strategy = new RetainedBreakthroughStrategy();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
 
     const crossed: Bar = await lifecycle.processTick(11);
     const rebounded: Bar = await lifecycle.processTick(9);
@@ -888,7 +900,7 @@ describe('live worker lifecycle', () => {
   it('accumulates confirmed trend lines between active ticks', async () => {
     const strategy = new AccumulatingConfirmedTrendLineStrategy();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
 
     await lifecycle.processTick(11);
     await lifecycle.processTick(12);
@@ -905,7 +917,7 @@ describe('live worker lifecycle', () => {
       remaining: 0,
       incomingSlopes: [Infinity, expect.closeTo(-1 / 11, 10), expect.closeTo(-1 / 11, 10)],
     },
-    { prices: [9, 9], remaining: 1, incomingSlopes: [Infinity, expect.closeTo(-1 / 11, 10)] },
+    { prices: [9], remaining: 1, incomingSlopes: [Infinity] },
   ])('carries the trend-line state across ticks $prices', async ({ prices, remaining, incomingSlopes }) => {
     const controller = new TrendLineController();
     const pendingCounts: number[] = [];
@@ -943,7 +955,7 @@ describe('live worker lifecycle', () => {
     };
 
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
-    await lifecycle.initialize(Array.from({ length: 11 }, (_, index) => createBar(index * 60_000, 10)));
+    await lifecycle.addCompletedBars(Array.from({ length: 11 }, (_, index) => createBar(index * 60_000, 10)));
 
     for (const price of prices) await lifecycle.processTick(price);
 
@@ -954,27 +966,25 @@ describe('live worker lifecycle', () => {
     jest.spyOn(Date, 'now').mockReturnValue(720_000);
     lifecycle.finalizeBar();
     await lifecycle.processTick(9);
-    await lifecycle.processTick(9);
 
-    expect(pendingCounts.slice(-2)).toEqual([remaining, remaining]);
-    expect(confirmedCounts.slice(-2)).toEqual([0, 0]);
+    expect(pendingCounts.at(-1)).toBe(remaining);
+    expect(confirmedCounts.at(-1)).toBe(0);
 
     jest.spyOn(Date, 'now').mockReturnValue(780_000);
     lifecycle.finalizeBar();
     await lifecycle.processTick(9);
-    await lifecycle.processTick(9);
 
-    expect(pendingCounts.slice(-2)).toEqual([0, 0]);
-    expect(confirmedCounts.slice(-2)).toEqual([remaining, remaining]);
+    expect(pendingCounts.at(-1)).toBe(0);
+    expect(confirmedCounts.at(-1)).toBe(remaining);
   });
 
   it('keeps an expired trend line removed between active ticks', async () => {
     const strategy = new ExpiringTrendLineStrategy();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
 
     await lifecycle.processTick(10);
-    await lifecycle.processTick(10);
+    await lifecycle.processTick(11);
 
     expect(strategy.incomingConfirmedCounts).toEqual([1, 0]);
     expect(strategy.incomingChartCounts).toEqual([1, 0]);
@@ -984,7 +994,7 @@ describe('live worker lifecycle', () => {
     const strategy = new FreezingStrategy();
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
 
     await lifecycle.processTick(12);
     const frozen: Bar = await lifecycle.processTick(13);
@@ -1024,7 +1034,7 @@ describe('live worker lifecycle', () => {
     const strategy = new FreezingStrategy();
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
     const observedPrices: number[] = [11, 16, 8, 12];
     const tickBars: Bar[] = [];
 
@@ -1061,7 +1071,7 @@ describe('live worker lifecycle', () => {
     const strategy = new FreezingStrategy();
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
     const active: Bar = await lifecycle.processTick(price);
     const strategyCalls: number = strategy.calls;
     const backtesterCalls: number = backtester.calls.length;
@@ -1080,25 +1090,21 @@ describe('live worker lifecycle', () => {
 
   it('finalizes only an observed bar after its timeframe has physically closed', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new DuplicateBuyStrategy(), new RecordingBacktester());
-    await lifecycle.initialize([createBar(0, 10)]);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
     const now = jest.spyOn(Date, 'now');
 
-    now.mockReturnValue(119_999);
-    expect(lifecycle.isActiveBarClosed()).toBe(false);
     now.mockReturnValue(120_000);
-    expect(lifecycle.isActiveBarClosed()).toBe(false);
     expect(lifecycle.finalizeBar()).toBeUndefined();
     await lifecycle.processTick(11);
     now.mockReturnValue(119_999);
-    expect(lifecycle.isActiveBarClosed()).toBe(false);
+    expect(lifecycle.finalizeBar()).toBeUndefined();
     now.mockReturnValue(120_000);
-    expect(lifecycle.isActiveBarClosed()).toBe(true);
     expect(lifecycle.finalizeBar()).toBeDefined();
   });
 
   it('reports every bar once, then only bars whose content changed, including earlier bars', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new EarlierBarWriterStrategy(), new RecordingBacktester());
-    await lifecycle.initialize([createBar(0, 10), createBar(60_000, 11)]);
+    await lifecycle.addCompletedBars([createBar(0, 10), createBar(60_000, 11)]);
     const openTimes = (bars: Bar[]): number[] => bars.map((bar) => bar.times.open);
 
     expect(openTimes(lifecycle.takeChangedBars())).toEqual([0, 60_000]);
@@ -1115,6 +1121,77 @@ describe('live worker lifecycle', () => {
     expect(lifecycle.takeChangedBars()).toEqual([]);
   });
 
+  it('skips a price that repeats the last price of the active bar, but not the first price of a new bar', async () => {
+    const strategy = new FreezingStrategy();
+    const backtester = new RecordingBacktester();
+    const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
+
+    await lifecycle.processTick(12);
+    await lifecycle.processTick(12);
+    expect(strategy.calls).toBe(1);
+    expect(backtester.calls).toHaveLength(2);
+
+    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    lifecycle.finalizeBar();
+    await lifecycle.processTick(12);
+    expect(strategy.calls).toBe(2);
+    expect(backtester.calls).toHaveLength(3);
+  });
+
+  it('ignores a price whose trade belongs to a completed bar and leaves gaps without bars', async () => {
+    const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
+    await lifecycle.addCompletedBars([createBar(0, 10), createBar(60_000, 11)]);
+
+    await lifecycle.processTick(12, 30_000);
+    await lifecycle.processTick(12, 119_999);
+    expect(lifecycle.bars).toHaveLength(2);
+    expect(lifecycle.bars[1].prices.close).toBe(11);
+
+    const opened: Bar = await lifecycle.processTick(15, 300_500);
+    expect(lifecycle.bars).toHaveLength(3);
+    expect(opened.times.open).toBe(300_000);
+
+    await lifecycle.processTick(16, 240_000);
+    expect(opened.prices.close).toBe(15);
+  });
+
+  it('ignores a price of a later bar until the clock closes the active bar', async () => {
+    const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
+    const now = jest.spyOn(Date, 'now').mockReturnValue(119_000);
+
+    const active: Bar = await lifecycle.processTick(11, 60_000);
+    await lifecycle.processTick(12, 120_000);
+    expect(lifecycle.bars.at(-1)).toBe(active);
+    expect(active.prices.close).toBe(11);
+
+    now.mockReturnValue(120_000);
+    lifecycle.finalizeBar();
+    expect((await lifecycle.processTick(12, 120_000)).times.open).toBe(120_000);
+  });
+
+  it('adds missing bars as completed bars after the closed active bar and before the next price', async () => {
+    const backtester = new RecordingBacktester();
+    const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), backtester);
+    await lifecycle.addCompletedBars([createBar(0, 10)]);
+    const now = jest.spyOn(Date, 'now').mockReturnValue(119_000);
+    const active: Bar = await lifecycle.processTick(11, 60_000);
+
+    now.mockReturnValue(240_000);
+    lifecycle.finalizeBar();
+    expect(lifecycle.getNextOpenTime()).toBe(120_000);
+    expect(lifecycle.hasMissingBarsBefore(179_999)).toBe(false);
+    expect(lifecycle.hasMissingBarsBefore(180_000)).toBe(true);
+    await lifecycle.addCompletedBars([createBar(120_000, 12), createBar(180_000, 14)]);
+    await lifecycle.processTick(15, 240_000);
+
+    expect(lifecycle.bars.map((bar) => bar.times.open)).toEqual([0, 60_000, 120_000, 180_000, 240_000]);
+    expect(lifecycle.bars[1]).toBe(active);
+    expect(active.prices.close).toBe(11);
+    expect(backtester.calls.map((call) => call.openTime)).toEqual([0, 60_000, 120_000, 180_000, 240_000]);
+  });
+
   it.each([
     ['ema', () => new Ema(), { periodOpen: 5, periodClose: 8 }],
     ['trendLine', () => new TrendLineBreakthrough(), { percentOfProfit: 0.5 }],
@@ -1124,7 +1201,7 @@ describe('live worker lifecycle', () => {
   ])('keeps a copy built only from reported bars equal to the live bars for %s', async (name, createStrategy, params) => {
     const tickPaths: number[][] = createTickPaths(3, 200);
     const lifecycle: InspectableLifecycle = createLifecycle(createStrategy(), new Backtester(), params);
-    await lifecycle.initialize(tickPaths.slice(0, 40).map(createBarFromTicks));
+    await lifecycle.addCompletedBars(tickPaths.slice(0, 40).map(createBarFromTicks));
     const liveBars: Bar[] = lifecycle.bars;
     const copy = new Map<number, string>();
     const now = jest.spyOn(Date, 'now');

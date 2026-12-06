@@ -1,30 +1,31 @@
-﻿import axios, { AxiosResponse } from 'axios';
+﻿import {
+  Bar,
+  calcStartTime,
+  createUrl,
+  cutOngoingBar,
+  Exchange,
+  isBarOutdated,
+  LiveLatestPrice,
+  sleep,
+  Timeframe,
+  timeframeToMilliseconds,
+  timestampsToDateRange,
+} from '@shared';
+import axios, { AxiosResponse } from 'axios';
 import crypto from 'crypto';
-import { Bar, Exchange, Timeframe } from '@shared';
 import Base from '../base';
-import { createUrl, calcStartTime, isBarOutdated, timeframeToMilliseconds, timestampsToDateRange, sleep, cutOngoingBar } from '@shared';
 import database from '../data/database';
 
 class Binance extends Base {
   readonly exchange = Exchange.Binance;
   private readonly usdPairs: string[] = ['USDT', 'BUSD', 'USDC'];
   private rateLimitPerMinute = 400; // 2400 is per minute limit, but fetching 1k bars costs 5 weight, 2400/5 = 480, plus some buffer
-  private requestsSentThisMinute = 0;
+  private recentRequestTimes: number[] = [];
 
-  public async getLatestPrice(symbol: string): Promise<number> {
+  public async getLatestPrices(): Promise<Map<string, LiveLatestPrice>> {
     await this.waitIfRateLimitReached();
-
-    const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v2/ticker/price', {
-      params: { symbol },
-    });
-
-    const price = Number(response.data.price);
-
-    if (!Number.isFinite(price)) {
-      throw new Error(`Invalid Binance price response for ${symbol}`);
-    }
-
-    return price;
+    const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v2/ticker/price');
+    return new Map(response.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.time }]));
   }
 
   public async getBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
@@ -260,14 +261,18 @@ class Binance extends Base {
   }
 
   private async waitIfRateLimitReached(): Promise<void> {
-    this.requestsSentThisMinute++;
+    const requestTime: number = this.getNextRequestTime();
+    this.recentRequestTimes = [...this.recentRequestTimes, requestTime].slice(-this.rateLimitPerMinute);
 
-    // wait at rate limit
-    if (this.requestsSentThisMinute >= this.rateLimitPerMinute) {
+    if (requestTime > Date.now()) {
       this.log('Rate limit reached, waiting');
-      await sleep(61000);
-      this.requestsSentThisMinute = 0;
+      await sleep(requestTime - Date.now());
     }
+  }
+
+  private getNextRequestTime(): number {
+    if (this.recentRequestTimes.length < this.rateLimitPerMinute) return Date.now();
+    return Math.max(Date.now(), this.recentRequestTimes[0] + 60_000);
   }
 }
 

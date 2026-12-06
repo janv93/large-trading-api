@@ -16,9 +16,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   public readonly timeframes = Object.values(Timeframe);
   public readonly strategies = Object.values(Strategy).sort((a, b) => a.localeCompare(b));
-  public readonly exchanges = Object.values(Exchange)
-    .filter((exchange) => exchange !== Exchange.BTSE)
-    .sort((a, b) => a.localeCompare(b));
+  public readonly exchanges = Object.values(Exchange).sort((a, b) => a.localeCompare(b));
 
   @ViewChild('symbolsPopover') private symbolsPopover?: ElementRef<HTMLElement>;
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;

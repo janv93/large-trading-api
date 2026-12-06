@@ -1,10 +1,3 @@
-import { Strategy } from './shared.interfaces';
-
-export interface LiveStrategyEntry {
-  strategy: Strategy;
-  config: any;
-}
-
 export interface LiveWorkerLifecycleOptions {
   strategyInstance: any;
   backtesterInstance: any;
@@ -18,7 +11,7 @@ export interface LiveStrategyState {
   [key: string]: any;
 }
 
-export interface LiveLatestPriceResponse {
-  price?: number;
-  error?: string;
+export interface LiveLatestPrice {
+  price: number;
+  time: number;
 }

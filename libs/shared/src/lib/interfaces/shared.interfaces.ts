@@ -4,7 +4,6 @@ export enum Exchange {
   Binance = 'BINANCE',
   Kucoin = 'KUCOIN',
   Alpaca = 'ALPACA',
-  BTSE = 'BTSE',
 }
 
 export enum Timeframe {

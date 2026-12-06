@@ -20,14 +20,14 @@ export default class AutoParams extends Base {
     tickers: Bar[][],
     config: Record<string, StrategyConfigMulti>,
     strategyInstance: any,
+    strategyModulePath: string,
     onProgress: (steps: number) => void,
   ): Promise<Bar[][]> {
     const ranges: ParamRange[] = this.buildRanges(config);
     const benchmarks: MultiBenchmark[] = [];
     let bestTickers: Bar[][] = [];
-    const strategyModulePath = this.resolveStrategyModulePath(strategyInstance);
 
-    const workerBenchmarks = await this.runWithWorkers(tickers, ranges, strategyModulePath!, onProgress);
+    const workerBenchmarks = await this.runWithWorkers(tickers, ranges, strategyModulePath, onProgress);
     benchmarks.push(...workerBenchmarks);
 
     const best = workerBenchmarks.reduce((b, c) => (c.score > b.score ? c : b), workerBenchmarks[0]);
@@ -110,13 +110,6 @@ export default class AutoParams extends Base {
     }
 
     return allResults;
-  }
-
-  private resolveStrategyModulePath(strategyInstance: any): string | undefined {
-    const ctor = strategyInstance?.constructor;
-    if (!ctor) return undefined;
-
-    return Object.keys(require.cache).find((key) => require.cache[key]?.exports?.default === ctor);
   }
 
   private buildRanges(configs: Record<string, StrategyConfigMulti>): ParamRange[] {

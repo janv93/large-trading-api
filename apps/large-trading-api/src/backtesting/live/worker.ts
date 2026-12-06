@@ -1,4 +1,4 @@
-import { Bar, LiveLatestPriceResponse, sleep } from '@shared';
+import { Bar, LiveLatestPrice } from '@shared';
 import { MessagePort, parentPort, workerData } from 'worker_threads';
 import Backtester from '../backtester/backtester';
 import LiveWorkerLifecycle from './worker-lifecycle';
@@ -8,46 +8,39 @@ if (!parentPort) {
 }
 
 const port: MessagePort = parentPort;
-const { bars, strategyConfig, strategyModulePath, timeframeMs, intervalMs, commission } = workerData;
+const { bars, strategyConfig, strategyModulePath, timeframeMs, commission, barsPort } = workerData;
 
 const strategyInstance = new (require(strategyModulePath).default)();
 strategyInstance.silent = true;
 const backtesterInstance = new Backtester();
 const lifecycle = new LiveWorkerLifecycle({ strategyInstance, backtesterInstance, strategyConfig, timeframeMs, commission });
 
-function getLatestPrice(): Promise<number> {
-  return new Promise<number>((resolve, reject) => {
-    port.once('message', (message: LiveLatestPriceResponse) => {
-      if (message.error) reject(new Error(message.error));
-      else resolve(message.price!);
-    });
+function publishChangedBars(): void {
+  port.postMessage(lifecycle.takeChangedBars());
+}
 
-    port.postMessage('getLatestPrice');
+function requestBarsSince(startTime: number): Promise<Bar[]> {
+  return new Promise<Bar[]>((resolve) => {
+    barsPort.once('message', resolve);
+    barsPort.postMessage(startTime);
   });
 }
 
-function publishChangedBars(): void {
-  const changedBars: Bar[] = lifecycle.takeChangedBars();
-  if (changedBars.length) port.postMessage(changedBars);
-}
+async function processPrice(latestPrice: LiveLatestPrice): Promise<void> {
+  lifecycle.finalizeBar();
 
-async function tick(): Promise<void> {
-  if (lifecycle.isActiveBarClosed()) return;
-  const price: number = await getLatestPrice();
-  if (lifecycle.isActiveBarClosed()) return; // Ignore a price fetched after its bar closed
-  await lifecycle.processTick(price);
+  if (lifecycle.hasMissingBarsBefore(latestPrice.time)) {
+    await lifecycle.addCompletedBars(await requestBarsSince(lifecycle.getNextOpenTime()));
+  }
+
+  await lifecycle.processTick(latestPrice);
+  publishChangedBars();
 }
 
 async function run(): Promise<void> {
-  await lifecycle.initialize(bars);
+  await lifecycle.addCompletedBars(bars);
   publishChangedBars();
-
-  while (true) {
-    lifecycle.finalizeBar();
-    await tick();
-    publishChangedBars();
-    await sleep(intervalMs);
-  }
+  port.on('message', processPrice);
 }
 
 run();
