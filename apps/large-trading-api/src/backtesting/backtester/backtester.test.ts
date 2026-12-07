@@ -237,20 +237,20 @@ describe('Backtester', () => {
     expect(backtests[0].profitWithFees).toBeCloseTo(-0.001);
     expect(backtests[1].profitWithFees).toBeCloseTo(0.997);
     expect(backtests[2].profitWithFees).toBeCloseTo(0.996);
-    expect(backtests[3].profitWithFees).toBeCloseTo(0.4945);
-    expect(backtests[4].profitWithFees).toBeCloseTo(0.992);
-    expect(backtests[5].profitWithFees).toBeCloseTo(-0.008);
+    expect(backtests[3].profitWithFees).toBeCloseTo(0.4935);
+    expect(backtests[4].profitWithFees).toBeCloseTo(0.991);
+    expect(backtests[5].profitWithFees).toBeCloseTo(-0.011);
     // with amount + signalPrice
-    expect(backtests[6].profitWithFees).toBeCloseTo(-0.018);
-    expect(backtests[7].profitWithFees).toBeCloseTo(9.972);
-    expect(backtests[8].profitWithFees).toBeCloseTo(4.947);
+    expect(backtests[6].profitWithFees).toBeCloseTo(-0.021);
+    expect(backtests[7].profitWithFees).toBeCloseTo(9.969);
+    expect(backtests[8].profitWithFees).toBeCloseTo(4.954);
     // multiple positions at once
-    expect(backtests[9].profitWithFees).toBeCloseTo(4.945);
-    expect(backtests[10].profitWithFees).toBeCloseTo(6.943);
-    expect(backtests[11].profitWithFees).toBeCloseTo(12.943);
-    expect(backtests[12].profitWithFees).toBeCloseTo(12.941);
-    expect(backtests[13].profitWithFees).toBeCloseTo(7.932);
-    expect(backtests[14].profitWithFees).toBeCloseTo(7.932);
+    expect(backtests[9].profitWithFees).toBeCloseTo(4.952);
+    expect(backtests[10].profitWithFees).toBeCloseTo(6.95);
+    expect(backtests[11].profitWithFees).toBeCloseTo(12.95);
+    expect(backtests[12].profitWithFees).toBeCloseTo(12.948);
+    expect(backtests[13].profitWithFees).toBeCloseTo(7.941);
+    expect(backtests[14].profitWithFees).toBeCloseTo(7.941);
 
     const profitsWithoutCommission: number[] = [0, 1, 1, 0.5, 1, 0, 0, 10, 5, 5, 7, 13, 13, 8, 8];
 

@@ -180,13 +180,12 @@ export default class Backtester extends Base {
       // first determine at which price the position was closed
       const entryPrice: number = position.entryPrice;
       const entrySize: number = position.entrySize;
-      const currentSize: number = position.size;
       const currentPrice: number = this.getClosePrice(position, closeSignal, bar);
       const priceChange: number = calcPriceChange(entryPrice, currentPrice!);
-      // then determine the size of the position at close
-      const sizeAtClose: number = currentSize > 0 ? entrySize * (1 + priceChange) : entrySize * (1 - priceChange);
-      // then calculate commission on the final size
-      const fee: number = commission * Math.abs(sizeAtClose);
+      // then determine the value of the closing trade
+      const closeValue: number = entrySize * (1 + priceChange);
+      // then calculate commission on that value
+      const fee: number = commission * Math.abs(closeValue);
       return fee;
     }
   }
