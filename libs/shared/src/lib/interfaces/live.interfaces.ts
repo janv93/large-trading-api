@@ -2,7 +2,6 @@ export interface LiveWorkerLifecycleOptions {
   strategyInstance: any;
   backtesterInstance: any;
   strategyConfig: any;
-  timeframeMs: number;
   commission: number;
 }
 

@@ -1,4 +1,13 @@
-import { BacktesterState, BacktestSignal, Bar, BarPrices, LiveLatestPrice, LiveStrategyState, LiveWorkerLifecycleOptions } from '@shared';
+import {
+  BacktesterState,
+  BacktestSignal,
+  Bar,
+  BarPrices,
+  calcBarEndTime,
+  LiveLatestPrice,
+  LiveStrategyState,
+  LiveWorkerLifecycleOptions,
+} from '@shared';
 
 export default class LiveWorkerLifecycle {
   private readonly bars: Bar[] = [];
@@ -19,11 +28,11 @@ export default class LiveWorkerLifecycle {
   }
 
   public getNextOpenTime(): number {
-    return this.bars.at(-1)!.times.open + this.options.timeframeMs;
+    return this.calcEndTime(this.bars.at(-1)!.times.open);
   }
 
   public hasMissingBarsBefore(time: number): boolean {
-    return time >= this.getNextOpenTime() + this.options.timeframeMs;
+    return time >= this.calcEndTime(this.getNextOpenTime());
   }
 
   public finalizeBar(): void {
@@ -34,12 +43,11 @@ export default class LiveWorkerLifecycle {
   }
 
   public async processTick({ price, time }: LiveLatestPrice): Promise<void> {
-    const openTime: number = time - (time % this.options.timeframeMs);
-    if (!this.isActiveOrNewBarOpenTime(openTime) || price === this.observedPrices?.close) return;
+    if (!this.isActiveOrNewBarTime(time) || price === this.observedPrices?.close) return;
     const prices: BarPrices = { open: price, high: price, low: price, close: price };
 
     if (!this.observedPrices) {
-      this.bars.push(this.createBar(prices, openTime));
+      this.bars.push(this.createBar(prices, this.calcNewBarOpenTime(time)));
       this.observedPrices = prices;
     } else {
       this.bars.at(-1)!.prices = prices;
@@ -70,12 +78,26 @@ export default class LiveWorkerLifecycle {
   }
 
   private isActiveBarClosed(): boolean {
-    return Date.now() >= this.bars.at(-1)!.times.open + this.options.timeframeMs;
+    return Date.now() >= this.getNextOpenTime();
   }
 
-  private isActiveOrNewBarOpenTime(openTime: number): boolean {
-    if (this.observedPrices) return openTime === this.bars.at(-1)!.times.open;
-    return openTime > this.bars.at(-1)!.times.open;
+  private isActiveOrNewBarTime(time: number): boolean {
+    if (this.observedPrices) return time >= this.bars.at(-1)!.times.open && time < this.getNextOpenTime();
+    return time >= this.getNextOpenTime();
+  }
+
+  private calcNewBarOpenTime(time: number): number {
+    let openTime: number = this.getNextOpenTime();
+
+    while (this.calcEndTime(openTime) <= time) {
+      openTime = this.calcEndTime(openTime);
+    }
+
+    return openTime;
+  }
+
+  private calcEndTime(openTime: number): number {
+    return calcBarEndTime(openTime, this.bars.at(-1)!.timeframe);
   }
 
   private updateObservedPrices(price: number): void {

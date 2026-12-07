@@ -249,7 +249,6 @@ describe('market structure strategy', () => {
       strategyInstance: strategy,
       strategyConfig: { space: 1 },
       backtesterInstance: { stepCalcBacktestPerformance: () => undefined },
-      timeframeMs: 60_000,
       commission: 0,
     });
     const bars: Bar[] = [10, 14, 11, 16, 12, 18, 13, 20, 14, 19].map((price, index) => createBar(index, 100 + reflection * price));

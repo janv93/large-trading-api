@@ -1,14 +1,4 @@
-﻿import {
-  BacktesterState,
-  Bar,
-  Exchange,
-  ExchangeSymbol,
-  Strategy,
-  Timeframe,
-  countBars,
-  formatDuration,
-  timeframeToMilliseconds,
-} from '@shared';
+﻿import { BacktesterState, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe, countBars, formatDuration } from '@shared';
 import { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -77,13 +67,12 @@ export default class Routes extends Base {
     try {
       const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, symbols, rank);
       const tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times, true);
-      const timeframeMs: number = timeframeToMilliseconds(timeframe);
 
       const onBars = (bars: Bar[]) => {
         if (!res.writableEnded) res.write(JSON.stringify(bars) + '\n');
       };
 
-      await this.live.run(tickers, this.strategyModulePaths[strategy.strategy], strategy.config, timeframeMs, commission, onBars, res);
+      await this.live.run(tickers, this.strategyModulePaths[strategy.strategy], strategy.config, commission, onBars, res);
     } finally {
       clearInterval(heartbeat);
       res.end();

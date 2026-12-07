@@ -25,6 +25,13 @@ export function timeframeToMilliseconds(timeframe: Timeframe): number {
   }
 }
 
+export function calcBarEndTime(openTime: number, timeframe: Timeframe): number {
+  if (!timeframe.endsWith('M')) return openTime + timeframeToMilliseconds(timeframe);
+  const endDate = new Date(openTime);
+  endDate.setUTCMonth(endDate.getUTCMonth() + Number(timeframe.slice(0, -1)));
+  return endDate.getTime();
+}
+
 export function timeframeToSeconds(timeframe: Timeframe): number {
   return timeframeToMilliseconds(timeframe) / 1000;
 }
@@ -124,7 +131,7 @@ export function cutOngoingBar(bars: Bar[]): Bar[] {
   if (!bars.length) return bars;
   const last: Bar = bars[bars.length - 1];
 
-  if (last.times.open + timeframeToMilliseconds(last.timeframe) > Date.now()) {
+  if (calcBarEndTime(last.times.open, last.timeframe) > Date.now()) {
     return bars.slice(0, -1);
   }
 

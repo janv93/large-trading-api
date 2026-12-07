@@ -1,4 +1,4 @@
-import { Bar, FundingPayment, timeframeToMilliseconds } from '@shared';
+import { Bar, calcBarEndTime, FundingPayment } from '@shared';
 import Base from '../base';
 import database from '../data/database';
 
@@ -20,15 +20,15 @@ export default abstract class FuturesExchange extends Base {
   }
 
   protected async addFundingRates(bars: Bar[]): Promise<void> {
-    const endTime: number = bars.at(-1)!.times.open + timeframeToMilliseconds(bars[0].timeframe);
+    const endTime: number = calcBarEndTime(bars.at(-1)!.times.open, bars[0].timeframe);
     this.assignFundingPayments(bars, await this.getFundingPayments(bars[0].symbol, bars[0].times.open, endTime));
   }
 
   private assignFundingPayments(bars: Bar[], fundingPayments: FundingPayment[]): void {
     let paymentIndex = 0;
 
-    bars.forEach((bar: Bar, barIndex: number) => {
-      const endTime: number = Math.min(bar.times.open + timeframeToMilliseconds(bar.timeframe), bars[barIndex + 1]?.times.open ?? Infinity);
+    bars.forEach((bar: Bar) => {
+      const endTime: number = calcBarEndTime(bar.times.open, bar.timeframe);
       let fundingRate = 0;
 
       while (paymentIndex < fundingPayments.length && fundingPayments[paymentIndex].time < endTime) {

@@ -426,7 +426,6 @@ function createLifecycle(strategyInstance: any, backtesterInstance: any, strateg
       strategyInstance,
       backtesterInstance,
       strategyConfig,
-      timeframeMs: 60_000,
       commission: 0,
     }),
   );
@@ -1190,6 +1189,22 @@ describe('live worker lifecycle', () => {
     expect(lifecycle.bars[1]).toBe(active);
     expect(active.prices.close).toBe(11);
     expect(backtester.calls.map((call) => call.openTime)).toEqual([0, 60_000, 120_000, 180_000, 240_000]);
+  });
+
+  it.each([
+    [Timeframe._1Week, Date.UTC(2026, 10, 30), Date.UTC(2026, 11, 10), Date.UTC(2026, 11, 7), Date.UTC(2026, 11, 14)],
+    [Timeframe._1Month, Date.UTC(2026, 0, 1), Date.UTC(2026, 1, 15), Date.UTC(2026, 1, 1), Date.UTC(2026, 2, 1)],
+  ])('opens and closes a %s bar when the exchange does', async (timeframe, completedOpenTime, tickTime, openTime, closeTime) => {
+    const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
+    await lifecycle.addCompletedBars([{ ...createBar(completedOpenTime, 10), timeframe }]);
+    const now = jest.spyOn(Date, 'now');
+
+    expect((await lifecycle.processTick(11, tickTime)).times.open).toBe(openTime);
+
+    now.mockReturnValue(closeTime - 1);
+    expect(lifecycle.finalizeBar()).toBeUndefined();
+    now.mockReturnValue(closeTime);
+    expect(lifecycle.finalizeBar()).toBeDefined();
   });
 
   it.each([

@@ -46,7 +46,7 @@ describe('live worker', () => {
     };
 
     jest.doMock('worker_threads', () => ({
-      workerData: { bars: [historical], strategyConfig: {}, strategyModulePath, timeframeMs: 60_000, commission: 0, barsPort },
+      workerData: { bars: [historical], strategyConfig: {}, strategyModulePath, commission: 0, barsPort },
       parentPort: {
         on: (_event: string, callback: typeof pushPrice) => {
           pushPrice = callback;

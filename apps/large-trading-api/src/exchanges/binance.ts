@@ -9,7 +9,6 @@
   LiveLatestPrice,
   sleep,
   Timeframe,
-  timeframeToMilliseconds,
   timestampsToDateRange,
 } from '@shared';
 import axios, { AxiosResponse } from 'axios';
@@ -21,6 +20,7 @@ class Binance extends FuturesExchange {
   readonly exchange = Exchange.Binance;
   private readonly usdPairs: string[] = ['USDT', 'BUSD', 'USDC'];
   private rateLimitPerMinute = 400; // 2400 is per minute limit, but fetching 1k bars costs 5 weight, 2400/5 = 480, plus some buffer
+  private readonly barsPerRequest = 1000;
   private recentRequestTimes: number[] = [];
 
   public async getLatestPrices(): Promise<Map<string, LiveLatestPrice>> {
@@ -33,7 +33,7 @@ class Binance extends FuturesExchange {
     const baseUrl = 'https://fapi.binance.com/fapi/v1/klines';
 
     const query = {
-      limit: '1000',
+      limit: this.barsPerRequest,
       interval: timeframe ? timeframe : Timeframe._1Minute,
       symbol: symbol,
     };
@@ -66,18 +66,12 @@ class Binance extends FuturesExchange {
   public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
     const bars: Bar[] = [];
     let nextStart = startTime;
-    const now = Date.now() - timeframeToMilliseconds(timeframe);
 
-    while (nextStart < now) {
-      const newBars = await this.getBars(symbol, timeframe, undefined, nextStart);
+    while (true) {
+      const newBars: Bar[] = await this.getBars(symbol, timeframe, undefined, nextStart);
       bars.push(...newBars);
-
-      if (newBars.length) {
-        const end = newBars[newBars.length - 1].times.open;
-        nextStart = end + timeframeToMilliseconds(timeframe);
-      } else {
-        nextStart = now; // no bars found
-      }
+      if (newBars.length < this.barsPerRequest) break;
+      nextStart = newBars.at(-1)!.times.open + 1;
     }
 
     if (bars.length === 0) {

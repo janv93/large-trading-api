@@ -12,7 +12,6 @@ export default class Live extends Base {
     tickers: Bar[][],
     strategyModulePath: string,
     strategyConfig: any,
-    timeframeMs: number,
     commission: number,
     onBars: (bars: Bar[]) => void,
     res: Response,
@@ -26,7 +25,7 @@ export default class Live extends Base {
 
     try {
       for (const bars of tickers) {
-        const worker: Worker = this.spawnWorker(bars, strategyModulePath, strategyConfig, timeframeMs, commission);
+        const worker: Worker = this.spawnWorker(bars, strategyModulePath, strategyConfig, commission);
         const priceSource: string = `${bars[0].exchange}:${bars[0].feed}`;
         workers.push(worker);
         busyWorkers.add(worker);
@@ -55,10 +54,10 @@ export default class Live extends Base {
     }
   }
 
-  private spawnWorker(bars: Bar[], strategyModulePath: string, strategyConfig: any, timeframeMs: number, commission: number): Worker {
+  private spawnWorker(bars: Bar[], strategyModulePath: string, strategyConfig: any, commission: number): Worker {
     const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
-      workerData: { bars, strategyConfig, strategyModulePath, timeframeMs, commission, barsPort: workerBarsPort },
+      workerData: { bars, strategyConfig, strategyModulePath, commission, barsPort: workerBarsPort },
       transferList: [workerBarsPort],
     });
 
