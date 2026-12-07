@@ -98,6 +98,7 @@ export interface Bar {
   volume: number;
   backtest: BacktestData;
   numberOfTrades?: number;
+  fundingRate?: number;
   tweets?: Tweet[];
   chart?: BarChart;
   indicators?: BarIndicators;
@@ -125,8 +126,8 @@ export interface BarChart {
 // information for backtest and calculated backtest data
 export interface BacktestData {
   signals: BacktestSignal[]; // allow multiple independent signals for multiple independent positions
-  profitWithFees?: number; // calculated profit at current bar
-  profitWithoutFees?: number;
+  profitWithCosts?: number; // calculated profit at current bar
+  profitWithoutCosts?: number;
   openPositionSize?: number; // calculated position size open at current bar
 }
 
@@ -164,6 +165,11 @@ export interface TickerMetrics {
   sqrtProfit: number;
   maxDrawdownRatio: number;
   signalCount: number;
+}
+
+export interface FundingPayment {
+  time: number;
+  rate: number;
 }
 
 export interface StrategyConfigMulti {

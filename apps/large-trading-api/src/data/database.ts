@@ -60,6 +60,7 @@ class Database extends Base {
               lowPrice: bar.prices.low,
               volume: bar.volume,
               numberOfTrades: bar.numberOfTrades,
+              fundingRate: bar.fundingRate,
             },
           },
           upsert: true,
@@ -102,6 +103,7 @@ class Database extends Base {
         },
         volume: bar.volume,
         numberOfTrades: bar.numberOfTrades,
+        fundingRate: bar.fundingRate,
         backtest: { signals: [] },
       }));
 
@@ -112,6 +114,18 @@ class Database extends Base {
       this.logErr(`Failed to retrieve bars for symbol "${symbol}" and timeframe "${timeframe}"`, err);
       throw err;
     }
+  }
+
+  public async updateFundingRates(bars: Bar[]): Promise<void> {
+    const bulkWriteOperations = bars.map((bar: Bar) => ({
+      updateOne: {
+        filter: { symbol: bar.symbol, exchange: bar.exchange, timeframe: bar.timeframe, openTime: bar.times.open },
+        update: { $set: { fundingRate: bar.fundingRate } },
+      },
+    }));
+
+    await this.bar.bulkWrite(bulkWriteOperations, { ordered: false });
+    this.log(`Added funding rates to ${bars.length} ${bars[0].symbol} bars`);
   }
 
   public async getAllUniqueSymbols(): Promise<string[]> {

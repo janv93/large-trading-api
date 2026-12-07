@@ -50,7 +50,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
   @ViewChild('container') containerRef: ElementRef;
   @ViewChild('legend') legend: ElementRef;
   @Input() bars: Bar[];
-  @Input() hasCommission: boolean = false;
+  @Input() includeTradingCosts: boolean = false;
   @Input() showPositionSize: boolean = false;
   @Input() showCharting: boolean = true;
   @Input() showIndicators: boolean = true;
@@ -95,7 +95,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['hasCommission'] && this.chart) {
+    if (changes['includeTradingCosts'] && this.chart) {
       this.setFinalProfits();
       this.updateStats();
       this.drawSeries();
@@ -249,7 +249,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
     });
 
     const mapped = this.bars.map((bar: Bar) => {
-      const currentProfit: number = getBarProfit(bar, this.hasCommission) * 100;
+      const currentProfit: number = getBarProfit(bar, this.includeTradingCosts) * 100;
       const color: string = currentProfit === 0 ? 'rgba(255,255,255,0.3)' : currentProfit > 0 ? 'rgba(0,255,0,0.3)' : 'rgba(255,77,77,0.3)';
       return {
         time: (bar.times.open / 1000) as Time,
@@ -347,12 +347,12 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
   }
 
   private updateStats(): void {
-    this.stats = this.statsService.calcStats(this.bars, this.config.strategy, this.finalProfit[0], this.hasCommission);
+    this.stats = this.statsService.calcStats(this.bars, this.config.strategy, this.finalProfit[0], this.includeTradingCosts);
   }
 
   private setFinalProfits(): void {
     const finalBar = this.bars.at(-1)!;
-    this.finalProfit = [getBarProfit(finalBar, this.hasCommission) * 100];
+    this.finalProfit = [getBarProfit(finalBar, this.includeTradingCosts) * 100];
   }
 
   private subscribeVisibleRangeChange(): void {

@@ -13,7 +13,7 @@ import { LoadingService } from '../loader/loading.service';
 })
 export class AppComponent {
   public readonly tickers = signal<Bar[][]>([]);
-  public readonly commissionChecked = signal(false);
+  public readonly tradingCostsChecked = signal(false);
   public readonly positionSizeChecked = signal(false);
   public readonly chartingChecked = signal(true);
   public readonly indicatorsChecked = signal(true);

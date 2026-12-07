@@ -131,8 +131,8 @@ export function cutOngoingBar(bars: Bar[]): Bar[] {
   return bars;
 }
 
-export function getBarProfit(bar: Bar, includeFees: boolean): number {
-  return (includeFees ? bar.backtest.profitWithFees : bar.backtest.profitWithoutFees) ?? 0;
+export function getBarProfit(bar: Bar, includeCosts: boolean): number {
+  return (includeCosts ? bar.backtest.profitWithCosts : bar.backtest.profitWithoutCosts) ?? 0;
 }
 
 export function calcTickerMetrics(bars: Bar[]): TickerMetrics {
@@ -141,14 +141,14 @@ export function calcTickerMetrics(bars: Bar[]): TickerMetrics {
   let signalCount = 0;
 
   for (const bar of bars) {
-    const profit = bar.backtest.profitWithFees ?? 0;
+    const profit = bar.backtest.profitWithCosts ?? 0;
     if (profit > peak) peak = profit;
     const drawdown = peak - profit;
     if (drawdown > maxDrawdown) maxDrawdown = drawdown;
     signalCount += bar.backtest.signals?.length ?? 0;
   }
 
-  const rawProfit = bars.at(-1)?.backtest.profitWithFees ?? 0;
+  const rawProfit = bars.at(-1)?.backtest.profitWithCosts ?? 0;
   const sign = rawProfit >= 0 ? 1 : -1;
   const sqrtProfit = rawProfit === 0 ? 0 : sign * Math.sqrt(Math.abs(rawProfit));
   const maxDrawdownRatio = peak <= 0 ? 1 : Math.min(maxDrawdown / peak, 1);

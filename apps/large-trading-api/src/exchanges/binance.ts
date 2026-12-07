@@ -4,6 +4,7 @@
   createUrl,
   cutOngoingBar,
   Exchange,
+  FundingPayment,
   isBarOutdated,
   LiveLatestPrice,
   sleep,
@@ -13,10 +14,10 @@
 } from '@shared';
 import axios, { AxiosResponse } from 'axios';
 import crypto from 'crypto';
-import Base from '../base';
 import database from '../data/database';
+import FuturesExchange from './futures-exchange';
 
-class Binance extends Base {
+class Binance extends FuturesExchange {
   readonly exchange = Exchange.Binance;
   private readonly usdPairs: string[] = ['USDT', 'BUSD', 'USDC'];
   private rateLimitPerMinute = 400; // 2400 is per minute limit, but fetching 1k bars costs 5 weight, 2400/5 = 480, plus some buffer
@@ -87,7 +88,15 @@ class Binance extends Base {
     this.log(`${bars.length} ${symbol} bars received - ${dateRange}`);
 
     bars.sort((a, b) => a.times.open - b.times.open);
-    return cutOngoingBar(bars);
+    const completedBars: Bar[] = cutOngoingBar(bars);
+
+    try {
+      await this.addFundingRates(completedBars);
+    } catch (err) {
+      this.handleError(err, symbol);
+    }
+
+    return completedBars;
   }
 
   /**
@@ -111,6 +120,7 @@ class Binance extends Base {
     }
 
     // already in database
+    await this.addMissingFundingRates(dbBars);
     const newStart: number = dbBars[dbBars.length - 1].times.open;
 
     if (fetchLatest || isBarOutdated(timeframe, newStart)) {
@@ -229,6 +239,23 @@ class Binance extends Base {
 
   public symbolToPair(symbol: string, pairList: string[]): string | undefined {
     return this.usdPairs.map((coin) => symbol.toUpperCase() + coin).find((pair) => pairList.includes(pair));
+  }
+
+  protected async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
+    const fundingPayments: FundingPayment[] = [];
+    let nextStartTime: number = startTime;
+
+    while (true) {
+      await this.waitIfRateLimitReached();
+
+      const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v1/fundingRate', {
+        params: { symbol, startTime: nextStartTime, endTime, limit: 1000 },
+      });
+
+      fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
+      if (response.data.length < 1000) return fundingPayments;
+      nextStartTime = response.data.at(-1).fundingTime + 1;
+    }
   }
 
   private createHmac(query): string {

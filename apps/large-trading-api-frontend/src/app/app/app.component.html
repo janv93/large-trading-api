@@ -13,8 +13,8 @@
     <div class="chart-results-wrapper">
       <div class="status-bar">
         <label>
-          commission
-          <input type="checkbox" [checked]="commissionChecked()" (change)="commissionChecked.set($any($event.target).checked)" />
+          trading costs
+          <input type="checkbox" [checked]="tradingCostsChecked()" (change)="tradingCostsChecked.set($any($event.target).checked)" />
         </label>
         @if (!isMulti()) {
           <label>
@@ -35,7 +35,7 @@
         <mixed-chart
           class="mixed-chart"
           [bars]="tickers()[0]"
-          [hasCommission]="commissionChecked()"
+          [includeTradingCosts]="tradingCostsChecked()"
           [showPositionSize]="positionSizeChecked()"
           [showCharting]="chartingChecked()"
           [showIndicators]="indicatorsChecked()"
@@ -49,7 +49,7 @@
               <mixed-chart
                 class="mixed-chart-multi"
                 [bars]="ticker"
-                [hasCommission]="commissionChecked()"
+                [includeTradingCosts]="tradingCostsChecked()"
                 [config]="activeConfig()"
               ></mixed-chart>
             }

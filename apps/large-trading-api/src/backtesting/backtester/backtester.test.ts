@@ -118,23 +118,23 @@ describe('Backtester', () => {
     runStep(bars, 0);
     const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-    expect(backtests[0].profitWithFees).toBe(0);
-    expect(backtests[1].profitWithFees).toBe(1);
-    expect(backtests[2].profitWithFees).toBe(1);
-    expect(backtests[3].profitWithFees).toBe(0.5);
-    expect(backtests[4].profitWithFees).toBe(1);
-    expect(backtests[5].profitWithFees).toBe(0);
+    expect(backtests[0].profitWithCosts).toBe(0);
+    expect(backtests[1].profitWithCosts).toBe(1);
+    expect(backtests[2].profitWithCosts).toBe(1);
+    expect(backtests[3].profitWithCosts).toBe(0.5);
+    expect(backtests[4].profitWithCosts).toBe(1);
+    expect(backtests[5].profitWithCosts).toBe(0);
     // with amount + signalPrice
-    expect(backtests[6].profitWithFees).toBe(0);
-    expect(backtests[7].profitWithFees).toBe(10);
-    expect(backtests[8].profitWithFees).toBe(5);
+    expect(backtests[6].profitWithCosts).toBe(0);
+    expect(backtests[7].profitWithCosts).toBe(10);
+    expect(backtests[8].profitWithCosts).toBe(5);
     // multiple positions at once
-    expect(backtests[9].profitWithFees).toBe(5);
-    expect(backtests[10].profitWithFees).toBe(7);
-    expect(backtests[11].profitWithFees).toBe(13);
-    expect(backtests[12].profitWithFees).toBe(13);
-    expect(backtests[13].profitWithFees).toBe(8);
-    expect(backtests[14].profitWithFees).toBe(8);
+    expect(backtests[9].profitWithCosts).toBe(5);
+    expect(backtests[10].profitWithCosts).toBe(7);
+    expect(backtests[11].profitWithCosts).toBe(13);
+    expect(backtests[12].profitWithCosts).toBe(13);
+    expect(backtests[13].profitWithCosts).toBe(8);
+    expect(backtests[14].profitWithCosts).toBe(8);
   });
 
   it('should calculate profit correctly with commission', () => {
@@ -234,28 +234,28 @@ describe('Backtester', () => {
     runStep(bars, 0.001);
     const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-    expect(backtests[0].profitWithFees).toBeCloseTo(-0.001);
-    expect(backtests[1].profitWithFees).toBeCloseTo(0.997);
-    expect(backtests[2].profitWithFees).toBeCloseTo(0.996);
-    expect(backtests[3].profitWithFees).toBeCloseTo(0.4935);
-    expect(backtests[4].profitWithFees).toBeCloseTo(0.991);
-    expect(backtests[5].profitWithFees).toBeCloseTo(-0.011);
+    expect(backtests[0].profitWithCosts).toBeCloseTo(-0.001);
+    expect(backtests[1].profitWithCosts).toBeCloseTo(0.997);
+    expect(backtests[2].profitWithCosts).toBeCloseTo(0.996);
+    expect(backtests[3].profitWithCosts).toBeCloseTo(0.4935);
+    expect(backtests[4].profitWithCosts).toBeCloseTo(0.991);
+    expect(backtests[5].profitWithCosts).toBeCloseTo(-0.011);
     // with amount + signalPrice
-    expect(backtests[6].profitWithFees).toBeCloseTo(-0.021);
-    expect(backtests[7].profitWithFees).toBeCloseTo(9.969);
-    expect(backtests[8].profitWithFees).toBeCloseTo(4.954);
+    expect(backtests[6].profitWithCosts).toBeCloseTo(-0.021);
+    expect(backtests[7].profitWithCosts).toBeCloseTo(9.969);
+    expect(backtests[8].profitWithCosts).toBeCloseTo(4.954);
     // multiple positions at once
-    expect(backtests[9].profitWithFees).toBeCloseTo(4.952);
-    expect(backtests[10].profitWithFees).toBeCloseTo(6.95);
-    expect(backtests[11].profitWithFees).toBeCloseTo(12.95);
-    expect(backtests[12].profitWithFees).toBeCloseTo(12.948);
-    expect(backtests[13].profitWithFees).toBeCloseTo(7.941);
-    expect(backtests[14].profitWithFees).toBeCloseTo(7.941);
+    expect(backtests[9].profitWithCosts).toBeCloseTo(4.952);
+    expect(backtests[10].profitWithCosts).toBeCloseTo(6.95);
+    expect(backtests[11].profitWithCosts).toBeCloseTo(12.95);
+    expect(backtests[12].profitWithCosts).toBeCloseTo(12.948);
+    expect(backtests[13].profitWithCosts).toBeCloseTo(7.941);
+    expect(backtests[14].profitWithCosts).toBeCloseTo(7.941);
 
-    const profitsWithoutCommission: number[] = [0, 1, 1, 0.5, 1, 0, 0, 10, 5, 5, 7, 13, 13, 8, 8];
+    const profitsWithoutCosts: number[] = [0, 1, 1, 0.5, 1, 0, 0, 10, 5, 5, 7, 13, 13, 8, 8];
 
     backtests.forEach((backtest: BacktestData, index: number) => {
-      expect(backtest.profitWithoutFees).toBeCloseTo(profitsWithoutCommission[index]);
+      expect(backtest.profitWithoutCosts).toBeCloseTo(profitsWithoutCosts[index]);
     });
   });
 
@@ -294,11 +294,11 @@ describe('Backtester', () => {
     runStep(bars, 0);
     const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-    expect(backtests[0].profitWithFees).toBe(0);
-    expect(backtests[1].profitWithFees).toBe(-0.5);
-    expect(backtests[2].profitWithFees).toBe(-1);
-    expect(backtests[3].profitWithFees).toBe(-1);
-    expect(backtests[4].profitWithFees).toBe(-2);
+    expect(backtests[0].profitWithCosts).toBe(0);
+    expect(backtests[1].profitWithCosts).toBe(-0.5);
+    expect(backtests[2].profitWithCosts).toBe(-1);
+    expect(backtests[3].profitWithCosts).toBe(-1);
+    expect(backtests[4].profitWithCosts).toBe(-2);
   });
 
   it('should calculate profit correctly in case of shrinking short position', () => {
@@ -326,9 +326,9 @@ describe('Backtester', () => {
     runStep(bars, 0);
     const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-    expect(backtests[0].profitWithFees).toBe(0);
-    expect(backtests[1].profitWithFees).toBe(-0.2);
-    expect(backtests[2].profitWithFees).toBe(-0.4);
+    expect(backtests[0].profitWithCosts).toBe(0);
+    expect(backtests[1].profitWithCosts).toBe(-0.2);
+    expect(backtests[2].profitWithCosts).toBe(-0.4);
   });
 
   describe('should calculate profit correctly in case of tp/sl', () => {
@@ -364,11 +364,11 @@ describe('Backtester', () => {
       runStep(barsBuySl, 0);
       const backtestsBuySl: BacktestData[] = barsBuySl.map((k) => k.backtest!);
 
-      expect(backtestsBuySl[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsBuySl[1].profitWithFees).toBeCloseTo(0.1);
-      expect(backtestsBuySl[2].profitWithFees).toBeCloseTo(-0.1);
+      expect(backtestsBuySl[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsBuySl[1].profitWithCosts).toBeCloseTo(0.1);
+      expect(backtestsBuySl[2].profitWithCosts).toBeCloseTo(-0.1);
       expect(backtestsBuySl[2].signals[0].signal).toBe(Signal.StopLoss);
-      expect(backtestsBuySl[3].profitWithFees).toBeCloseTo(-0.1);
+      expect(backtestsBuySl[3].profitWithCosts).toBeCloseTo(-0.1);
     });
 
     it('long tp', () => {
@@ -400,11 +400,11 @@ describe('Backtester', () => {
       runStep(barsBuyTp, 0);
       const backtestsBuyTp: BacktestData[] = barsBuyTp.map((k) => k.backtest!);
 
-      expect(backtestsBuyTp[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsBuyTp[1].profitWithFees).toBeCloseTo(0.1);
-      expect(backtestsBuyTp[2].profitWithFees).toBeCloseTo(0.2);
+      expect(backtestsBuyTp[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsBuyTp[1].profitWithCosts).toBeCloseTo(0.1);
+      expect(backtestsBuyTp[2].profitWithCosts).toBeCloseTo(0.2);
       expect(backtestsBuyTp[2].signals[0].signal).toBe(Signal.TakeProfit);
-      expect(backtestsBuyTp[3].profitWithFees).toBeCloseTo(0.2);
+      expect(backtestsBuyTp[3].profitWithCosts).toBeCloseTo(0.2);
     });
 
     it('short sl', () => {
@@ -436,11 +436,11 @@ describe('Backtester', () => {
       runStep(barsSellSl, 0);
       const backtestsSellSl: BacktestData[] = barsSellSl.map((k) => k.backtest!);
 
-      expect(backtestsSellSl[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsSellSl[1].profitWithFees).toBeCloseTo(-0.1);
-      expect(backtestsSellSl[2].profitWithFees).toBeCloseTo(-0.1);
+      expect(backtestsSellSl[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsSellSl[1].profitWithCosts).toBeCloseTo(-0.1);
+      expect(backtestsSellSl[2].profitWithCosts).toBeCloseTo(-0.1);
       expect(backtestsSellSl[2].signals[0].signal).toBe(Signal.StopLoss);
-      expect(backtestsSellSl[3].profitWithFees).toBeCloseTo(-0.1);
+      expect(backtestsSellSl[3].profitWithCosts).toBeCloseTo(-0.1);
     });
 
     it('short tp', () => {
@@ -472,11 +472,11 @@ describe('Backtester', () => {
       runStep(barsSellTp, 0);
       const backtestsSellTp: BacktestData[] = barsSellTp.map((k) => k.backtest!);
 
-      expect(backtestsSellTp[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsSellTp[1].profitWithFees).toBeCloseTo(0.1);
-      expect(backtestsSellTp[2].profitWithFees).toBeCloseTo(0.2);
+      expect(backtestsSellTp[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsSellTp[1].profitWithCosts).toBeCloseTo(0.1);
+      expect(backtestsSellTp[2].profitWithCosts).toBeCloseTo(0.2);
       expect(backtestsSellTp[2].signals[0].signal).toBe(Signal.TakeProfit);
-      expect(backtestsSellTp[3].profitWithFees).toBeCloseTo(0.2);
+      expect(backtestsSellTp[3].profitWithCosts).toBeCloseTo(0.2);
     });
   });
 
@@ -511,10 +511,10 @@ describe('Backtester', () => {
       runStep(barsLongTsl, 0);
       const backtestsLongTsl: BacktestData[] = barsLongTsl.map((k) => k.backtest!);
 
-      expect(backtestsLongTsl[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsLongTsl[1].profitWithFees).toBeCloseTo(0.2);
-      expect(backtestsLongTsl[2].profitWithFees).toBeCloseTo(0.5);
-      expect(backtestsLongTsl[3].profitWithFees).toBeCloseTo(0.35); // Stopped out at 135
+      expect(backtestsLongTsl[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsLongTsl[1].profitWithCosts).toBeCloseTo(0.2);
+      expect(backtestsLongTsl[2].profitWithCosts).toBeCloseTo(0.5);
+      expect(backtestsLongTsl[3].profitWithCosts).toBeCloseTo(0.35); // Stopped out at 135
       expect(backtestsLongTsl[3].signals[0].signal).toBe(Signal.StopLoss);
     });
 
@@ -545,10 +545,10 @@ describe('Backtester', () => {
       runStep(barsShortTsl, 0);
       const backtestsShortTsl: BacktestData[] = barsShortTsl.map((k) => k.backtest!);
 
-      expect(backtestsShortTsl[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsShortTsl[1].profitWithFees).toBeCloseTo(0.1);
-      expect(backtestsShortTsl[2].profitWithFees).toBeCloseTo(0.2);
-      expect(backtestsShortTsl[3].profitWithFees).toBeCloseTo(0.12);
+      expect(backtestsShortTsl[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsShortTsl[1].profitWithCosts).toBeCloseTo(0.1);
+      expect(backtestsShortTsl[2].profitWithCosts).toBeCloseTo(0.2);
+      expect(backtestsShortTsl[3].profitWithCosts).toBeCloseTo(0.12);
       expect(backtestsShortTsl[3].signals[0].signal).toBe(Signal.StopLoss);
     });
   });
@@ -587,10 +587,10 @@ describe('Backtester', () => {
       runStep(barsLongTslWithPercentOfProfit, 0);
       const backtestsLongTslPercentOfProfit: BacktestData[] = barsLongTslWithPercentOfProfit.map((k) => k.backtest!);
 
-      expect(backtestsLongTslPercentOfProfit[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsLongTslPercentOfProfit[1].profitWithFees).toBeCloseTo(0.5);
-      expect(backtestsLongTslPercentOfProfit[2].profitWithFees).toBeCloseTo(1);
-      expect(backtestsLongTslPercentOfProfit[3].profitWithFees).toBeCloseTo(0.5); // Stopped out at 150 (locked in 50% of profit)
+      expect(backtestsLongTslPercentOfProfit[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsLongTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.5);
+      expect(backtestsLongTslPercentOfProfit[2].profitWithCosts).toBeCloseTo(1);
+      expect(backtestsLongTslPercentOfProfit[3].profitWithCosts).toBeCloseTo(0.5); // Stopped out at 150 (locked in 50% of profit)
       expect(backtestsLongTslPercentOfProfit[3].signals[0].signal).toBe(Signal.StopLoss);
     });
 
@@ -629,11 +629,11 @@ describe('Backtester', () => {
       runStep(barsShortTslWithPercentOfProfit, 0);
       const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((k) => k.backtest!);
 
-      expect(backtestsShortTslPercentOfProfit[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsShortTslPercentOfProfit[1].profitWithFees).toBeCloseTo(0.15);
-      expect(backtestsShortTslPercentOfProfit[2].profitWithFees).toBeCloseTo(0.5);
-      expect(backtestsShortTslPercentOfProfit[3].profitWithFees).toBeCloseTo(0.3);
-      expect(backtestsShortTslPercentOfProfit[4].profitWithFees).toBeCloseTo(0.25);
+      expect(backtestsShortTslPercentOfProfit[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsShortTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.15);
+      expect(backtestsShortTslPercentOfProfit[2].profitWithCosts).toBeCloseTo(0.5);
+      expect(backtestsShortTslPercentOfProfit[3].profitWithCosts).toBeCloseTo(0.3);
+      expect(backtestsShortTslPercentOfProfit[4].profitWithCosts).toBeCloseTo(0.25);
       expect(backtestsShortTslPercentOfProfit[4].signals[0].signal).toBe(Signal.StopLoss);
     });
 
@@ -662,9 +662,9 @@ describe('Backtester', () => {
       runStep(barsLongTslStopLossTriggersFirst, 0);
       const backtestsLongStopLossTriggersFirst: BacktestData[] = barsLongTslStopLossTriggersFirst.map((k) => k.backtest!);
 
-      expect(backtestsLongStopLossTriggersFirst[0].profitWithFees).toBeCloseTo(0);
-      expect(backtestsLongStopLossTriggersFirst[1].profitWithFees).toBeCloseTo(0.01);
-      expect(backtestsLongStopLossTriggersFirst[2].profitWithFees).toBeCloseTo(-0.0001);
+      expect(backtestsLongStopLossTriggersFirst[0].profitWithCosts).toBeCloseTo(0);
+      expect(backtestsLongStopLossTriggersFirst[1].profitWithCosts).toBeCloseTo(0.01);
+      expect(backtestsLongStopLossTriggersFirst[2].profitWithCosts).toBeCloseTo(-0.0001);
       expect(backtestsLongStopLossTriggersFirst[2].signals[0].signal).toBe(Signal.StopLoss);
     });
   });
@@ -716,8 +716,8 @@ describe('Backtester', () => {
       runStep(bars, 0);
       const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-      expect(backtests[2].profitWithFees).toBeCloseTo(0);
-      expect(backtests[3].profitWithFees).toBeCloseTo(0.2);
+      expect(backtests[2].profitWithCosts).toBeCloseTo(0);
+      expect(backtests[3].profitWithCosts).toBeCloseTo(0.2);
       expect(backtests[3].signals[0].signal).toBe(Signal.TakeProfit);
     });
 
@@ -758,8 +758,8 @@ describe('Backtester', () => {
       runStep(bars, 0);
       const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-      expect(backtests[2].profitWithFees).toBeCloseTo(0);
-      expect(backtests[3].profitWithFees).toBeCloseTo(-0.2);
+      expect(backtests[2].profitWithCosts).toBeCloseTo(0);
+      expect(backtests[3].profitWithCosts).toBeCloseTo(-0.2);
       expect(backtests[3].signals[0].signal).toBe(Signal.StopLoss);
     });
   });
@@ -798,11 +798,11 @@ describe('Backtester', () => {
     const state: BacktesterState = runStep(bars, 0);
     const backtests: BacktestData[] = bars.map((k) => k.backtest!);
 
-    expect(backtests[0].profitWithFees).toBe(0); // A just opened
-    expect(backtests[1].profitWithFees).toBe(1); // A unrealised: 100→200 (+100%)
-    expect(backtests[2].profitWithFees).toBe(2.5); // A closed (200→300, +100%) + B unrealised (200→300, +50%)
+    expect(backtests[0].profitWithCosts).toBe(0); // A just opened
+    expect(backtests[1].profitWithCosts).toBe(1); // A unrealised: 100→200 (+100%)
+    expect(backtests[2].profitWithCosts).toBe(2.5); // A closed (200→300, +100%) + B unrealised (200→300, +50%)
     expect(backtests[2].openPositionSize).toBeCloseTo(1.5); // only B remains open (size = 1 * (1 + 0.5))
-    expect(backtests[3].profitWithFees).toBe(3); // B closed (300→400, +50%)
+    expect(backtests[3].profitWithCosts).toBe(3); // B closed (300→400, +50%)
     expect(backtests[3].openPositionSize).toBe(0);
     expect(state.positions!.map((position) => position.closeSignalReference)).toEqual([
       { barIndex: 2, signalIndex: 0 },
@@ -838,7 +838,7 @@ describe('Backtester', () => {
 
     expect(state.positions).toHaveLength(1);
     expect(state.positions![0].closed).toBe(false);
-    expect(bar.backtest.profitWithFees).toBeCloseTo(0.09);
+    expect(bar.backtest.profitWithCosts).toBeCloseTo(0.09);
 
     bar.prices = { open: 89, high: 89, low: 89, close: 89 };
     backtester.stepCalcBacktestPerformance([bar], state, 0.01);
@@ -891,5 +891,50 @@ describe('Backtester', () => {
       [{ barIndex: 0, signalIndex: 1 }],
     ]);
     expect(state.positions!.map((position) => position.closed)).toEqual([true, true, false]);
+  });
+
+  it('charges funding to the positions open at the start of a bar on their value at its open', () => {
+    const baseBar = { symbol: 'BTCUSDT', timeframe: Timeframe._1Hour, exchange: Exchange.Binance, volume: 0 };
+
+    const bars: Bar[] = [
+      {
+        ...baseBar,
+        times: { open: 0 },
+        prices: { open: 100, high: 100, low: 100, close: 100 },
+        backtest: {
+          signals: [
+            { signal: Signal.Buy, price: 100, size: 2 },
+            { signal: Signal.Sell, price: 100, size: 1 },
+          ],
+        },
+      },
+      {
+        ...baseBar,
+        times: { open: 1 },
+        fundingRate: 0.01,
+        prices: { open: 110, high: 110, low: 110, close: 110 },
+        backtest: {
+          signals: [
+            { signal: Signal.Close, price: 110, openSignalReferences: [{ barIndex: 0, signalIndex: 1 }] },
+            { signal: Signal.Buy, price: 110, size: 1 },
+          ],
+        },
+      },
+      {
+        ...baseBar,
+        times: { open: 2 },
+        fundingRate: 0.001,
+        prices: { open: 120, high: 120, low: 120, close: 120 },
+        backtest: { signals: [] },
+      },
+    ];
+
+    runStep(bars, 0);
+    const fundingPaid: number[] = bars.map((bar: Bar) => bar.backtest.profitWithoutCosts! - bar.backtest.profitWithCosts!);
+    const fundingOfSecondBar: number = 0.01 * 2 * 1.1 - 0.01 * 1 * 1.1;
+
+    expect(fundingPaid[0]).toBe(0);
+    expect(fundingPaid[1]).toBeCloseTo(fundingOfSecondBar, 10);
+    expect(fundingPaid[2]).toBeCloseTo(fundingOfSecondBar + 0.001 * 2 * 1.2 + 0.001 * 1 * (120 / 110), 10);
   });
 });

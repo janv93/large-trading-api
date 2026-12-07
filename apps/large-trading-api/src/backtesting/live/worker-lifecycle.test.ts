@@ -33,12 +33,12 @@ class RecordingBacktester {
 
     this.calls.push({
       openTime: bar.times.open,
-      incomingProfit: state.profitWithFees ?? 0,
+      incomingProfit: state.profitWithCosts ?? 0,
       signalIdentifiers: bar.backtest.signals.map((signal) => signal.uniqueIdentifier),
     });
 
-    state.profitWithFees = (state.profitWithFees ?? 0) + bar.prices.close;
-    bar.backtest.profitWithFees = state.profitWithFees;
+    state.profitWithCosts = (state.profitWithCosts ?? 0) + bar.prices.close;
+    bar.backtest.profitWithCosts = state.profitWithCosts;
   }
 }
 
@@ -632,7 +632,7 @@ describe('live worker lifecycle', () => {
     const rebounded: Bar = await lifecycle.processTick(120);
     expect(rebounded.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Buy, Signal.StopLoss]);
     expect(rebounded.backtest.openPositionSize).toBe(0);
-    expect(rebounded.backtest.profitWithFees).toBeCloseTo(0.063636);
+    expect(rebounded.backtest.profitWithCosts).toBeCloseTo(0.063636);
   });
 
   it('stops a completed production strategy while continuing its position on later ticks', async () => {
@@ -807,14 +807,14 @@ describe('live worker lifecycle', () => {
     expect(closed.backtest.signals).toHaveLength(1);
     expect(closed.backtest.signals[0]).toMatchObject({ signal: Signal.Close, price: 84 });
     expect(closed.backtest.openPositionSize).toBe(0);
-    expect(closed.backtest.profitWithFees).toBeCloseTo(0.2);
+    expect(closed.backtest.profitWithCosts).toBeCloseTo(0.2);
 
     for (const price of [84, 60, 100]) {
       const tick: Bar = await lifecycle.processTick(price);
       expect(tick.backtest.signals).toHaveLength(1);
       expect(tick.backtest.signals[0]).toMatchObject({ signal: Signal.Close, price: 84 });
       expect(tick.backtest.openPositionSize).toBe(0);
-      expect(tick.backtest.profitWithFees).toBeCloseTo(0.2);
+      expect(tick.backtest.profitWithCosts).toBeCloseTo(0.2);
     }
 
     now.mockReturnValue(closed.times.open + 60_000);
@@ -1081,7 +1081,7 @@ describe('live worker lifecycle', () => {
     expect(backtester.calls).toHaveLength(backtesterCalls);
     expect(active.times).toEqual({ open: 60_000 });
     expect(active.prices).toEqual({ open: price, high: price, low: price, close: price });
-    expect(active.backtest.profitWithFees).toBe(10 + price);
+    expect(active.backtest.profitWithCosts).toBe(10 + price);
     expect(active.backtest.signals).toHaveLength(price === 13 ? 1 : 0);
 
     now.mockReturnValue(180_000);

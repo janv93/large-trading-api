@@ -5,6 +5,7 @@
   createUrl,
   cutOngoingBar,
   Exchange,
+  FundingPayment,
   LiveLatestPrice,
   Timeframe,
   timeframeToMilliseconds,
@@ -14,10 +15,10 @@
 import axios, { AxiosResponse } from 'axios';
 import btoa from 'btoa';
 import crypto from 'crypto';
-import Base from '../base';
 import database from '../data/database';
+import FuturesExchange from './futures-exchange';
 
-class Kucoin extends Base {
+class Kucoin extends FuturesExchange {
   readonly exchange = Exchange.Kucoin;
 
   public async getLatestPrices(): Promise<Map<string, LiveLatestPrice>> {
@@ -107,7 +108,16 @@ class Kucoin extends Base {
     this.log(`Received total of ${bars.length} bars: ${dateRange}`);
 
     bars.sort((a, b) => a.times.open - b.times.open);
-    return cutOngoingBar(bars);
+    const completedBars: Bar[] = cutOngoingBar(bars);
+    if (!completedBars.length) return completedBars;
+
+    try {
+      await this.addFundingRates(completedBars);
+    } catch (err) {
+      this.handleError(err, symbol);
+    }
+
+    return completedBars;
   }
 
   /**
@@ -128,6 +138,7 @@ class Kucoin extends Base {
 
       return newBars;
     } else {
+      await this.addMissingFundingRates(dbBars);
       const lastBar = dbBars[dbBars.length - 1];
       const newBars = await this.getBarsFromStartUntilNow(symbol, lastBar.times.open, timeframe);
       newBars.shift(); // remove first bar, since it's the same as last of dbBars
@@ -182,6 +193,22 @@ class Kucoin extends Base {
 
     this.log('POST ' + url);
     return axios.post(url, query, options);
+  }
+
+  protected async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
+    const fundingPayments: FundingPayment[] = [];
+    let nextEndTime: number = endTime;
+
+    while (true) {
+      const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/contract/funding-rates', {
+        params: { symbol, from: startTime, to: nextEndTime },
+      });
+
+      const entries: any[] = response.data.data ?? [];
+      fundingPayments.push(...entries.map((entry: any) => ({ time: entry.timepoint, rate: entry.fundingRate })));
+      if (entries.length < 100) return fundingPayments.sort((a: FundingPayment, b: FundingPayment) => a.time - b.time);
+      nextEndTime = entries.at(-1).timepoint - 1;
+    }
   }
 
   private createOrder(symbol: string, side: string, quantity: number, leverage: number): Promise<any> {

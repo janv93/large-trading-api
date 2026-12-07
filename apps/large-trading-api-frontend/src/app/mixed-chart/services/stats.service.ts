@@ -3,7 +3,7 @@ import { BacktestSignal, Bar, ChartBacktestStats, Signal, Strategy, getBarProfit
 
 @Injectable({ providedIn: 'root' })
 export class StatsService {
-  public calcStats(bars: Bar[], strategy: Strategy, finalProfit: number, hasCommission: boolean): ChartBacktestStats {
+  public calcStats(bars: Bar[], strategy: Strategy, finalProfit: number, includeTradingCosts: boolean): ChartBacktestStats {
     const tradesCount: number = bars.reduce((acc: number, bar: Bar) => {
       const backtestSignals: BacktestSignal[] = bar.backtest.signals;
       return acc + backtestSignals.filter((s: BacktestSignal) => !this.isCloseSignal(s.signal)).length;
@@ -12,7 +12,7 @@ export class StatsService {
     return {
       profit: Number(finalProfit.toFixed(2)),
       numberOfTrades: tradesCount,
-      maxDrawback: Number(this.calcMaxDrawback(bars, strategy, hasCommission).toFixed(2)),
+      maxDrawback: Number(this.calcMaxDrawback(bars, strategy, includeTradingCosts).toFixed(2)),
     };
   }
 
@@ -31,12 +31,12 @@ export class StatsService {
     return `rgb(${red}, ${green}, ${blue})`;
   }
 
-  private calcMaxDrawback(bars: Bar[], strategy: Strategy, hasCommission: boolean): number {
+  private calcMaxDrawback(bars: Bar[], strategy: Strategy, includeTradingCosts: boolean): number {
     let high: number = 0;
     let maxDrawback: number = 0;
 
     bars.forEach((bar: Bar) => {
-      const profit: number = getBarProfit(bar, hasCommission) * 100;
+      const profit: number = getBarProfit(bar, includeTradingCosts) * 100;
       high = Math.max(high, profit);
       maxDrawback = Math.max(maxDrawback, high - profit);
     });

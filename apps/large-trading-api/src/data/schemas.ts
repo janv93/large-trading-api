@@ -50,6 +50,10 @@ export const BarSchema = new mongoose.Schema({
     type: Number,
     required: false,
   },
+  fundingRate: {
+    type: Number,
+    required: false,
+  },
 });
 
 export const TweetSchema = new mongoose.Schema({
