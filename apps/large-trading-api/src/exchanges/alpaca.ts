@@ -53,7 +53,6 @@ class Alpaca extends Base {
 
     const query = {
       timeframe: this.mapTimeframe(timeframe),
-      end: this.getBarsEndTime(feed),
       adjustment: 'split',
       ...(feed ? { feed } : {}),
     };
@@ -217,12 +216,6 @@ class Alpaca extends Base {
         'APCA-API-SECRET-KEY': process.env.alpaca_api_secret,
       },
     };
-  }
-
-  private getBarsEndTime(feed?: AlpacaFeed): string {
-    // The free plan excludes recent SIP bars, while IEX data is available immediately.
-    const endTime = feed === AlpacaFeed.Iex ? Date.now() : Date.now() - 15 * 60 * 1000;
-    return new Date(endTime).toISOString();
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any, feed?: AlpacaFeed): Bar[] {

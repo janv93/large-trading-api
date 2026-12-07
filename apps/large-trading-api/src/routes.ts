@@ -1,4 +1,4 @@
-﻿import { BacktesterState, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe, countBars, formatDuration } from '@shared';
+﻿import { AlpacaFeed, BacktesterState, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe, countBars, formatDuration } from '@shared';
 import { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -34,7 +34,7 @@ export default class Routes extends Base {
     const heartbeat = setInterval(() => res.write('\n'), 20_000); // Keep the connection alive during long processing to prevent idle timeouts (~60s in Chrome/OS)
 
     try {
-      const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, symbols, rank);
+      const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, false, symbols, rank);
       let tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times);
 
       this.startProgress(this.countSteps(tickers, strategy));
@@ -65,7 +65,7 @@ export default class Routes extends Base {
     const heartbeat: NodeJS.Timeout = setInterval(() => res.write('\n'), 20_000);
 
     try {
-      const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, symbols, rank);
+      const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, true, symbols, rank);
       const tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times, true);
 
       const onBars = (bars: Bar[]) => {
@@ -211,13 +211,19 @@ export default class Routes extends Base {
     return barsInRange.filter((k) => k.length); // filter out not found symbols
   }
 
-  private async getExchangeSymbols(autoSymbols: boolean, symbols?: ExchangeSymbol[], rank?: number): Promise<ExchangeSymbol[]> {
+  private async getExchangeSymbols(
+    autoSymbols: boolean,
+    isLive: boolean,
+    symbols?: ExchangeSymbol[],
+    rank?: number,
+  ): Promise<ExchangeSymbol[]> {
     if (autoSymbols) {
       const indices = ['SPY', 'QQQ', 'IWM', 'DAX'];
+      const feed: AlpacaFeed | undefined = isLive ? AlpacaFeed.Iex : undefined;
       const [stockSymbols, cryptoSymbols] = await Promise.all([this.getMultiStocks(rank!), this.getMultiCryptos(rank!)]);
       return [
-        ...stockSymbols.map((symbol) => ({ exchange: Exchange.Alpaca, symbol })),
-        ...indices.slice(0, rank!).map((symbol) => ({ exchange: Exchange.Alpaca, symbol })),
+        ...stockSymbols.map((symbol) => ({ exchange: Exchange.Alpaca, symbol, feed })),
+        ...indices.slice(0, rank!).map((symbol) => ({ exchange: Exchange.Alpaca, symbol, feed })),
         ...cryptoSymbols.map((symbol) => ({ exchange: Exchange.Binance, symbol })),
       ];
     }
