@@ -4,6 +4,7 @@
 - Always clarify a change with the user before making it, unless it is clear that the user wants it implemented and a double check seems unnecessary.
 - Untracked files are always committed and pushed together with the other changes, so there is no need to remind the user to add new files.
 - Always read and follow [agent-docs/STYLE_GUIDE.md](agent-docs/STYLE_GUIDE.md) before writing or modifying code.
+- For info on costs, see [agent-docs/TRADING_COSTS.md](agent-docs/TRADING_COSTS.md).
 - Use Markdown-first only for novel features needing brainstorming: develop the idea in the feature's `AGENTS.md` before implementation. Routine changes do not require documentation edits.
 - Use `AGENTS.md` only for durable structure, design ideas and rationale, constraints, rules, and style. Keep it concise and begin from the intention or core idea, then derive the architecture and design constraints from those first principles.
 - Write documentation in plain, human-readable language. Do not compress ideas into cryptic wording merely to make the text shorter.
