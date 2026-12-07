@@ -17,7 +17,7 @@ import Base from '../../base';
 export default class Backtester extends Base {
   /**
    * @param bars the bars to calculate backtest performance for
-   * @param commission commission of exchange, e.g. 0.0008 = 0.08%
+   * @param commission commission of exchange, e.g. 0.0006 = 0.06%
    * @returns the bars with profits
    */
   public stepCalcBacktestPerformance(bars: Bar[], state: BacktesterState, commission: number): void {

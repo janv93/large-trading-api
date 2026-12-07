@@ -5,7 +5,7 @@ const STORAGE_KEY = 'large-trading.chartConfig.v1';
 const DEFAULT_CONFIG: ChartConfig = {
   timeframe: Timeframe._1Hour,
   times: 1,
-  commission: 0.0008,
+  commission: 0.0006, // per trade: exchange fee plus half the estimated spread
   strategy: Strategy.Example,
   autoParams: false,
   symbols: [{ exchange: Exchange.Binance, symbol: 'BTCUSDT' }],
