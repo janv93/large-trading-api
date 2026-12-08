@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { Bar, BarPrices, Exchange, LiveLatestPrice, Timeframe, clone } from '@shared';
 
 describe('live worker', () => {
-  it('answers every price with its changed bars, requests missing bars and finalizes observed OHLC', async () => {
+  it('answers every price with its changed bars, sends the active bar with its observed prices and requests missing bars', async () => {
     const createBar = (openTime: number, price: number): Bar => ({
       symbol: 'BTCUSDT',
       exchange: Exchange.Binance,
@@ -101,30 +101,24 @@ describe('live worker', () => {
 
       expect(published[0]).toEqual([historical]);
 
-      expect(published.slice(1).map((bars) => bars.map((bar) => bar.prices.close))).toEqual([
-        [11],
-        [16],
+      const prices = (open: number, high: number, low: number, close: number): BarPrices => ({ open, high, low, close });
+
+      expect(published.slice(1).map((bars) => bars.map((bar) => [bar.times.open, bar.prices]))).toEqual([
+        [[60_000, prices(11, 11, 11, 11)]],
+        [[60_000, prices(11, 16, 11, 16)]],
         [],
-        [8],
-        [12],
-        [12, 20],
-        [21],
-        [24],
-        [24, 25, 30],
+        [[60_000, prices(11, 16, 8, 8)]],
+        [[60_000, prices(11, 16, 8, 12)]],
+        [[120_000, prices(20, 20, 20, 20)]],
+        [[120_000, prices(20, 21, 20, 21)]],
+        [[120_000, prices(20, 24, 20, 24)]],
+        [
+          [180_000, prices(25, 25, 25, 25)],
+          [240_000, prices(30, 30, 30, 30)],
+        ],
       ]);
 
-      expect(published[6][0].times).toEqual({ open: 60_000 });
-      expect(published[6][0].prices).toEqual({ open: 11, high: 16, low: 8, close: 12 });
-      expect(published[6][1].times.open).toBe(120_000);
-      expect(published[9].map((bar) => bar.times.open)).toEqual([120_000, 180_000, 240_000]);
-      expect(published[9][0].prices).toEqual({ open: 20, high: 24, low: 20, close: 24 });
-
-      const expectedPrices = [10, 11, 16, 8, 12, 20, 21, 24, 25, 30].map((value) => ({
-        open: value,
-        high: value,
-        low: value,
-        close: value,
-      }));
+      const expectedPrices = [10, 11, 16, 8, 12, 20, 21, 24, 25, 30].map((value) => prices(value, value, value, value));
 
       expect(strategyPrices).toEqual(expectedPrices);
       expect(backtesterPrices).toEqual(expectedPrices);

@@ -62,19 +62,25 @@ export default class LiveWorkerLifecycle {
     this.updateObservedPrices(price);
   }
 
-  public takeChangedBars(): Bar[] {
+  public getChangedBars(): Bar[] {
     const changedBars: Bar[] = [];
 
     this.bars.forEach((bar: Bar, index: number) => {
-      const text: string = JSON.stringify(bar);
+      const observedBar: Bar = this.getBarWithObservedPrices(bar, index);
+      const text: string = JSON.stringify(observedBar);
 
       if (text !== this.sentBarTexts[index]) {
         this.sentBarTexts[index] = text;
-        changedBars.push(bar);
+        changedBars.push(observedBar);
       }
     });
 
     return changedBars;
+  }
+
+  private getBarWithObservedPrices(bar: Bar, index: number): Bar {
+    if (this.observedPrices && index === this.bars.length - 1) return { ...bar, prices: this.observedPrices };
+    return bar;
   }
 
   private isActiveBarClosed(): boolean {

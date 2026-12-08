@@ -28,7 +28,7 @@
 
 - Use clear, concise variable names; avoid unclear abbreviations such as `ctor` for `constructor`.
 - Do not introduce new terminology in names unless it describes a genuinely new concept. For example, name an upper limit `upperLimit`, not a metaphor such as `ceilingGuard`.
-- Name every function that returns a boolean after what it returns, in a form such as `is...` or `has...`, for example `isDone`. Never return a boolean from a function named after an action, such as `finish`; separate the action from the check instead.
+- Name every function that returns a value after what it returns, for example `getTotal` or `createUser`, and booleans in a form such as `isDone` or `hasItems`.
 - Never store a helper value used in only one place, such as a fixed array to iterate over, as a class field. Write it inline where it is used.
 - Never write code comments unless the user asks for them. Make the code explain itself through structure and names instead. Treat existing comments as requested by the user; this rule is no reason to remove them.
 - Never copy a field or property into a local variable only to drop its `this.` or object prefix; use `this.value` rather than `const value = this.value`. Naming an expression to state its meaning, such as `const oldestPending = this.queue[0]`, is fine.

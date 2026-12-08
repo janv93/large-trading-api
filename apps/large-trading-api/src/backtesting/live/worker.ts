@@ -16,7 +16,7 @@ const backtesterInstance = new Backtester();
 const lifecycle = new LiveWorkerLifecycle({ strategyInstance, backtesterInstance, strategyConfig, commission });
 
 function publishChangedBars(): void {
-  port.postMessage(lifecycle.takeChangedBars());
+  port.postMessage(lifecycle.getChangedBars());
 }
 
 function requestBarsSince(startTime: number): Promise<Bar[]> {

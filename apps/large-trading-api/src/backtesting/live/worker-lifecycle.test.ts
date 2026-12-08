@@ -396,8 +396,8 @@ class InspectableLifecycle {
     return this.lifecycle.hasMissingBarsBefore(time);
   }
 
-  public takeChangedBars(): Bar[] {
-    return this.lifecycle.takeChangedBars();
+  public getChangedBars(): Bar[] {
+    return this.lifecycle.getChangedBars();
   }
 
   public async processTick(price: number, time: number = this.getActiveBarTime()): Promise<Bar> {
@@ -1106,18 +1106,18 @@ describe('live worker lifecycle', () => {
     await lifecycle.addCompletedBars([createBar(0, 10), createBar(60_000, 11)]);
     const openTimes = (bars: Bar[]): number[] => bars.map((bar) => bar.times.open);
 
-    expect(openTimes(lifecycle.takeChangedBars())).toEqual([0, 60_000]);
-    expect(lifecycle.takeChangedBars()).toEqual([]);
+    expect(openTimes(lifecycle.getChangedBars())).toEqual([0, 60_000]);
+    expect(lifecycle.getChangedBars()).toEqual([]);
 
     await lifecycle.processTick(12);
-    expect(openTimes(lifecycle.takeChangedBars())).toEqual([120_000]);
+    expect(openTimes(lifecycle.getChangedBars())).toEqual([120_000]);
 
     await lifecycle.processTick(13);
-    expect(openTimes(lifecycle.takeChangedBars())).toEqual([0, 120_000]);
+    expect(openTimes(lifecycle.getChangedBars())).toEqual([0, 120_000]);
 
     await lifecycle.processTick(14);
-    expect(openTimes(lifecycle.takeChangedBars())).toEqual([0, 120_000]);
-    expect(lifecycle.takeChangedBars()).toEqual([]);
+    expect(openTimes(lifecycle.getChangedBars())).toEqual([0, 120_000]);
+    expect(lifecycle.getChangedBars()).toEqual([]);
   });
 
   it('skips a price that repeats the last price of the active bar, but not the first price of a new bar', async () => {
@@ -1213,7 +1213,7 @@ describe('live worker lifecycle', () => {
     ['rsiDivergence', () => new RsiDivergence(), { minLength: 5, maxLength: 30, minStrength: 0.1, stopLoss: 0.1 }],
     ['marketStructure', () => new MarketStructure(), { space: 3 }],
     ['candlestickPatterns', () => new CandlestickPatterns(), { minScore: 1 }],
-  ])('keeps a copy built only from reported bars equal to the live bars for %s', async (name, createStrategy, params) => {
+  ])('keeps a copy built only from reported bars equal to the observed live bars for %s', async (name, createStrategy, params) => {
     const tickPaths: number[][] = createTickPaths(3, 200);
     const lifecycle: InspectableLifecycle = createLifecycle(createStrategy(), new Backtester(), params);
     await lifecycle.addCompletedBars(tickPaths.slice(0, 40).map(createBarFromTicks));
@@ -1222,21 +1222,28 @@ describe('live worker lifecycle', () => {
     const now = jest.spyOn(Date, 'now');
     let earlierBarUpdates: number = 0;
 
-    const applyChangedBars = (): void => {
-      const changedBars: Bar[] = lifecycle.takeChangedBars();
-      earlierBarUpdates += changedBars.filter((bar) => bar !== liveBars.at(-1) && copy.has(bar.times.open)).length;
+    const applyChangedBars = (observedTicks?: number[]): void => {
+      const changedBars: Bar[] = lifecycle.getChangedBars();
+      const lastOpenTime: number = liveBars.at(-1)!.times.open;
+      earlierBarUpdates += changedBars.filter((bar) => bar.times.open !== lastOpenTime && copy.has(bar.times.open)).length;
       changedBars.forEach((bar) => copy.set(bar.times.open, JSON.stringify(bar)));
-      expect(liveBars.map((bar) => copy.get(bar.times.open))).toEqual(liveBars.map((bar) => JSON.stringify(bar)));
+
+      const observedBars: Bar[] = observedTicks
+        ? [...liveBars.slice(0, -1), { ...liveBars.at(-1)!, prices: createBarFromTicks(observedTicks, 0).prices }]
+        : liveBars;
+
+      expect(liveBars.map((bar) => copy.get(bar.times.open))).toEqual(observedBars.map((bar) => JSON.stringify(bar)));
     };
 
     applyChangedBars();
 
     for (let barIndex = 40; barIndex < tickPaths.length; barIndex++) {
+      const ticks: number[] = tickPaths[barIndex];
       now.mockReturnValue(barIndex * 60_000);
 
-      for (const tick of tickPaths[barIndex]) {
-        await lifecycle.processTick(tick);
-        applyChangedBars();
+      for (let tickIndex = 0; tickIndex < ticks.length; tickIndex++) {
+        await lifecycle.processTick(ticks[tickIndex]);
+        applyChangedBars(ticks.slice(0, tickIndex + 1));
       }
 
       now.mockReturnValue((barIndex + 1) * 60_000);
