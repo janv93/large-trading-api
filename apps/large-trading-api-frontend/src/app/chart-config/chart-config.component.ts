@@ -11,7 +11,9 @@ import { copyChartConfig, normalizeChartConfig } from './chart-config';
 export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly initialConfig = input.required<ChartConfig>();
   public readonly disabled = input(false);
+  public readonly liveRunning = input(false);
   public readonly runRequested = output<ChartConfig>();
+  public readonly stopRequested = output<void>();
   public config: ChartConfig;
 
   public readonly timeframes = Object.values(Timeframe);

@@ -6,6 +6,7 @@ export interface ChartConfig {
   commission: number;
   strategy: Strategy;
   autoParams: boolean;
+  live: boolean;
   symbols: ExchangeSymbol[];
   autoSymbols: boolean;
   rank: number;

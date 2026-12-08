@@ -1,4 +1,10 @@
-﻿<chart-config [initialConfig]="activeConfig()" [disabled]="backtestRunning()" (runRequested)="runBacktest($event)"></chart-config>
+﻿<chart-config
+  [initialConfig]="activeConfig()"
+  [disabled]="running()"
+  [liveRunning]="liveRunning()"
+  (runRequested)="run($event)"
+  (stopRequested)="stopLive()"
+></chart-config>
 <div class="app-content">
   @if (loadingService.loading()) {
     <div class="h-100 d-flex flex-column align-items-center justify-content-center">
@@ -45,7 +51,7 @@
       @if (isMulti()) {
         <div class="mixed-chart-multi-wrapper">
           <div class="mixed-chart-multi-container">
-            @for (ticker of pagedTickers(); track ticker) {
+            @for (ticker of pagedTickers(); track getTickerKey(ticker[0])) {
               <mixed-chart
                 class="mixed-chart-multi"
                 [bars]="ticker"

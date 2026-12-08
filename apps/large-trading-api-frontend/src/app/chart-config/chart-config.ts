@@ -8,6 +8,7 @@ const DEFAULT_CONFIG: ChartConfig = {
   commission: 0.0006, // per trade: exchange fee plus half the estimated spread
   strategy: Strategy.Example,
   autoParams: false,
+  live: false,
   symbols: [{ exchange: Exchange.Binance, symbol: 'BTCUSDT' }],
   autoSymbols: false,
   rank: 15,
@@ -40,6 +41,7 @@ export function normalizeChartConfig(value: Partial<ChartConfig> | null | undefi
     commission: nonNegativeNumber(value?.commission, DEFAULT_CONFIG.commission),
     strategy: strategies.includes(strategyValue as Strategy) ? (strategyValue as Strategy) : DEFAULT_CONFIG.strategy,
     autoParams: Boolean(value?.autoParams),
+    live: Boolean(value?.live),
     symbols: symbols.length ? symbols : copyChartConfig(DEFAULT_CONFIG).symbols,
     autoSymbols: Boolean(value?.autoSymbols),
     rank: positiveInteger(value?.rank, DEFAULT_CONFIG.rank),

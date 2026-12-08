@@ -4,7 +4,7 @@ import { Injectable, signal } from '@angular/core';
   providedIn: 'root',
 })
 export class LoadingService {
-  public readonly loading = signal(true);
+  public readonly loading = signal(false);
   public readonly loadingText = signal('');
   public readonly loadingTextInfo = signal('');
   public readonly isError = signal(false);

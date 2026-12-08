@@ -142,6 +142,25 @@ export function getBarProfit(bar: Bar, includeCosts: boolean): number {
   return (includeCosts ? bar.backtest.profitWithCosts : bar.backtest.profitWithoutCosts) ?? 0;
 }
 
+export function getTickerKey(bar: Bar): string {
+  return [bar.exchange, bar.symbol, bar.feed].join(':');
+}
+
+export function findBarIndex(bars: Bar[], openTime: number): number {
+  let low: number = 0;
+  let high: number = bars.length - 1;
+
+  while (low <= high) {
+    const middle: number = Math.floor((low + high) / 2);
+    const middleOpenTime: number = bars[middle].times.open;
+    if (middleOpenTime === openTime) return middle;
+    if (middleOpenTime < openTime) low = middle + 1;
+    else high = middle - 1;
+  }
+
+  return -1;
+}
+
 export function calcTickerMetrics(bars: Bar[]): TickerMetrics {
   let peak = 0;
   let maxDrawdown = 0;

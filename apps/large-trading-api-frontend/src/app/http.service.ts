@@ -1,5 +1,5 @@
 ﻿import { Injectable } from '@angular/core';
-import { Bar, ChartConfig } from '@shared';
+import { AlpacaFeed, Bar, ChartConfig, Exchange, ExchangeSymbol } from '@shared';
 import { Observable } from 'rxjs';
 import { LoadingService } from './loader/loading.service';
 import { StrategyConfigs } from './strategy-configs';
@@ -12,10 +12,24 @@ export class HttpService {
 
   constructor(private loadingService: LoadingService) {}
 
-  public backtest(config: ChartConfig): Observable<Bar[]> {
-    const { autoSymbols, symbols, rank, timeframe, times, commission } = config;
+  public getBacktestBars(config: ChartConfig): Observable<Bar[]> {
+    this.loadingService.setLoadingText('Fetching backtest', '/backtest');
+    return this.getBars('/backtest', this.createRequestBody(config, config.symbols));
+  }
 
-    const body = {
+  public getLiveBars(config: ChartConfig): Observable<Bar[]> {
+    const symbols: ExchangeSymbol[] = config.symbols.map((symbol) =>
+      symbol.exchange === Exchange.Alpaca ? { ...symbol, feed: AlpacaFeed.Iex } : symbol,
+    );
+
+    this.loadingService.setLoadingText('Fetching live', '/live');
+    return this.getBars('/live', this.createRequestBody(config, symbols));
+  }
+
+  private createRequestBody(config: ChartConfig, symbols: ExchangeSymbol[]): object {
+    const { autoSymbols, rank, timeframe, times, commission } = config;
+
+    return {
       timeframe,
       times,
       commission,
@@ -30,9 +44,10 @@ export class HttpService {
         };
       })(),
     };
+  }
 
-    const url = this.baseUrl + '/backtest';
-    this.loadingService.setLoadingText('Fetching backtest', '/backtest');
+  private getBars(path: string, body: object): Observable<Bar[]> {
+    const url = this.baseUrl + path;
 
     return new Observable<Bar[]>((observer) => {
       const controller = new AbortController();

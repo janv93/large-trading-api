@@ -9,15 +9,23 @@
   gap: 0.75rem;
   width: 100%;
   min-height: 42px;
-  margin: 0;
   padding: 0.3rem 0.75rem;
   overflow-x: auto;
   white-space: nowrap;
   background: #111;
-  border: 0;
   border-bottom: 1px solid #3b3b3b;
   color: #bbb;
   font-size: 0.78rem;
+}
+
+.config-fields {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 label {
@@ -28,8 +36,8 @@ label {
 }
 
 select,
-input[type='number'],
-input[type='text'] {
+input[type="number"],
+input[type="text"] {
   height: 26px;
   padding: 0 0.35rem;
   border: 1px solid #4a4a4a;
@@ -44,7 +52,7 @@ input[type='text'] {
   outline: 1px solid #26a89b;
 }
 
-input[type='number'] {
+input[type="number"] {
   width: 68px;
   appearance: textfield;
   -moz-appearance: textfield;
@@ -54,8 +62,8 @@ input.times-input {
   width: 3rem;
 }
 
-input[type='number']::-webkit-inner-spin-button,
-input[type='number']::-webkit-outer-spin-button {
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
   margin: 0;
   appearance: none;
 }
