@@ -804,10 +804,7 @@ describe('Backtester', () => {
     expect(backtests[2].openPositionSize).toBeCloseTo(1.5); // only B remains open (size = 1 * (1 + 0.5))
     expect(backtests[3].profitWithCosts).toBe(3); // B closed (300→400, +50%)
     expect(backtests[3].openPositionSize).toBe(0);
-    expect(state.positions!.map((position) => position.closeSignalReference)).toEqual([
-      { barIndex: 2, signalIndex: 0 },
-      { barIndex: 3, signalIndex: 0 },
-    ]);
+    expect(state.positions!.map((position) => position.closeSignalReference)).toEqual([{ barIndex: 3, signalIndex: 0 }]);
   });
 
   it('keeps one position per opening reference while repeatedly evaluating the same bar', () => {
@@ -890,7 +887,8 @@ describe('Backtester', () => {
       [{ barIndex: 0, signalIndex: 0 }],
       [{ barIndex: 0, signalIndex: 1 }],
     ]);
-    expect(state.positions!.map((position) => position.closed)).toEqual([true, true, false]);
+    expect(state.positions).toHaveLength(1);
+    expect(state.positions![0]).toMatchObject({ closed: false, openSignalReference: { barIndex: 1, signalIndex: 2 } });
   });
 
   it('charges funding to the positions open at the start of a bar on their value at its open', () => {

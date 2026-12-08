@@ -27,6 +27,7 @@ export default class Backtester extends Base {
 
     const i: number = bars.length - 1;
     const bar: Bar = bars[i];
+    state.positions = state.positions.filter((position) => this.isOpenOrOpenedInBar(position, i));
     this.replaceCloseAllSignals(state.positions, bar);
     state.profitWithCosts -= this.calcFundingCost(state.positions, bar);
 
@@ -54,6 +55,11 @@ export default class Backtester extends Base {
     backtest.profitWithCosts = state.profitWithCosts;
     backtest.profitWithoutCosts = state.profitWithoutCosts;
     backtest.openPositionSize = this.calcPositionSize(state.positions as BacktesterPosition[]);
+  }
+
+  // remove closed positions unless opened in this bar, because live runs a bar again on every tick and would reopen them
+  private isOpenOrOpenedInBar(position: BacktesterPosition, barIndex: number): boolean {
+    return !position.closed || position.openSignalReference.barIndex === barIndex;
   }
 
   private getCloseSignal(position: BacktesterPosition, bar: Bar): Signal | undefined {
