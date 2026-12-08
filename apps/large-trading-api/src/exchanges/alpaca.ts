@@ -1,6 +1,7 @@
 ﻿import {
   AlpacaFeed,
   AlpacaResponse,
+  AlpacaSession,
   Bar,
   calcStartTime,
   createUrl,
@@ -28,6 +29,18 @@ class Alpaca extends Base {
   private rateLimitPerMinute = 190;
   private recentRequestTimes: number[] = [];
   private lastFetchTime: Map<string, number> = new Map();
+  private sessionsByFeed: Map<AlpacaFeed | undefined, AlpacaSession[]> = new Map();
+  private readonly newYorkTimeZone = 'America/New_York';
+
+  public async isInSession(feed?: AlpacaFeed): Promise<boolean> {
+    const now: number = Date.now();
+
+    if (!this.sessionsByFeed.get(feed)?.some((session: AlpacaSession) => session.close > now)) {
+      this.sessionsByFeed.set(feed, await this.getSessions(feed));
+    }
+
+    return this.sessionsByFeed.get(feed)!.some((session: AlpacaSession) => session.open <= now && now < session.close);
+  }
 
   public async getLatestPrices(symbols: string[], feed?: AlpacaFeed): Promise<Map<string, LiveLatestPrice>> {
     await this.waitIfRateLimitReached();
@@ -216,6 +229,51 @@ class Alpaca extends Base {
         'APCA-API-SECRET-KEY': process.env.alpaca_api_secret,
       },
     };
+  }
+
+  private async getSessions(feed?: AlpacaFeed): Promise<AlpacaSession[]> {
+    const params = {
+      start: this.getNewYorkDate(Date.now()),
+      end: this.getNewYorkDate(Date.now() + 14 * 24 * 60 * 60 * 1000),
+    };
+
+    await this.waitIfRateLimitReached();
+    const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlDatav2}/calendar`, { ...this.getRequestOptions(), params });
+
+    return response.data.map((tradingDay: any) => (feed === AlpacaFeed.Iex ? this.getIexSession(tradingDay) : this.getSession(tradingDay)));
+  }
+
+  private getSession(tradingDay: any): AlpacaSession {
+    return {
+      open: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.session_open),
+      close: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.session_close),
+    };
+  }
+
+  private getIexSession(tradingDay: any): AlpacaSession {
+    const preMarketOpen = '08:00';
+    const postMarketDuration: number = 60 * 60 * 1000;
+
+    return {
+      open: this.getNewYorkTimeAsUtc(tradingDay.date, preMarketOpen),
+      close: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.close) + postMarketDuration,
+    };
+  }
+
+  private getNewYorkDate(time: number): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: this.newYorkTimeZone }).format(time);
+  }
+
+  private getNewYorkTimeAsUtc(date: string, time: string): number {
+    return Date.parse(`${date}T${time.slice(0, 2)}:${time.slice(-2)}:00${this.getNewYorkOffset(date)}`);
+  }
+
+  private getNewYorkOffset(date: string): string {
+    const timeZoneName: string = new Intl.DateTimeFormat('en-US', { timeZone: this.newYorkTimeZone, timeZoneName: 'longOffset' })
+      .formatToParts(Date.parse(`${date}T12:00:00Z`))
+      .find((part: Intl.DateTimeFormatPart) => part.type === 'timeZoneName')!.value;
+
+    return timeZoneName.replace('GMT', '');
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any, feed?: AlpacaFeed): Bar[] {

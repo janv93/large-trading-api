@@ -76,6 +76,7 @@ export default class Live extends Base {
     const bars: Bar[] = [...workersByBar.keys()];
 
     try {
+      if (!(await this.isTrading(bars[0]))) return;
       const latestPrices: Map<string, LiveLatestPrice> = await this.getLatestPrices(bars);
 
       workersByBar.forEach((worker: Worker, bar: Bar) => {
@@ -89,6 +90,10 @@ export default class Live extends Base {
     } catch (err: any) {
       this.logErr(`Live prices from ${bars[0].exchange} failed: ${err.message}`);
     }
+  }
+
+  private async isTrading(bar: Bar): Promise<boolean> {
+    return bar.exchange === Exchange.Alpaca ? alpaca.isInSession(bar.feed) : true;
   }
 
   private getLatestPrices(bars: Bar[]): Promise<Map<string, LiveLatestPrice>> {
