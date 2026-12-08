@@ -2,7 +2,7 @@ import { workerData, parentPort } from 'worker_threads';
 import { Bar, MultiBenchmark, calcScore } from '@shared';
 import Backtester from '../backtester/backtester';
 
-const { sharedBuffer, bufferLength, combo, strategyModulePath } = workerData;
+const { sharedBuffer, bufferLength, combo, strategyModulePath, commission } = workerData;
 
 const bytes = new Uint8Array(sharedBuffer, 0, bufferLength);
 
@@ -49,7 +49,7 @@ async function run() {
 
     for (let i = 0; i < currentTicker.length; i++) {
       backtesterWindow.push(currentTicker[i]);
-      backtester.stepCalcBacktestPerformance(backtesterWindow, backtesterState, 0);
+      backtester.stepCalcBacktestPerformance(backtesterWindow, backtesterState, commission);
       reportProgress();
     }
   }

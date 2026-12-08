@@ -21,13 +21,14 @@ export default class AutoParams extends Base {
     config: Record<string, StrategyConfigMulti>,
     strategyInstance: any,
     strategyModulePath: string,
+    commission: number,
     onProgress: (steps: number) => void,
   ): Promise<Bar[][]> {
     const ranges: ParamRange[] = this.buildRanges(config);
     const benchmarks: MultiBenchmark[] = [];
     let bestTickers: Bar[][] = [];
 
-    const workerBenchmarks = await this.runWithWorkers(tickers, ranges, strategyModulePath, onProgress);
+    const workerBenchmarks = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
     benchmarks.push(...workerBenchmarks);
 
     const best = workerBenchmarks.reduce((b, c) => (c.score > b.score ? c : b), workerBenchmarks[0]);
@@ -54,6 +55,7 @@ export default class AutoParams extends Base {
     tickers: Bar[][],
     ranges: ParamRange[],
     strategyModulePath: string,
+    commission: number,
     onProgress: (steps: number) => void,
   ): Promise<MultiBenchmark[]> {
     const combinations = this.generateCombinations(ranges);
@@ -64,7 +66,7 @@ export default class AutoParams extends Base {
     const spawnWorker = (combo: Record<string, number>): Promise<{ result: MultiBenchmark; peakRss: number }> =>
       new Promise((resolve, reject) => {
         const worker = new Worker(path.join(__dirname, 'worker.js'), {
-          workerData: { sharedBuffer, bufferLength: encoded.byteLength, combo, strategyModulePath },
+          workerData: { sharedBuffer, bufferLength: encoded.byteLength, combo, strategyModulePath, commission },
         });
 
         worker.on('message', (message: any) => {
