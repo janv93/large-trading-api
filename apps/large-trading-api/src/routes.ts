@@ -218,12 +218,12 @@ export default class Routes extends Base {
     rank?: number,
   ): Promise<ExchangeSymbol[]> {
     if (autoSymbols) {
-      const indices = ['SPY', 'QQQ', 'IWM', 'DAX'];
+      const indices: string[] = ['SPY', 'QQQ', 'IWM', 'DAX'];
       const feed: AlpacaFeed | undefined = isLive ? AlpacaFeed.Iex : undefined;
-      const [stockSymbols, cryptoSymbols] = await Promise.all([this.getMultiStocks(rank!), this.getMultiCryptos(rank!)]);
+      const [stockSymbols, cryptoSymbols] = await Promise.all([this.getMultiStocks(rank!, indices), this.getMultiCryptos(rank!)]);
       return [
         ...stockSymbols.map((symbol) => ({ exchange: Exchange.Alpaca, symbol, feed })),
-        ...indices.slice(0, rank!).map((symbol) => ({ exchange: Exchange.Alpaca, symbol, feed })),
+        ...indices.map((symbol) => ({ exchange: Exchange.Alpaca, symbol, feed })),
         ...cryptoSymbols.map((symbol) => ({ exchange: Exchange.Binance, symbol })),
       ];
     }
@@ -231,9 +231,9 @@ export default class Routes extends Base {
     return symbols!;
   }
 
-  private async getMultiStocks(rank: number): Promise<string[]> {
-    const mostActiveStocks: string[] = await alpaca.getMostActiveStocks(rank);
-    return mostActiveStocks;
+  private async getMultiStocks(rank: number, indices: string[]): Promise<string[]> {
+    const mostActiveStocks: string[] = await alpaca.getMostActiveStocks(rank + indices.length);
+    return mostActiveStocks.filter((symbol: string) => !indices.includes(symbol)).slice(0, rank);
   }
 
   private async getMultiCryptos(rank: number): Promise<string[]> {

@@ -194,7 +194,9 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
     drawChangedPoints(this.profitSeries!, this.drawnBars, this.bars, changedIndices, (bar: Bar) => this.getProfitData(bar));
 
     if (this.positionSizeChecked) {
-      drawChangedPoints(this.openPositionSizeSeries!, this.drawnBars, this.bars, changedIndices, (bar: Bar) => this.getPositionSizeData(bar));
+      drawChangedPoints(this.openPositionSizeSeries!, this.drawnBars, this.bars, changedIndices, (bar: Bar) =>
+        this.getPositionSizeData(bar),
+      );
     }
 
     this.indicatorSeriesService.drawChangedBars(this.chart, this.drawnBars, this.bars, changedIndices);

@@ -20,11 +20,7 @@ export function drawChangedPoints(
   });
 }
 
-function isSamePoint(
-  drawnBar: Bar | undefined,
-  bar: Bar,
-  getPoint: (bar: Bar) => SeriesDataItemTypeMap[SeriesType] | undefined,
-): boolean {
+function isSamePoint(drawnBar: Bar | undefined, bar: Bar, getPoint: (bar: Bar) => SeriesDataItemTypeMap[SeriesType] | undefined): boolean {
   const drawnPoint: SeriesDataItemTypeMap[SeriesType] | undefined = drawnBar ? getPoint(drawnBar) : undefined;
   return JSON.stringify(drawnPoint) === JSON.stringify(getPoint(bar));
 }

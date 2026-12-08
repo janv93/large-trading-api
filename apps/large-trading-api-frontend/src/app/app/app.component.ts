@@ -33,6 +33,7 @@ export class AppComponent {
 
   protected readonly getTickerKey = getTickerKey;
   private liveSubscription: Subscription;
+  private readonly newestSignalTimes = new WeakMap<Bar[], number>();
 
   constructor(
     public loadingService: LoadingService,
@@ -109,7 +110,7 @@ export class AppComponent {
             this.loadingService.setLoadingText();
           }
 
-          this.tickers.update((tickers) => this.getMergedTickers(tickers, changedBars));
+          this.tickers.update((tickers) => this.getSortedByNewestSignal(this.getMergedTickers(tickers, changedBars)));
         },
         error: (err) => {
           this.loadingService.setErrorText(err);
@@ -136,5 +137,22 @@ export class AppComponent {
     });
 
     return mergedBars;
+  }
+
+  private getSortedByNewestSignal(tickers: Bar[][]): Bar[][] {
+    return [...tickers].sort((a: Bar[], b: Bar[]) => this.getNewestSignalTime(b) - this.getNewestSignalTime(a));
+  }
+
+  private getNewestSignalTime(bars: Bar[]): number {
+    if (!this.newestSignalTimes.has(bars)) this.newestSignalTimes.set(bars, this.findNewestSignalTime(bars));
+    return this.newestSignalTimes.get(bars)!;
+  }
+
+  private findNewestSignalTime(bars: Bar[]): number {
+    for (let index = bars.length - 1; index >= 0; index--) {
+      if (bars[index].backtest.signals.length) return bars[index].times.open;
+    }
+
+    return 0;
   }
 }
