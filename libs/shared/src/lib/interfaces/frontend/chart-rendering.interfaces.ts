@@ -34,3 +34,12 @@ export interface ChartBacktestStats {
   numberOfTrades: number;
   maxDrawback: number;
 }
+
+export interface ChartIndicatorPresence {
+  emaPeriods: Set<number>;
+  smaPeriods: Set<number>;
+  hasRsi: boolean;
+  hasAtr: boolean;
+  hasMacd: boolean;
+  hasBb: boolean;
+}

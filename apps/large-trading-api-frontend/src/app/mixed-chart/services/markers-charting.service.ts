@@ -56,8 +56,9 @@ export class MarkersChartingService {
     }
   }
 
-  public getMarkersSignals(): SeriesMarker<Time>[] {
-    return this.markersSignals;
+  public drawSignalMarkers(bars: Bar[], seriesMarkersPlugin: ISeriesMarkersPluginApi<Time>): void {
+    this.setSignalMarkers(bars);
+    seriesMarkersPlugin.setMarkers(this.markersSignals);
   }
 
   public highlightOpenSignals(
@@ -126,6 +127,7 @@ export class MarkersChartingService {
     bars.forEach((bar: Bar) => {
       if (!bar.backtest.signals.length) return;
       const marker: SeriesMarker<Time> = this.getSignalTemplate(bar);
+      if (this.currentHighlightedOpenTimes.has(bar.times.open)) marker.size = 3;
       markers.push(marker);
 
       compactMarkers.push({
