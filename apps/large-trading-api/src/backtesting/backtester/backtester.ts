@@ -172,6 +172,7 @@ export default class Backtester extends Base {
     });
   }
 
+  // remember which signal closed the position, for completeness as counterpart to openSignalReference
   private setCloseSignalReference(position: BacktesterPosition, bar: Bar, closeSignal: Signal, barIndex: number): void {
     const signalIndex: number = bar.backtest.signals.findIndex((signal: BacktestSignal) => {
       return signal.signal === closeSignal && this.referencesPosition(signal, position);
