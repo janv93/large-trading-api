@@ -153,6 +153,18 @@ class CompletingDuplicateBuyStrategy {
   }
 }
 
+class ReentryStrategy {
+  public stepSetSignals(bars: Bar[]): void {
+    if (bars.length === 1) return;
+    const bar: Bar = bars.at(-1)!;
+
+    bar.backtest.signals.push(
+      createSignal({ uniqueIdentifier: Signal.CloseAll, signal: Signal.CloseAll, price: bar.prices.close }),
+      createSignal({ uniqueIdentifier: Signal.Buy, signal: Signal.Buy, size: 1, price: bar.prices.close }),
+    );
+  }
+}
+
 class TrailingEntryStrategy {
   public stepSetSignals(bars: Bar[]): void {
     if (bars.length === 1) return;
@@ -612,6 +624,18 @@ describe('live worker lifecycle', () => {
     expect(completed.backtest.signals).toHaveLength(1);
     expect(completed.backtest.signals[0].price).toBe(101);
     expect(completed.backtest.openPositionSize).toBeCloseTo(102 / 101);
+  });
+
+  it('keeps a retained CloseAll from closing the position opened after it on a later tick', async () => {
+    const lifecycle: InspectableLifecycle = createLifecycle(new ReentryStrategy(), new Backtester());
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
+
+    await lifecycle.processTick(101);
+    const second: Bar = await lifecycle.processTick(102);
+
+    expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Close, Signal.Buy]);
+    expect(second.backtest.signals[0].openSignalReferences).toEqual([]);
+    expect(second.backtest.openPositionSize).toBeCloseTo(102 / 101);
   });
 
   it('carries a position across ticks and never reopens its retained entry after it closes', async () => {

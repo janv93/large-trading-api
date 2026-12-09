@@ -848,7 +848,7 @@ describe('Backtester', () => {
     expect(bar.backtest.openPositionSize).toBe(0);
   });
 
-  it('replaces CloseAll with targeted closes before opening replacement positions', () => {
+  it('replaces CloseAll with one close of all open positions before opening replacement positions', () => {
     const first: Bar = {
       symbol: 'BTCUSDT',
       timeframe: Timeframe._1Day,
@@ -882,13 +882,13 @@ describe('Backtester', () => {
     second.prices = { open: 120, high: 120, low: 120, close: 120 };
     backtester.stepCalcBacktestPerformance([first, second], state, 0);
 
-    expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Close, Signal.Close, Signal.Buy]);
-    expect(second.backtest.signals.slice(0, 2).map((signal) => signal.openSignalReferences)).toEqual([
-      [{ barIndex: 0, signalIndex: 0 }],
-      [{ barIndex: 0, signalIndex: 1 }],
+    expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Close, Signal.Buy]);
+    expect(second.backtest.signals[0].openSignalReferences).toEqual([
+      { barIndex: 0, signalIndex: 0 },
+      { barIndex: 0, signalIndex: 1 },
     ]);
     expect(state.positions).toHaveLength(1);
-    expect(state.positions![0]).toMatchObject({ closed: false, openSignalReference: { barIndex: 1, signalIndex: 2 } });
+    expect(state.positions![0]).toMatchObject({ closed: false, openSignalReference: { barIndex: 1, signalIndex: 1 } });
   });
 
   it('charges funding to the positions open at the start of a bar on their value at its open', () => {

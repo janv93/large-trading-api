@@ -122,16 +122,11 @@ export default class Backtester extends Base {
   }
 
   private replaceCloseAllSignals(positions: BacktesterPosition[], bar: Bar): void {
-    bar.backtest.signals = bar.backtest.signals.flatMap((signal: BacktestSignal) => {
-      if (signal.signal !== Signal.CloseAll) return [signal];
+    bar.backtest.signals.forEach((signal: BacktestSignal) => {
+      if (signal.signal !== Signal.CloseAll) return;
 
-      return positions
-        .filter((position) => !position.closed)
-        .map((position) => ({
-          signal: Signal.Close,
-          price: signal.price,
-          openSignalReferences: [position.openSignalReference],
-        }));
+      signal.signal = Signal.Close;
+      signal.openSignalReferences = positions.filter((position) => !position.closed).map((position) => position.openSignalReference);
     });
   }
 
