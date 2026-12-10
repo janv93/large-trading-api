@@ -145,6 +145,7 @@ describe('bundled backend', () => {
     const openTime = Math.floor(Date.now() / 60_000) * 60_000 - 180_000;
     const createBar = (open) => ({ ...createHistoricalBar(), times: { open } });
     const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
+
     const worker = new Worker(join(outputDir, 'backtesting/live/worker.js'), {
       workerData: {
         bars: [createBar(openTime)],
@@ -176,6 +177,7 @@ describe('bundled backend', () => {
     const encoded = Buffer.from(JSON.stringify([[createHistoricalBar()]]));
     const sharedBuffer = new SharedArrayBuffer(encoded.byteLength);
     new Uint8Array(sharedBuffer).set(encoded);
+
     const worker = new Worker(join(outputDir, 'backtesting/auto-params/worker.js'), {
       workerData: {
         sharedBuffer,
@@ -211,6 +213,7 @@ function waitForWorkerMessage(worker, isExpectedMessage) {
     const timeout = setTimeout(() => finish(new Error('Bundled worker did not respond')), 3000);
     const onError = (error) => finish(error);
     const onExit = (code) => finish(new Error('Bundled worker exited before responding: ' + code));
+
     const onMessage = (message) => {
       if (isExpectedMessage(message)) finish(undefined, message);
     };

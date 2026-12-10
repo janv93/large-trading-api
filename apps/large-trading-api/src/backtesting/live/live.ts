@@ -56,6 +56,7 @@ export default class Live extends Base {
 
   private spawnWorker(bars: Bar[], strategyModulePath: string, strategyConfig: any, commission: number): Worker {
     const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
+
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
       workerData: { bars, strategyConfig, strategyModulePath, commission, barsPort: workerBarsPort },
       transferList: [workerBarsPort],

@@ -62,6 +62,7 @@ await Promise.all(
                 namespace: args.namespace,
                 pluginData: { resolvingSharedImport: true },
               });
+
               if (!sharedModules.has(resolution.path)) return;
 
               const modulePath = relative(dirname(resolve(projectDir, entryPoint)), resolution.path)

@@ -424,6 +424,7 @@ class Database extends Base {
         exchange,
         ...(feed ? { feed } : { feed: { $exists: false } }),
       });
+
       return document ? new Date(document.updatedAt).getTime() : undefined;
     } catch (err) {
       this.logErr(`Failed to get bar fetch time for ${symbol}`, err);

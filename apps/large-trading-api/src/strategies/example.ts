@@ -28,6 +28,7 @@ export default class Example extends Base {
         price: closePrice,
         positionCloseTrigger: { tSl: { stopLoss: 0.03, percentOfProfit: 0.5 } },
       });
+
     state.barDone = true;
   }
 }

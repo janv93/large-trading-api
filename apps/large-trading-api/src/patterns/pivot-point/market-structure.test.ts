@@ -246,12 +246,14 @@ describe('market structure strategy', () => {
 
   it.each([1, -1])('finishes the live bar on its first price break, direction %s', async (reflection) => {
     const strategy = new MarketStructure();
+
     const lifecycle = new LiveWorkerLifecycle({
       strategyInstance: strategy,
       strategyConfig: { space: 1 },
       backtesterInstance: { stepCalcBacktestPerformance: () => undefined },
       commission: 0,
     });
+
     const bars: Bar[] = [10, 14, 11, 16, 12, 18, 13, 20, 14, 19].map((price, index) => createBar(index, 100 + reflection * price));
     await lifecycle.addCompletedBars(bars);
     const step = jest.spyOn(strategy, 'stepSetSignals');
