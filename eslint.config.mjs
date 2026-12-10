@@ -15,6 +15,15 @@ export default [
     languageOptions: { globals: globals.browser },
   },
   {
+    files: ['**/*.ts'],
+    languageOptions: {
+      parserOptions: { projectService: true },
+    },
+    rules: {
+      '@typescript-eslint/no-unnecessary-type-assertion': 'error',
+    },
+  },
+  {
     languageOptions: {
       parserOptions: { tsconfigRootDir: import.meta.dirname },
     },

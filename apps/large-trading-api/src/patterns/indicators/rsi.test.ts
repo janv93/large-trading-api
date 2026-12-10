@@ -27,7 +27,7 @@ describe('stepRsi', () => {
       if (expected[index] === undefined) {
         expect(bars.at(-1)!.indicators?.rsi).toBeUndefined();
       } else {
-        expect(bars.at(-1)!.indicators?.rsi?.value).toBeCloseTo(expected[index]!, 6);
+        expect(bars.at(-1)!.indicators?.rsi?.value).toBeCloseTo(expected[index], 6);
       }
     });
 

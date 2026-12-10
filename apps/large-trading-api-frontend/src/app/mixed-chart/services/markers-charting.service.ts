@@ -112,7 +112,7 @@ export class MarkersChartingService {
         time: bar.times.open / 1000,
         price: marker.position === 'belowBar' ? bar.prices.low : bar.prices.high,
         side: marker.position === 'belowBar' ? 'below' : 'above',
-        color: marker.color as string,
+        color: marker.color,
       });
     });
 
@@ -134,7 +134,7 @@ export class MarkersChartingService {
         time: bar.times.open / 1000,
         price: marker.position === 'belowBar' ? bar.prices.low : bar.prices.high,
         side: marker.position === 'belowBar' ? 'below' : 'above',
-        color: marker.color as string,
+        color: marker.color,
       });
     });
 

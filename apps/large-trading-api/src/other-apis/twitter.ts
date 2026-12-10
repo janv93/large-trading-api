@@ -74,7 +74,7 @@ export default class Twitter extends Base {
   }
 
   public async getAndSaveUserTweets(timeline: TwitterTimeline, binanceSymbols: string[], startTime: number): Promise<Tweet[]> {
-    const latestTweet = timeline.tweets[timeline!.tweets.length - 1];
+    const latestTweet = timeline.tweets[timeline.tweets.length - 1];
     const newTweets = await this.getUserTweets(timeline.id, binanceSymbols, latestTweet.time);
     const latestTweetIndex = newTweets.findIndex((tweet) => tweet.id === latestTweet.id);
     const newTweetsFromIndex = latestTweetIndex > -1 ? newTweets.slice(latestTweetIndex + 1) : newTweets;

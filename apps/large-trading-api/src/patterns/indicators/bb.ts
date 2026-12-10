@@ -1,4 +1,4 @@
-import { Bar, BollingerBands } from '@shared';
+import { Bar } from '@shared';
 
 export function stepBb(bars: Bar[], period: number): void {
   const i: number = bars.length - 1;
@@ -12,6 +12,6 @@ export function stepBb(bars: Bar[], period: number): void {
 
   bar.indicators = {
     ...bar.indicators,
-    bb: { upper: middleBand + 2 * standardDeviation, middle: middleBand, lower: middleBand - 2 * standardDeviation } as BollingerBands,
+    bb: { upper: middleBand + 2 * standardDeviation, middle: middleBand, lower: middleBand - 2 * standardDeviation },
   };
 }

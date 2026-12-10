@@ -116,7 +116,7 @@ describe('Backtester', () => {
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0);
     expect(backtests[1].profitWithCosts).toBe(1);
@@ -232,7 +232,7 @@ describe('Backtester', () => {
     ];
 
     runStep(bars, 0.001);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
     expect(backtests[0].profitWithCosts).toBeCloseTo(-0.001);
     expect(backtests[1].profitWithCosts).toBeCloseTo(0.997);
@@ -292,7 +292,7 @@ describe('Backtester', () => {
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0);
     expect(backtests[1].profitWithCosts).toBe(-0.5);
@@ -324,7 +324,7 @@ describe('Backtester', () => {
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0);
     expect(backtests[1].profitWithCosts).toBe(-0.2);
@@ -362,7 +362,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsBuySl, 0);
-      const backtestsBuySl: BacktestData[] = barsBuySl.map((k) => k.backtest!);
+      const backtestsBuySl: BacktestData[] = barsBuySl.map((k) => k.backtest);
 
       expect(backtestsBuySl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsBuySl[1].profitWithCosts).toBeCloseTo(0.1);
@@ -398,7 +398,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsBuyTp, 0);
-      const backtestsBuyTp: BacktestData[] = barsBuyTp.map((k) => k.backtest!);
+      const backtestsBuyTp: BacktestData[] = barsBuyTp.map((k) => k.backtest);
 
       expect(backtestsBuyTp[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsBuyTp[1].profitWithCosts).toBeCloseTo(0.1);
@@ -434,7 +434,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsSellSl, 0);
-      const backtestsSellSl: BacktestData[] = barsSellSl.map((k) => k.backtest!);
+      const backtestsSellSl: BacktestData[] = barsSellSl.map((k) => k.backtest);
 
       expect(backtestsSellSl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsSellSl[1].profitWithCosts).toBeCloseTo(-0.1);
@@ -470,7 +470,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsSellTp, 0);
-      const backtestsSellTp: BacktestData[] = barsSellTp.map((k) => k.backtest!);
+      const backtestsSellTp: BacktestData[] = barsSellTp.map((k) => k.backtest);
 
       expect(backtestsSellTp[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsSellTp[1].profitWithCosts).toBeCloseTo(0.1);
@@ -509,7 +509,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsLongTsl, 0);
-      const backtestsLongTsl: BacktestData[] = barsLongTsl.map((k) => k.backtest!);
+      const backtestsLongTsl: BacktestData[] = barsLongTsl.map((k) => k.backtest);
 
       expect(backtestsLongTsl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsLongTsl[1].profitWithCosts).toBeCloseTo(0.2);
@@ -543,7 +543,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsShortTsl, 0);
-      const backtestsShortTsl: BacktestData[] = barsShortTsl.map((k) => k.backtest!);
+      const backtestsShortTsl: BacktestData[] = barsShortTsl.map((k) => k.backtest);
 
       expect(backtestsShortTsl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsShortTsl[1].profitWithCosts).toBeCloseTo(0.1);
@@ -585,7 +585,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsLongTslWithPercentOfProfit, 0);
-      const backtestsLongTslPercentOfProfit: BacktestData[] = barsLongTslWithPercentOfProfit.map((k) => k.backtest!);
+      const backtestsLongTslPercentOfProfit: BacktestData[] = barsLongTslWithPercentOfProfit.map((k) => k.backtest);
 
       expect(backtestsLongTslPercentOfProfit[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsLongTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.5);
@@ -627,7 +627,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsShortTslWithPercentOfProfit, 0);
-      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((k) => k.backtest!);
+      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((k) => k.backtest);
 
       expect(backtestsShortTslPercentOfProfit[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsShortTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.15);
@@ -660,7 +660,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsLongTslStopLossTriggersFirst, 0);
-      const backtestsLongStopLossTriggersFirst: BacktestData[] = barsLongTslStopLossTriggersFirst.map((k) => k.backtest!);
+      const backtestsLongStopLossTriggersFirst: BacktestData[] = barsLongTslStopLossTriggersFirst.map((k) => k.backtest);
 
       expect(backtestsLongStopLossTriggersFirst[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsLongStopLossTriggersFirst[1].profitWithCosts).toBeCloseTo(0.01);
@@ -714,7 +714,7 @@ describe('Backtester', () => {
       ];
 
       runStep(bars, 0);
-      const backtests: BacktestData[] = bars.map((k) => k.backtest!);
+      const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
       expect(backtests[2].profitWithCosts).toBeCloseTo(0);
       expect(backtests[3].profitWithCosts).toBeCloseTo(0.2);
@@ -756,7 +756,7 @@ describe('Backtester', () => {
       ];
 
       runStep(bars, 0);
-      const backtests: BacktestData[] = bars.map((k) => k.backtest!);
+      const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
       expect(backtests[2].profitWithCosts).toBeCloseTo(0);
       expect(backtests[3].profitWithCosts).toBeCloseTo(-0.2);
@@ -796,7 +796,7 @@ describe('Backtester', () => {
     ];
 
     const state: BacktesterState = runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest!);
+    const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0); // A just opened
     expect(backtests[1].profitWithCosts).toBe(1); // A unrealised: 100→200 (+100%)
