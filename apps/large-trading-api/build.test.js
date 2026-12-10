@@ -102,7 +102,7 @@ describe('bundled backend', () => {
       require(path.join(output, 'app.js'));
       setImmediate(() => {
         assert.equal(connections, 1);
-        assert.equal(registrations, 7);
+        assert.equal(registrations, 8);
         assert.equal(listens, 1);
         for (const exchange of Object.keys(clients)) {
           assert.ok(imports.has('app.js:' + exchange), 'app must share ' + exchange);

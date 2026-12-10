@@ -19,8 +19,8 @@ function publishChangedBars(): void {
   port.postMessage(lifecycle.getChangedBars());
 }
 
-function requestBarsSince(startTime: number): Promise<Bar[]> {
-  return new Promise<Bar[]>((resolve) => {
+function requestBarsSince(startTime: number): Promise<Bar[] | null> {
+  return new Promise<Bar[] | null>((resolve) => {
     barsPort.once('message', resolve);
     barsPort.postMessage(startTime);
   });
@@ -28,12 +28,15 @@ function requestBarsSince(startTime: number): Promise<Bar[]> {
 
 async function processPrice(latestPrice: LiveLatestPrice): Promise<void> {
   lifecycle.finalizeBar();
+  const missingBars: Bar[] | null = lifecycle.hasMissingBarsBefore(latestPrice.time)
+    ? await requestBarsSince(lifecycle.getNextOpenTime())
+    : [];
 
-  if (lifecycle.hasMissingBarsBefore(latestPrice.time)) {
-    await lifecycle.addCompletedBars(await requestBarsSince(lifecycle.getNextOpenTime()));
+  if (missingBars) {
+    await lifecycle.addCompletedBars(missingBars);
+    await lifecycle.processTick(latestPrice);
   }
 
-  await lifecycle.processTick(latestPrice);
   publishChangedBars();
 }
 

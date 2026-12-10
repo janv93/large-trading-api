@@ -63,6 +63,7 @@ function loadLive(workers: FakeWorker[], binance: object, kucoin: object): any {
 
 afterEach(() => {
   jest.useRealTimers();
+  jest.restoreAllMocks();
   jest.dontMock('worker_threads');
   jest.dontMock('../../exchanges/binance');
   jest.dontMock('../../exchanges/kucoin');
@@ -126,6 +127,32 @@ describe('live', () => {
     res.emit('close');
     await running;
     expect(workers[0].terminated).toBe(true);
+  });
+
+  it('tells the worker when its missing bars cannot be fetched', async () => {
+    const workers: FakeWorker[] = [];
+
+    const binance = {
+      getLatestPrices: () => new Promise(() => undefined),
+      getBarsFromStartUntilNow: async () => {
+        throw new Error('funding download failed');
+      },
+    };
+
+    const Live = loadLive(workers, binance, {});
+    const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false });
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.useFakeTimers();
+    const running: Promise<void> = new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined, res);
+    await jest.advanceTimersByTimeAsync(0);
+
+    const missingBars = new Promise<Bar[] | null>((resolve) => workers[0].options.workerData.barsPort.once('message', resolve));
+    workers[0].options.workerData.barsPort.postMessage(60_000);
+
+    expect(await missingBars).toBeNull();
+
+    res.emit('close');
+    await running;
   });
 
   it('ends right away when no ticker has bars', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Timeframe } from '@shared';
+import { Bar, Exchange, FundingPayment, Timeframe } from '@shared';
 
 const monthOpenTimes: number[] = [
   Date.UTC(2025, 10, 1),
@@ -11,16 +11,20 @@ const monthOpenTimes: number[] = [
 
 let klineOpenTimes: number[] = monthOpenTimes;
 
-const fundingEntries = [
-  { fundingTime: Date.UTC(2026, 0, 15, 8), fundingRate: '0.0001' },
-  { fundingTime: Date.UTC(2026, 1, 28, 16), fundingRate: '0.0002' },
-  { fundingTime: Date.UTC(2026, 2, 1, 8), fundingRate: '0.0004' },
-];
+const fundingEntries = Array.from({ length: 91 * 3 }, (_, index) => ({
+  fundingTime: Date.UTC(2025, 11, 1) + index * 8 * 60 * 60_000,
+  fundingRate: '1',
+}));
 
-async function get(url: string, config?: any): Promise<{ data: unknown }> {
+let fundingPublishDelayMs = 0;
+let isFundingUnavailable = false;
+
+const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown }> => {
   if (config) {
+    if (isFundingUnavailable) throw new Error('funding download failed');
     const { startTime, endTime } = config.params;
-    return { data: fundingEntries.filter((entry) => entry.fundingTime >= startTime && entry.fundingTime <= endTime) };
+    const publishedEntries = fundingEntries.filter((entry) => entry.fundingTime + fundingPublishDelayMs <= Date.now());
+    return { data: publishedEntries.filter((entry) => entry.fundingTime >= startTime && entry.fundingTime <= endTime) };
   }
 
   const searchParams: URLSearchParams = new URL(url).searchParams;
@@ -28,6 +32,28 @@ async function get(url: string, config?: any): Promise<{ data: unknown }> {
   const openedBars: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= Date.now());
   const page: number[] = openedBars.slice(0, Number(searchParams.get('limit')));
   return { data: page.map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]) };
+});
+
+function getFundingRequestRanges(): number[][] {
+  const fundingRequestConfigs: any[] = get.mock.calls.map(([, config]) => config).filter((config) => config);
+  return fundingRequestConfigs.map((config) => [config.params.startTime, config.params.endTime]);
+}
+
+function createFundingDatabase(): any {
+  const storedPayments: FundingPayment[] = [];
+
+  return {
+    getFundingPayments: async (exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> =>
+      storedPayments.filter((payment: FundingPayment) => payment.time >= startTime && payment.time <= endTime),
+    getLatestFundingPaymentTimes: async (exchange: Exchange, symbol: string, count: number): Promise<number[]> =>
+      storedPayments
+        .slice(-count)
+        .map((payment: FundingPayment) => payment.time)
+        .reverse(),
+    writeFundingPayments: async (exchange: Exchange, symbol: string, payments: FundingPayment[]): Promise<void> => {
+      storedPayments.push(...payments);
+    },
+  };
 }
 
 afterEach(() => {
@@ -42,9 +68,12 @@ describe('binance bars', () => {
 
   beforeEach(() => {
     klineOpenTimes = monthOpenTimes;
+    fundingPublishDelayMs = 0;
+    isFundingUnavailable = false;
+    get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
-    jest.doMock('../data/database', () => ({ __esModule: true, default: {} }));
+    jest.doMock('../data/database', () => ({ __esModule: true, default: createFundingDatabase() }));
 
     jest.isolateModules(() => {
       binance = require('./binance').default;
@@ -63,9 +92,60 @@ describe('binance bars', () => {
     const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month);
 
     expect(bars.map((bar: Bar) => [bar.times.open, bar.fundingRate])).toEqual([
-      [Date.UTC(2026, 0, 1), 0.0001],
-      [Date.UTC(2026, 1, 1), 0.0002],
+      [Date.UTC(2026, 0, 1), 31 * 3],
+      [Date.UTC(2026, 1, 1), 28 * 3],
     ]);
+  });
+
+  it('downloads the funding history of a symbol only once across timeframes', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 3, 12) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month);
+    await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Day);
+
+    expect(getFundingRequestRanges()).toEqual([
+      [1, Date.UTC(2026, 2, 1) - 1],
+      [Date.UTC(2026, 1, 28, 16) + 1, Date.UTC(2026, 2, 2) - 1],
+    ]);
+  });
+
+  it('assigns older funding payments when a longer history is loaded later', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 1, 3) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month);
+    jest.setSystemTime(Date.UTC(2026, 2, 3, 12));
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2025, 11, 1), Timeframe._1Month);
+
+    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([31 * 3, 31 * 3, 28 * 3]);
+  });
+
+  it('does not ask for funding payments before the next one is due', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9, 30) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+    jest.setSystemTime(Date.UTC(2026, 2, 1, 9, 45));
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+
+    expect(getFundingRequestRanges()).toHaveLength(1);
+    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1]);
+  });
+
+  it('assigns a funding payment that the exchange published late', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    fundingPublishDelayMs = 2 * 60 * 60_000;
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9, 30) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+    jest.setSystemTime(Date.UTC(2026, 2, 1, 10, 30));
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1]);
+  });
+
+  it('fails when the funding payments cannot be downloaded', async () => {
+    isFundingUnavailable = true;
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 3, 12) });
+
+    await expect(binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month)).rejects.toThrow(
+      'funding download failed',
+    );
   });
 
   it('fetches a missing February as soon as it has ended', async () => {

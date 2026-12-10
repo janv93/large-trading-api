@@ -64,7 +64,15 @@ export default class Live extends Base {
       transferList: [workerBarsPort],
     });
 
-    barsPort.on('message', async (startTime: number) => barsPort.postMessage(await this.getBarsSince(bars[0], startTime)));
+    barsPort.on('message', async (startTime: number) => {
+      try {
+        barsPort.postMessage(await this.getBarsSince(bars[0], startTime));
+      } catch (err: any) {
+        this.logErr(`Missing ${bars[0].symbol} bars failed: ${err.message}`);
+        barsPort.postMessage(null);
+      }
+    });
+
     return worker;
   }
 

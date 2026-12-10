@@ -2,7 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { Bar, BarPrices, Exchange, LiveLatestPrice, Timeframe, clone } from '@shared';
 
 describe('live worker', () => {
-  it('answers every price with its changed bars, sends the active bar with its observed prices and requests missing bars', async () => {
+  it('answers every price with its changed bars, sends the active bar with its observed prices and requests missing bars until they arrive', async () => {
     const createBar = (openTime: number, price: number): Bar => ({
       symbol: 'BTCUSDT',
       exchange: Exchange.Binance,
@@ -27,7 +27,7 @@ describe('live worker', () => {
 
     const requestedStartTimes: number[] = [];
     let pushPrice!: (message: LiveLatestPrice) => void;
-    let sendBars!: (bars: Bar[]) => void;
+    let sendBars!: (bars: Bar[] | null) => void;
     let listening!: () => void;
 
     const isListening = new Promise<void>((resolve) => {
@@ -98,6 +98,15 @@ describe('live worker', () => {
       expect(requestedStartTimes).toEqual([180_000]);
       sendBars([createBar(180_000, 25)]);
       await settle();
+      now.mockReturnValue(360_000);
+      pushPrice({ price: 40, time: 360_000 });
+      sendBars(null);
+      await settle();
+      now.mockReturnValue(361_000);
+      pushPrice({ price: 41, time: 361_000 });
+      expect(requestedStartTimes).toEqual([180_000, 300_000, 300_000]);
+      sendBars([createBar(300_000, 35)]);
+      await settle();
 
       expect(published[0]).toEqual([historical]);
 
@@ -116,9 +125,14 @@ describe('live worker', () => {
           [180_000, prices(25, 25, 25, 25)],
           [240_000, prices(30, 30, 30, 30)],
         ],
+        [],
+        [
+          [300_000, prices(35, 35, 35, 35)],
+          [360_000, prices(41, 41, 41, 41)],
+        ],
       ]);
 
-      const expectedPrices = [10, 11, 16, 8, 12, 20, 21, 24, 25, 30].map((value) => prices(value, value, value, value));
+      const expectedPrices = [10, 11, 16, 8, 12, 20, 21, 24, 25, 30, 35, 41].map((value) => prices(value, value, value, value));
 
       expect(strategyPrices).toEqual(expectedPrices);
       expect(backtesterPrices).toEqual(expectedPrices);

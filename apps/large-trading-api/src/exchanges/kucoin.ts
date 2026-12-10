@@ -112,14 +112,7 @@ class Kucoin extends FuturesExchange {
 
     bars.sort((a, b) => a.times.open - b.times.open);
     const completedBars: Bar[] = cutOngoingBar(bars);
-    if (!completedBars.length) return completedBars;
-
-    try {
-      await this.addFundingRates(completedBars);
-    } catch (err) {
-      this.handleError(err, symbol);
-    }
-
+    await this.addFundingRates(completedBars);
     return completedBars;
   }
 
@@ -141,12 +134,12 @@ class Kucoin extends FuturesExchange {
 
       return newBars;
     } else {
-      await this.addMissingFundingRates(dbBars);
       const lastBar = dbBars[dbBars.length - 1];
       const newBars = await this.getBarsFromStartUntilNow(symbol, lastBar.times.open, timeframe);
       newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`Added ${newBars.length} new bars to the database`);
       await database.writeBars(newBars);
+      await this.addFundingRates(dbBars);
       const mergedBars = dbBars.concat(newBars);
       return mergedBars;
     }
@@ -198,7 +191,7 @@ class Kucoin extends FuturesExchange {
     return axios.post(url, query, options);
   }
 
-  protected async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
+  protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
     const fundingPayments: FundingPayment[] = [];
     let nextEndTime: number = endTime;
 

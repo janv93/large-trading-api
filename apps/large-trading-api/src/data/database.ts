@@ -1,7 +1,17 @@
 ﻿import mongoose from 'mongoose';
 import Base from '../base';
 import { calcStartTime } from '@shared';
-import { AlpacaFeed, DatabaseMaintenanceState, Bar, Exchange, Timeframe, Tweet, TweetSentiment, TwitterTimeline } from '@shared';
+import {
+  AlpacaFeed,
+  DatabaseMaintenanceState,
+  Bar,
+  Exchange,
+  FundingPayment,
+  Timeframe,
+  Tweet,
+  TweetSentiment,
+  TwitterTimeline,
+} from '@shared';
 import {
   BarSchema,
   AlpacaSymbolsSchema,
@@ -10,6 +20,7 @@ import {
   CmcTickersSchema as CmcTickersSchema,
   BinanceSymbolsSchema,
   BarFetchTimesSchema,
+  FundingPaymentSchema,
 } from './schemas';
 import { DeleteResult } from 'mongodb';
 
@@ -17,6 +28,7 @@ mongoose.set('strictQuery', true);
 
 class Database extends Base {
   private bar: mongoose.Model<any>;
+  private fundingPayment: mongoose.Model<any>;
   private twitterUserTimeline: mongoose.Model<any>;
   private alpacaSymbols: mongoose.Model<any>;
   private binanceSymbols: mongoose.Model<any>;
@@ -28,6 +40,7 @@ class Database extends Base {
     super();
     this.init();
     this.bar = mongoose.model('Bar', BarSchema);
+    this.fundingPayment = mongoose.model('FundingPayment', FundingPaymentSchema);
     this.twitterUserTimeline = mongoose.model('TwitterUserTimeline', TwitterUserTimelineSchema);
     this.alpacaSymbols = mongoose.model('AlpacaSymbols', AlpacaSymbolsSchema);
     this.binanceSymbols = mongoose.model('BinanceSymbols', BinanceSymbolsSchema);
@@ -60,7 +73,6 @@ class Database extends Base {
               lowPrice: bar.prices.low,
               volume: bar.volume,
               numberOfTrades: bar.numberOfTrades,
-              fundingRate: bar.fundingRate,
             },
           },
           upsert: true,
@@ -103,7 +115,6 @@ class Database extends Base {
         },
         volume: bar.volume,
         numberOfTrades: bar.numberOfTrades,
-        fundingRate: bar.fundingRate,
         backtest: { signals: [] },
       }));
 
@@ -116,16 +127,29 @@ class Database extends Base {
     }
   }
 
-  public async updateFundingRates(bars: Bar[]): Promise<void> {
-    const bulkWriteOperations = bars.map((bar: Bar) => ({
+  public async getFundingPayments(exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
+    const documents = await this.fundingPayment.find({ exchange, symbol, time: { $gte: startTime, $lte: endTime } }).sort({ time: 1 });
+    return documents.map((document) => ({ time: document.time, rate: document.rate }));
+  }
+
+  public async getLatestFundingPaymentTimes(exchange: Exchange, symbol: string, count: number): Promise<number[]> {
+    const documents = await this.fundingPayment.find({ exchange, symbol }).sort({ time: -1 }).limit(count);
+    return documents.map((document) => document.time);
+  }
+
+  public async writeFundingPayments(exchange: Exchange, symbol: string, fundingPayments: FundingPayment[]): Promise<void> {
+    if (!fundingPayments.length) return;
+
+    const bulkWriteOperations = fundingPayments.map((fundingPayment: FundingPayment) => ({
       updateOne: {
-        filter: { symbol: bar.symbol, exchange: bar.exchange, timeframe: bar.timeframe, openTime: bar.times.open },
-        update: { $set: { fundingRate: bar.fundingRate } },
+        filter: { exchange, symbol, time: fundingPayment.time },
+        update: { $set: { rate: fundingPayment.rate } },
+        upsert: true,
       },
     }));
 
-    await this.bar.bulkWrite(bulkWriteOperations, { ordered: false });
-    this.log(`Added funding rates to ${bars.length} ${bars[0].symbol} bars`);
+    await this.fundingPayment.bulkWrite(bulkWriteOperations, { ordered: true });
+    this.log(`Stored ${fundingPayments.length} ${symbol} funding payments`);
   }
 
   public async getAllUniqueSymbols(): Promise<string[]> {

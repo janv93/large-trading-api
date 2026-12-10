@@ -50,11 +50,28 @@ export const BarSchema = new mongoose.Schema({
     type: Number,
     required: false,
   },
-  fundingRate: {
+});
+
+export const FundingPaymentSchema = new mongoose.Schema({
+  exchange: {
+    type: String,
+    required: true,
+  },
+  symbol: {
+    type: String,
+    required: true,
+  },
+  time: {
     type: Number,
-    required: false,
+    required: true,
+  },
+  rate: {
+    type: Number,
+    required: true,
   },
 });
+
+FundingPaymentSchema.index({ exchange: 1, symbol: 1, time: 1 }, { unique: true });
 
 export const TweetSchema = new mongoose.Schema({
   id: {

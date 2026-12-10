@@ -87,13 +87,7 @@ class Binance extends FuturesExchange {
 
     bars.sort((a, b) => a.times.open - b.times.open);
     const completedBars: Bar[] = cutOngoingBar(bars);
-
-    try {
-      await this.addFundingRates(completedBars);
-    } catch (err) {
-      this.handleError(err, symbol);
-    }
-
+    await this.addFundingRates(completedBars);
     return completedBars;
   }
 
@@ -118,7 +112,6 @@ class Binance extends FuturesExchange {
     }
 
     // already in database
-    await this.addMissingFundingRates(dbBars);
     const newStart: number = dbBars[dbBars.length - 1].times.open;
 
     if (fetchLatest || isBarOutdated(timeframe, newStart)) {
@@ -126,10 +119,12 @@ class Binance extends FuturesExchange {
       newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`${newBars.length} new ${symbol} bars added to database`);
       await database.writeBars(newBars);
+      await this.addFundingRates(dbBars);
       const mergedBars: Bar[] = dbBars.concat(newBars);
       return mergedBars;
     } else {
       this.log(`${symbol} already up to date`);
+      await this.addFundingRates(dbBars);
       return dbBars;
     }
   }
@@ -239,7 +234,7 @@ class Binance extends FuturesExchange {
     return this.usdPairs.map((coin) => symbol.toUpperCase() + coin).find((pair) => pairList.includes(pair));
   }
 
-  protected async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
+  protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
     const fundingPayments: FundingPayment[] = [];
     let nextStartTime: number = startTime;
 
