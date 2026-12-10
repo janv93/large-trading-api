@@ -375,7 +375,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
   }
 
   private updateStats(): void {
-    this.stats = this.statsService.calcStats(this.bars, this.config.strategy, this.finalProfit[0], this.includeTradingCosts);
+    this.stats = this.statsService.calcStats(this.bars, this.finalProfit[0], this.includeTradingCosts);
   }
 
   private setFinalProfits(): void {
