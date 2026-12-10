@@ -194,7 +194,7 @@ export default class Backtester extends Base {
   }
 
   // update size and price of existing position in case it was not closed
-  private updateExistingPosition(position: BacktesterPosition, bar: Bar, bars: Bar[]): BacktesterPosition {
+  private updateExistingPosition(position: BacktesterPosition, bar: Bar, bars: Bar[]): void {
     const entryPrice: number = position.entryPrice;
     const currentClose: number = bar.prices.close;
     const currentHigh: number = bar.prices.high;
@@ -213,7 +213,6 @@ export default class Backtester extends Base {
     position.highestPrice = Math.max(position.highestPrice || 0, currentHigh);
     position.lowestPrice = Math.min(position.lowestPrice || Infinity, currentLow);
     this.updateExistingPositionTrailingStopLoss(position, bars);
-    return position;
   }
 
   private updateExistingPositionTrailingStopLoss(position: BacktesterPosition, bars: Bar[]) {

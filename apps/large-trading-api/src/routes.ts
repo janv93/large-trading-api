@@ -164,7 +164,7 @@ export default class Routes extends Base {
     });
   }
 
-  private async handleStrategy(bars: Bar[], strategy: Strategy, config: any): Promise<any> {
+  private async handleStrategy(bars: Bar[], strategy: Strategy, config: any): Promise<void> {
     bars.forEach((bar: Bar) => {
       bar.backtest = { signals: [] };
     });
@@ -180,8 +180,6 @@ export default class Routes extends Base {
       await strategyInstance.stepSetSignals(window, state, config);
       this.addProgress(1);
     }
-
-    return state;
   }
 
   private async initBars(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
