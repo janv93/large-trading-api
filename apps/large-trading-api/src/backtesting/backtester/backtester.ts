@@ -16,7 +16,7 @@ import Base from '../../base';
 
 export default class Backtester extends Base {
   /**
-   * @param bars the bars to calculate backtest performance for
+   * @param bars the bars up to and including the bar to calculate
    * @param state open positions and running profits, the same object has to be passed for every bar of a ticker
    * @param commission commission of exchange, e.g. 0.0006 = 0.06%
    */
