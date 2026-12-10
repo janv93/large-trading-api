@@ -17,8 +17,8 @@ import Base from '../../base';
 export default class Backtester extends Base {
   /**
    * @param bars the bars to calculate backtest performance for
+   * @param state open positions and running profits, the same object has to be passed for every bar of a ticker
    * @param commission commission of exchange, e.g. 0.0006 = 0.06%
-   * @returns the bars with profits
    */
   public stepCalcBacktestPerformance(bars: Bar[], state: BacktesterState, commission: number): void {
     state.positions ??= [];
@@ -51,10 +51,10 @@ export default class Backtester extends Base {
 
     const openedSignals: BacktestSignal[] = this.addNewPositions(state.positions, bars, i);
     state.profitWithCosts -= this.calcOpenFee(openedSignals, commission);
-    const backtest: BacktestData = bar.backtest!;
+    const backtest: BacktestData = bar.backtest;
     backtest.profitWithCosts = state.profitWithCosts;
     backtest.profitWithoutCosts = state.profitWithoutCosts;
-    backtest.openPositionSize = this.calcPositionSize(state.positions as BacktesterPosition[]);
+    backtest.openPositionSize = this.calcPositionSize(state.positions);
   }
 
   // remove closed positions unless opened in this bar, because live runs a bar again on every tick and would reopen them
