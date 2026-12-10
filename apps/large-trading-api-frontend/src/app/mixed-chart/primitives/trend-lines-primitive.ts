@@ -123,10 +123,12 @@ export class TrendLinesPrimitive implements ISeriesPrimitive<Time> {
     if (!this._chart || !this._series) return;
 
     const timeScale = this._chart.timeScale();
+
     const visibleRange = timeScale.getVisibleRange() as {
       from: number;
       to: number;
     } | null;
+
     const lines: ChartRenderedLine[] = [];
 
     for (let i = 0; i < this._segments.length; i++) {

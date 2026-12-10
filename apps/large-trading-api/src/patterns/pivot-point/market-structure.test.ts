@@ -197,6 +197,7 @@ describe('market structure', () => {
       low: 100 + (reflection === 1 ? 13 : -16),
       close: 100 + reflection * 13,
     };
+
     bars.push(createBar(11, 100 + reflection * 15));
     expect(controller.stepMarketStructure(bars, state, 1)).toBeUndefined();
     expect(bars[10].chart?.marketStructure).toEqual({ direction: opposite, streak: 1 });

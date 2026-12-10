@@ -37,6 +37,7 @@ export class HttpService {
       ...(autoSymbols ? { rank } : { symbols }),
       strategy: (() => {
         const strategyConfig = StrategyConfigs[config.strategy];
+
         return {
           strategy: config.strategy,
           autoParams: config.autoParams,

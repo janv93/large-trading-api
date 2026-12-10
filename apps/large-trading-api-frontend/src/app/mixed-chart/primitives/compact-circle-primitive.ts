@@ -89,10 +89,12 @@ export class CompactCirclePrimitive implements ISeriesPrimitive<Time> {
     if (!this._chart || !this._series) return;
 
     const timeScale = this._chart.timeScale();
+
     const visibleRange = timeScale.getVisibleRange() as {
       from: number;
       to: number;
     } | null;
+
     const items: ChartRenderedCompactCircle[] = [];
 
     let startIndex = 0;

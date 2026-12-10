@@ -105,6 +105,7 @@ describe('trend-line breakthrough strategy', () => {
     'checks the half-average-move limit for $signal at $entryPrice after $previousPrice',
     ({ signal, previousPrice, entryPrice, accepted }) => {
       const bars: Bar[] = [createBar(0, 100), createBar(60_000, previousPrice), createBar(120_000, entryPrice)];
+
       const trendLine: TrendLine = {
         function: new LinearFunction(0, 100),
         startIndex: 0,

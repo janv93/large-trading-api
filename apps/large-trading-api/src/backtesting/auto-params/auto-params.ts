@@ -75,6 +75,7 @@ export default class AutoParams extends Base {
         });
 
         worker.on('error', reject);
+
         worker.on('exit', (code) => {
           if (code !== 0) reject(new Error(`Worker exited with code ${code}`));
         });
@@ -95,10 +96,12 @@ export default class AutoParams extends Base {
 
       for (let i = 0; i < maxWorkers; i++) {
         const next = combinations.next();
+
         if (next.done) {
           exhausted = true;
           break;
         }
+
         batch.push(next.value);
       }
 
@@ -144,6 +147,7 @@ export default class AutoParams extends Base {
 
       for (let i = ranges.length - 1; i >= 0 && carry; i--) {
         indices[i]++;
+
         if (indices[i] >= ranges[i].values.length) {
           indices[i] = 0;
         } else {

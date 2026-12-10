@@ -16,6 +16,7 @@ export default class MarketStructure extends Base {
         size: previousTrend.streak,
         price: bars.at(-1)!.prices.close,
       });
+
       state.barDone = true;
     }
   }

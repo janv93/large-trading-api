@@ -1,6 +1,7 @@
 import pluginJs from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import blankLinesAroundBlocks from './tools/eslint-rules/blank-lines-around-blocks.mjs';
 
 export default [
   { ignores: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/coverage/**', '**/.angular/**', '.nx/**', 'tmp/**'] },
@@ -24,10 +25,14 @@ export default [
     },
   },
   {
+    plugins: {
+      local: { rules: { 'blank-lines-around-blocks': blankLinesAroundBlocks } },
+    },
     languageOptions: {
       parserOptions: { tsconfigRootDir: import.meta.dirname },
     },
     rules: {
+      'local/blank-lines-around-blocks': 'error',
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unsafe-function-type': 'off',
       '@typescript-eslint/no-require-imports': 'off',

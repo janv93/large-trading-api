@@ -105,11 +105,13 @@ describe.each([
 
     expect(bars[3].chart?.pivotPoint?.side).toBe(side);
     expect(state.confirmedTrendLines).toHaveLength(1);
+
     expect(state.confirmedTrendLines![0]).toMatchObject({
       startIndex: 1,
       endIndex: 3,
       position: side === PivotPointSide.High ? TrendLinePosition.Above : TrendLinePosition.Below,
     });
+
     expect(bars[1].chart?.trendLines).toContain(state.confirmedTrendLines![0]);
   });
 
