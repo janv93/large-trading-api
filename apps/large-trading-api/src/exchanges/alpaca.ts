@@ -42,12 +42,13 @@ class Alpaca extends Base {
     return this.sessionsByFeed.get(feed)!.some((session: AlpacaSession) => session.open <= now && now < session.close);
   }
 
-  public async getLatestPrices(symbols: string[], feed?: AlpacaFeed): Promise<Map<string, LiveLatestPrice>> {
+  public async getLatestPrices(symbols: string[], feed: AlpacaFeed | undefined, timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
     await this.waitIfRateLimitReached();
 
     const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlv2}/stocks/trades/latest`, {
       ...this.getRequestOptions(),
       params: { symbols: symbols.join(','), ...(feed ? { feed } : {}) },
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     return new Map(

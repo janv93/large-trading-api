@@ -74,7 +74,7 @@ describe('live', () => {
     const workers: FakeWorker[] = [];
 
     const binance = {
-      getLatestPrices: jest.fn(async () => new Map([['BTCUSDT', { price: 11, time: 60_500 }]])),
+      getLatestPrices: jest.fn(async (timeoutMs: number) => new Map([['BTCUSDT', { price: 11, time: 60_500 }]])),
       getBarsFromStartUntilNow: jest.fn<(symbol: string, startTime: number, timeframe: Timeframe) => Promise<Bar[]>>(async () => [
         createBar(60_000),
         createBar(120_000),
@@ -103,6 +103,7 @@ describe('live', () => {
     await jest.advanceTimersByTimeAsync(1000);
 
     expect(workers[0].messages).toEqual([{ price: 11, time: 60_500 }]);
+    expect(binance.getLatestPrices).toHaveBeenCalledWith(1000);
 
     await jest.advanceTimersByTimeAsync(1000);
 

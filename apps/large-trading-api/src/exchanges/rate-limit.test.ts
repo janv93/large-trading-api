@@ -8,9 +8,9 @@ afterEach(() => {
 });
 
 describe.each([
-  ['binance', 400, []],
-  ['alpaca', 190, { trades: {} }],
-])('%s rate limit', (exchangeName: string, requestsPerMinute: number, responseData: unknown) => {
+  ['binance', 400, [], [1000]],
+  ['alpaca', 190, { trades: {} }, [[], undefined, 1000]],
+])('%s rate limit', (exchangeName: string, requestsPerMinute: number, responseData: unknown, latestPricesArguments: unknown[]) => {
   const get = jest.fn(async () => ({ data: responseData }));
   let exchange: any;
 
@@ -28,7 +28,7 @@ describe.each([
 
   it('never waits while requests stay below the limit within any minute', async () => {
     for (let request = 1; request <= requestsPerMinute + 1; request++) {
-      exchange.getLatestPrices([]);
+      exchange.getLatestPrices(...latestPricesArguments);
       await jest.advanceTimersByTimeAsync(0);
 
       expect(get).toHaveBeenCalledTimes(request);
@@ -38,7 +38,7 @@ describe.each([
   });
 
   it('spreads a burst over the following minutes at the limit per minute', async () => {
-    for (let request = 0; request <= 2 * requestsPerMinute; request++) exchange.getLatestPrices([]);
+    for (let request = 0; request <= 2 * requestsPerMinute; request++) exchange.getLatestPrices(...latestPricesArguments);
     await jest.advanceTimersByTimeAsync(59_999);
 
     expect(get).toHaveBeenCalledTimes(requestsPerMinute);

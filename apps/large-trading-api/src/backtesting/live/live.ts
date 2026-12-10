@@ -8,6 +8,8 @@ import binance from '../../exchanges/binance';
 import kucoin from '../../exchanges/kucoin';
 
 export default class Live extends Base {
+  private readonly pollingIntervalMs = 1000;
+
   public async run(
     tickers: Bar[][],
     strategyModulePath: string,
@@ -69,7 +71,7 @@ export default class Live extends Base {
   private async publishPricesUntilStopped(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>, stopped: AbortSignal): Promise<void> {
     while (!stopped.aborted) {
       await this.publishLatestPrices(workersByBar, busyWorkers);
-      await sleep(1000);
+      await sleep(this.pollingIntervalMs);
     }
   }
 
@@ -100,13 +102,14 @@ export default class Live extends Base {
   private getLatestPrices(bars: Bar[]): Promise<Map<string, LiveLatestPrice>> {
     switch (bars[0].exchange) {
       case Exchange.Binance:
-        return binance.getLatestPrices();
+        return binance.getLatestPrices(this.pollingIntervalMs);
       case Exchange.Kucoin:
-        return kucoin.getLatestPrices();
+        return kucoin.getLatestPrices(this.pollingIntervalMs);
       case Exchange.Alpaca:
         return alpaca.getLatestPrices(
           bars.map((bar: Bar) => bar.symbol),
           bars[0].feed,
+          this.pollingIntervalMs,
         );
     }
   }

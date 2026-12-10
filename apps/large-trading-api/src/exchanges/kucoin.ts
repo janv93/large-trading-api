@@ -21,8 +21,11 @@ import FuturesExchange from './futures-exchange';
 class Kucoin extends FuturesExchange {
   readonly exchange = Exchange.Kucoin;
 
-  public async getLatestPrices(): Promise<Map<string, LiveLatestPrice>> {
-    const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/allTickers');
+  public async getLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
+    const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/allTickers', {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
     return new Map(response.data.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.ts / 1_000_000 }]));
   }
 

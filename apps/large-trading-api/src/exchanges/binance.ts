@@ -23,9 +23,13 @@ class Binance extends FuturesExchange {
   private readonly barsPerRequest = 1000;
   private recentRequestTimes: number[] = [];
 
-  public async getLatestPrices(): Promise<Map<string, LiveLatestPrice>> {
+  public async getLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
     await this.waitIfRateLimitReached();
-    const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v2/ticker/price');
+
+    const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v2/ticker/price', {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
     return new Map(response.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.time }]));
   }
 
