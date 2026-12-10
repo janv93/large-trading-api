@@ -18,7 +18,7 @@ export default class Live extends Base {
     onBars: (bars: Bar[]) => void,
     res: Response,
   ): Promise<void> {
-    if (res.destroyed || res.writableEnded) return;
+    if (!tickers.length || res.destroyed || res.writableEnded) return;
     const clientDisconnected = new Promise<void>((resolve) => res.once('close', resolve));
     const stopped = new AbortController();
     const workers: Worker[] = [];

@@ -126,6 +126,13 @@ describe('live', () => {
     expect(workers[0].terminated).toBe(true);
   });
 
+  it('ends right away when no ticker has bars', async () => {
+    const Live = loadLive([], {}, {});
+    const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false });
+
+    await new Live().run([], 'strategies/ema.js', {}, 0, () => undefined, res);
+  });
+
   it('keeps sending prices from one exchange while another exchange does not answer', async () => {
     const workers: FakeWorker[] = [];
     const binance = { getLatestPrices: () => new Promise(() => undefined) };
