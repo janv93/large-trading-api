@@ -39,7 +39,7 @@ export default [
       '@typescript-eslint/ban-types': 'off',
       'no-case-declarations': 'off',
       'no-constant-condition': 'off',
-      '@typescript-eslint/no-unused-vars': ['error', { args: 'none' }],
+      '@typescript-eslint/no-unused-vars': 'error',
       '@typescript-eslint/member-ordering': [
         'error',
         {

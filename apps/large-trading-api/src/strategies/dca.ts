@@ -2,7 +2,7 @@
 import Base from '../base';
 
 export default class Dca extends Base {
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
+  public stepSetSignals(bars: Bar[], state: any): void {
     const i: number = bars.length - 1;
 
     if (i % 100 === 0) {
