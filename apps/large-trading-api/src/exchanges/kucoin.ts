@@ -26,16 +26,14 @@ class Kucoin extends FuturesExchange {
       signal: AbortSignal.timeout(timeoutMs),
     });
 
-    return new Map(response.data.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.ts / 1_000_000 }]));
+    return new Map(
+      this.getCheckedData(response).map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.ts / 1_000_000 }]),
+    );
   }
 
   public async isValidSymbol(symbol: string): Promise<boolean> {
-    try {
-      const response = await axios.get(`https://api-futures.kucoin.com/api/v1/contracts/${symbol}`);
-      return response.data?.code === '200000' && !!response.data?.data;
-    } catch {
-      return false;
-    }
+    const response: AxiosResponse = await axios.get(`https://api-futures.kucoin.com/api/v1/contracts/${symbol}`);
+    return response.data.code !== '404000' && !!this.getCheckedData(response);
   }
 
   public async fetchBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
@@ -58,33 +56,16 @@ class Kucoin extends FuturesExchange {
 
     this.log('GET ' + barUrl);
 
-    try {
-      const response = await axios.get(barUrl);
-      const data = response.data.data;
-
-      if (data?.length) {
-        const result = this.mapBars(symbol, timeframe, response.data.data);
-        return result;
-      } else {
-        return [];
-      }
-    } catch (err) {
-      this.handleError(err, symbol);
-      return [];
-    }
+    const response: AxiosResponse = await axios.get(barUrl);
+    const data: any[] = this.getCheckedData(response);
+    return data.length ? this.mapBars(symbol, timeframe, data) : [];
   }
 
   /**
    * get startTime to now timeframes
    */
   public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
-    const valid = await this.isValidSymbol(symbol);
-
-    if (!valid) {
-      this.log(`Invalid symbol ${symbol}`);
-      return [];
-    }
-
+    if (!(await this.isValidSymbol(symbol))) throw new Error('Invalid symbol');
     let newStartTime = startTime;
     const bars: Bar[] = [];
 
@@ -200,7 +181,7 @@ class Kucoin extends FuturesExchange {
         params: { symbol, from: startTime, to: nextEndTime },
       });
 
-      const entries: any[] = response.data.data ?? [];
+      const entries: any[] = this.getCheckedData(response) ?? [];
       fundingPayments.push(...entries.map((entry: any) => ({ time: entry.timepoint, rate: entry.fundingRate })));
       if (entries.length < 100) return fundingPayments.sort((a: FundingPayment, b: FundingPayment) => a.time - b.time);
       nextEndTime = entries.at(-1).timepoint - 1;
@@ -291,6 +272,11 @@ class Kucoin extends FuturesExchange {
       default:
         return '';
     }
+  }
+
+  private getCheckedData(response: AxiosResponse): any {
+    if (response.data.code !== '200000') throw new Error(`${response.data.code} ${response.data.msg}`);
+    return response.data.data;
   }
 }
 

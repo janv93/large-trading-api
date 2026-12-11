@@ -86,17 +86,12 @@ class Alpaca extends Base {
     const finalUrl: string = createUrl(url, query);
     this.log('GET ' + finalUrl);
 
-    try {
-      await this.waitIfRateLimitReached();
-      const options: AxiosRequestConfig = this.getRequestOptions();
-      const res: AxiosResponse = await axios.get(finalUrl, options);
-      if (!res.data?.bars) return { nextPageToken: '', bars: [] };
-      const bars = cutOngoingBar(this.mapBars(symbol, timeframe, res.data.bars, feed));
-      return { nextPageToken: res.data.next_page_token, bars };
-    } catch (err) {
-      this.handleError(err, symbol);
-      return { nextPageToken: '', bars: [] };
-    }
+    await this.waitIfRateLimitReached();
+    const options: AxiosRequestConfig = this.getRequestOptions();
+    const res: AxiosResponse = await axios.get(finalUrl, options);
+    if (!res.data?.bars) return { nextPageToken: '', bars: [] };
+    const bars = cutOngoingBar(this.mapBars(symbol, timeframe, res.data.bars, feed));
+    return { nextPageToken: res.data.next_page_token, bars };
   }
 
   /**

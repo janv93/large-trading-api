@@ -37,6 +37,11 @@ export default class Base {
     this.logProgress(100);
   }
 
+  protected getErrorMessage(err: any): string {
+    if (err.response?.data) return JSON.stringify(err.response.data);
+    return err instanceof Error ? err.message : String(err);
+  }
+
   protected handleError(err: any, symbol?: string): void {
     if (symbol) {
       this.logErr('Error received for symbol ' + symbol + ':');

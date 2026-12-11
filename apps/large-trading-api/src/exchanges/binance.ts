@@ -53,15 +53,10 @@ class Binance extends FuturesExchange {
     const barUrl = createUrl(baseUrl, query);
     this.log('GET ' + barUrl);
 
-    try {
-      await this.waitIfRateLimitReached();
-      const response: AxiosResponse = await axios.get(barUrl);
-      const result: Bar[] = cutOngoingBar(this.mapBars(symbol, timeframe, response.data));
-      return result;
-    } catch (err) {
-      this.handleError(err, symbol);
-      return [];
-    }
+    await this.waitIfRateLimitReached();
+    const response: AxiosResponse = await axios.get(barUrl);
+    const result: Bar[] = cutOngoingBar(this.mapBars(symbol, timeframe, response.data));
+    return result;
   }
 
   /**
@@ -201,19 +196,16 @@ class Binance extends FuturesExchange {
     this.log(`Get binance usd pairs`);
     const dbSymbols: string[] | null = await database.readBinanceSymbolsIfUpToDate();
     if (dbSymbols) return dbSymbols;
-    const baseUrl = 'https://api.binance.com/api/v3/exchangeInfo';
-    const res: AxiosResponse = await axios.get(baseUrl);
-    const invalidSubstrings: string[] = ['UP', 'DOWN', 'SHIBUSDT', 'SHIBBUSD', 'SHIBUSDC']; // bugged or redundant tokens
+    await this.waitIfRateLimitReached();
+    const res: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v1/exchangeInfo');
 
     const symbols: string[] = res.data.symbols
+      .filter((s) => s.contractType === 'PERPETUAL' && s.status === 'TRADING' && this.usdPairs.includes(s.quoteAsset))
       .map((s) => s.symbol)
-      .filter((s) => this.usdPairs.some((coin) => s.includes(coin)))
-      .filter((s) => !invalidSubstrings.some((sub) => s.includes(sub)));
+      .sort();
 
-    const uniqueSymbols: string[] = symbols.filter((symbol: string, index: number) => symbols.indexOf(symbol) === index);
-    uniqueSymbols.sort();
-    await database.updateBinanceSymbols(uniqueSymbols);
-    return uniqueSymbols;
+    await database.updateBinanceSymbols(symbols);
+    return symbols;
   }
 
   public pairsToSymbols(pairs: string[]): string[] {

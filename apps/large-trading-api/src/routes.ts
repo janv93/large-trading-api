@@ -52,7 +52,6 @@ export default class Routes extends Base {
     } finally {
       this.endProgress();
       clearInterval(heartbeat);
-      res.end();
     }
   }
 
@@ -75,7 +74,6 @@ export default class Routes extends Base {
       await this.live.run(tickers, this.strategyModulePaths[strategy.strategy], strategy.config, commission, onBars, res);
     } finally {
       clearInterval(heartbeat);
-      res.end();
     }
   }
 
@@ -195,19 +193,19 @@ export default class Routes extends Base {
     }
   }
 
-  private async initBarsMulti(
-    exchangeSymbols: ExchangeSymbol[],
-    timeframe: Timeframe,
-    times: number,
-    fetchLatest?: boolean,
-  ): Promise<Bar[][]> {
-    const bars: Bar[][] = await Promise.all(exchangeSymbols.map((exchangeSymbol) => this.initBars(exchangeSymbol, timeframe, fetchLatest)));
+  private initBarsMulti(exchangeSymbols: ExchangeSymbol[], timeframe: Timeframe, times: number, fetchLatest?: boolean): Promise<Bar[][]> {
+    return Promise.all(
+      exchangeSymbols.map(async (exchangeSymbol: ExchangeSymbol) => {
+        const description: string = `${exchangeSymbol.exchange} ${exchangeSymbol.symbol}`;
 
-    const barsInRange: Bar[][] = bars.map((bars: Bar[]) => {
-      return bars.slice(-1000 * Number(times)); // get last times * 1000 timeframes
-    });
+        const bars: Bar[] = await this.initBars(exchangeSymbol, timeframe, fetchLatest).catch((err: any) => {
+          throw new Error(`${description}: ${this.getErrorMessage(err)}`);
+        });
 
-    return barsInRange.filter((k) => k.length); // filter out not found symbols
+        if (!bars.length) throw new Error(`${description}: no bars`);
+        return bars.slice(-1000 * Number(times)); // get last times * 1000 timeframes
+      }),
+    );
   }
 
   private async getExchangeSymbols(

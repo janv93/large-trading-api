@@ -76,7 +76,7 @@ export default class Live extends Base {
       try {
         port.postMessage(await getWithinTimeout(getAnswer(request), this.requestTimeoutMs));
       } catch (err: any) {
-        this.logErr(`${description} failed: ${err.message}`);
+        this.logErr(`${description} failed: ${this.getErrorMessage(err)}`);
         port.postMessage(null);
       }
     });

@@ -73,11 +73,11 @@ export class HttpService {
             buffer = lines.pop()!;
 
             for (const line of lines) {
-              if (line.trim()) observer.next(JSON.parse(line));
+              if (line.trim()) observer.next(this.parseBars(line));
             }
           }
 
-          if (buffer.trim()) observer.next(JSON.parse(buffer));
+          if (buffer.trim()) observer.next(this.parseBars(buffer));
           observer.complete();
         } catch (err: any) {
           if (err?.name !== 'AbortError') observer.error(err);
@@ -86,5 +86,11 @@ export class HttpService {
 
       return () => controller.abort();
     });
+  }
+
+  private parseBars(line: string): Bar[] {
+    const parsed = JSON.parse(line);
+    if (!Array.isArray(parsed)) throw new Error(parsed.error);
+    return parsed;
   }
 }
