@@ -1,4 +1,4 @@
-import { Bar, Exchange, LiveLatestPrice, sleep } from '@shared';
+import { Bar, Exchange, getWithinTimeout, LiveLatestPrice, sleep } from '@shared';
 import { Response } from 'express';
 import * as path from 'path';
 import { MessageChannel, MessagePort, Worker } from 'worker_threads';
@@ -9,6 +9,7 @@ import kucoin from '../../exchanges/kucoin';
 
 export default class Live extends Base {
   private readonly pollingIntervalMs = 1000;
+  private readonly requestTimeoutMs = 30_000;
 
   public async run(
     tickers: Bar[][],
@@ -73,7 +74,7 @@ export default class Live extends Base {
   private answerRequests(port: MessagePort, getAnswer: (request: number) => Promise<unknown>, description: string): void {
     port.on('message', async (request: number) => {
       try {
-        port.postMessage(await getAnswer(request));
+        port.postMessage(await getWithinTimeout(getAnswer(request), this.requestTimeoutMs));
       } catch (err: any) {
         this.logErr(`${description} failed: ${err.message}`);
         port.postMessage(null);

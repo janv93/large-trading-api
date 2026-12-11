@@ -127,6 +127,20 @@ export function sleep(ms: number): Promise<void> {
   return new Promise<void>((r) => setTimeout(r, ms));
 }
 
+export async function getWithinTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timeout!: ReturnType<typeof setTimeout>;
+
+  const timedOut = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timedOut]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export function cutOngoingBar(bars: Bar[]): Bar[] {
   if (!bars.length) return bars;
   const last: Bar = bars[bars.length - 1];

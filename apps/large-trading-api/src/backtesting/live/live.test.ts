@@ -137,7 +137,7 @@ describe('live', () => {
     const binance = {
       fetchLatestPrices: () => new Promise(() => undefined),
       getBarsFromStartUntilNow: async () => {
-        throw new Error('funding download failed');
+        throw new Error('bar download failed');
       },
     };
 
@@ -200,6 +200,37 @@ describe('live', () => {
 
     const fundingRate = new Promise<number | null>((resolve) => workers[0].options.workerData.fundingPort.once('message', resolve));
     workers[0].options.workerData.fundingPort.postMessage(60_000);
+
+    expect(await fundingRate).toBeNull();
+
+    res.emit('close');
+    await running;
+  });
+
+  it('tells the worker when the funding of its closed bar does not arrive within 30 seconds', async () => {
+    const workers: FakeWorker[] = [];
+    let markRequested: () => void;
+    const requested = new Promise<void>((resolve) => (markRequested = resolve));
+
+    const binance = {
+      fetchLatestPrices: () => new Promise(() => undefined),
+      getFundingRate: () => {
+        markRequested();
+        return new Promise(() => undefined);
+      },
+    };
+
+    const Live = loadLive(workers, binance, {});
+    const res = Object.assign(new EventEmitter(), { destroyed: false, writableEnded: false });
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.useFakeTimers();
+    const running: Promise<void> = new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined, res);
+    await jest.advanceTimersByTimeAsync(0);
+
+    const fundingRate = new Promise<number | null>((resolve) => workers[0].options.workerData.fundingPort.once('message', resolve));
+    workers[0].options.workerData.fundingPort.postMessage(60_000);
+    await requested;
+    await jest.advanceTimersByTimeAsync(30_000);
 
     expect(await fundingRate).toBeNull();
 
