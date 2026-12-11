@@ -4,13 +4,12 @@ const { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require(
 const { join, relative, resolve } = require('node:path');
 const { MessageChannel, Worker } = require('node:worker_threads');
 
-const outputDir = resolve(__dirname, '../../dist/apps/large-trading-api');
+const outputDir = resolve(__dirname, '../../dist/apps/large-trading-api-test');
 const sourceDir = join(__dirname, 'src');
 const fixturePrefix = '.singleton-build-';
 
 describe('bundled backend', () => {
   let fixtureDir;
-  let fixtureOutputDir;
 
   beforeAll(() => {
     // A killed test run leaves its fixture in src, where later builds would pick it up.
@@ -20,8 +19,8 @@ describe('bundled backend', () => {
       rmSync(join(sourceDir, name), { recursive: true, force: true });
     }
 
+    rmSync(outputDir, { recursive: true, force: true });
     fixtureDir = mkdtempSync(join(sourceDir, fixturePrefix));
-    fixtureOutputDir = join(outputDir, relative(sourceDir, fixtureDir));
     writeFileSync(join(fixtureDir, 'singleton.ts'), 'class FixtureSingleton {}\nexport default new FixtureSingleton();\n');
     writeFileSync(
       join(fixtureDir, 'consumer.ts'),
@@ -32,15 +31,16 @@ describe('bundled backend', () => {
       "import singleton from './singleton.js';\nclass FixtureJsConsumer { public singleton = singleton; }\nexport default new FixtureJsConsumer();\n",
     );
     writeFileSync(join(fixtureDir, 'ordinary.ts'), "export default 'export default new NotASingleton()';\n");
-    execFileSync(process.execPath, ['build.mjs'], { cwd: __dirname, timeout: 30_000 });
+    execFileSync(process.execPath, ['build.mjs', outputDir], { cwd: __dirname, timeout: 30_000 });
   }, 30_000);
 
   afterAll(() => {
     if (fixtureDir) rmSync(fixtureDir, { recursive: true, force: true });
-    if (fixtureOutputDir) rmSync(fixtureOutputDir, { recursive: true, force: true });
+    rmSync(outputDir, { recursive: true, force: true });
   });
 
   it('automatically shares new singleton exports and ignores matching text in strings', () => {
+    const fixtureOutputDir = join(outputDir, relative(sourceDir, fixtureDir));
     const singleton = require(join(fixtureOutputDir, 'singleton.js')).default;
     const consumer = require(join(fixtureOutputDir, 'consumer.js')).default;
 
@@ -49,6 +49,7 @@ describe('bundled backend', () => {
   });
 
   it('shares the same singleton when imported with a .js extension', () => {
+    const fixtureOutputDir = join(outputDir, relative(sourceDir, fixtureDir));
     const singleton = require(join(fixtureOutputDir, 'singleton.js')).default;
     const consumer = require(join(fixtureOutputDir, 'js-consumer.js')).default;
 
@@ -66,7 +67,7 @@ describe('bundled backend', () => {
       const path = require('node:path');
       const mongoose = require('mongoose');
       const express = require('express');
-      const output = path.resolve('../../dist/apps/large-trading-api');
+      const output = ${JSON.stringify(outputDir)};
       let connections = 0, registrations = 0, listens = 0;
       const model = mongoose.model.bind(mongoose);
       mongoose.connect = async () => { connections++; return mongoose; };
@@ -124,7 +125,7 @@ describe('bundled backend', () => {
       const assert = require('node:assert/strict');
       const fs = require('node:fs');
       const path = require('node:path');
-      const output = path.resolve('../../dist/apps/large-trading-api/strategies');
+      const output = path.join(${JSON.stringify(outputDir)}, 'strategies');
       const entries = fs.readdirSync('src/strategies', { recursive: true });
       const files = entries.filter(file => file.endsWith('.ts') && !file.endsWith('.test.ts') && !file.endsWith('.d.ts'));
       assert.ok(files.length > 0);
@@ -151,7 +152,6 @@ describe('bundled backend', () => {
         bars: [createBar(openTime)],
         strategyConfig: { size: 1 },
         strategyModulePath: join(outputDir, 'strategies/example.js'),
-        timeframeMs: 60_000,
         commission: 0,
         barsPort: workerBarsPort,
       },
@@ -184,12 +184,13 @@ describe('bundled backend', () => {
         bufferLength: encoded.byteLength,
         combo: { size: 1 },
         strategyModulePath: join(outputDir, 'strategies/example.js'),
+        commission: 0,
       },
     });
 
     try {
       const message = await waitForWorkerMessage(worker, (message) => Boolean(message.result));
-      expect(message.result.params).toEqual({ size: 1 });
+      expect(message.result).toEqual({ score: 0, params: { size: 1 } });
     } finally {
       await worker.terminate();
     }

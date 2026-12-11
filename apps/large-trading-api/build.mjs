@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectDir = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.argv[2] ?? '../../dist/apps/large-trading-api';
 const sourceFiles = readdirSync(join(projectDir, 'src'), { recursive: true });
 // Strategies need separate files because the application discovers them at runtime.
 const strategyEntries = [];
@@ -38,7 +39,7 @@ await Promise.all(
       absWorkingDir: projectDir,
       entryPoints: [entryPoint],
       outbase: 'src',
-      outdir: '../../dist/apps/large-trading-api',
+      outdir: outputDir,
       bundle: true,
       platform: 'node',
       target: 'node22',
