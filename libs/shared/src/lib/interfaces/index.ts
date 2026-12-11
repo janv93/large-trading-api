@@ -10,4 +10,3 @@ export * from './logger.interfaces';
 export * from './market-structure.interfaces';
 export * from './shared.interfaces';
 export * from './trend-line.interfaces';
-export * from './twitter.interfaces';

@@ -208,15 +208,6 @@ class Binance extends FuturesExchange {
     return symbols;
   }
 
-  public pairsToSymbols(pairs: string[]): string[] {
-    return pairs.map((p) => this.pairToSymbol(p));
-  }
-
-  // 'BTCUSDT' to 'btc'
-  public pairToSymbol(pair: string): string {
-    return pair.replace(new RegExp(this.usdPairs.join('|'), 'g'), '').toLowerCase();
-  }
-
   // 'btc' to e.g. 'BTCUSDT' or 'BTCBUSD'
   public symbolsToPairs(symbols: string[], pairList: string[]): Array<string | undefined> {
     return symbols.map((s) => this.symbolToPair(s, pairList));

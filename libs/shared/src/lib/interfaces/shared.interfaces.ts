@@ -99,7 +99,6 @@ export interface Bar {
   backtest: BacktestData;
   numberOfTrades?: number;
   fundingRate: number;
-  tweets?: Tweet[];
   chart?: BarChart;
   indicators?: BarIndicators;
   candlestickPatterns?: BarCandlestickPatterns;
@@ -266,18 +265,4 @@ export interface BarCandlestickPatterns {
   eveningStar?: boolean;
   threeWhiteSoldiers?: boolean;
   threeBlackCrows?: boolean;
-}
-
-export interface Tweet {
-  time: number;
-  id: number;
-  text: string;
-  symbols: TweetSymbol[];
-}
-
-export interface TweetSymbol {
-  symbol: string;
-  originalSymbol: string;
-  price?: number; // price at time of tweet
-  sentiment?: number;
 }

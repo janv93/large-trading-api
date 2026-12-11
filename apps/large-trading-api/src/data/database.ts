@@ -1,21 +1,10 @@
 ﻿import mongoose from 'mongoose';
 import Base from '../base';
 import { calcStartTime } from '@shared';
-import {
-  AlpacaFeed,
-  DatabaseMaintenanceState,
-  Bar,
-  Exchange,
-  FundingPayment,
-  Timeframe,
-  Tweet,
-  TweetSentiment,
-  TwitterTimeline,
-} from '@shared';
+import { AlpacaFeed, DatabaseMaintenanceState, Bar, Exchange, FundingPayment, Timeframe } from '@shared';
 import {
   BarSchema,
   AlpacaSymbolsSchema,
-  TwitterUserTimelineSchema,
   AppConfigSchema,
   CmcTickersSchema as CmcTickersSchema,
   BinanceSymbolsSchema,
@@ -29,7 +18,6 @@ mongoose.set('strictQuery', true);
 class Database extends Base {
   private bar: mongoose.Model<any>;
   private fundingPayment: mongoose.Model<any>;
-  private twitterUserTimeline: mongoose.Model<any>;
   private alpacaSymbols: mongoose.Model<any>;
   private binanceSymbols: mongoose.Model<any>;
   private cmcTickers: mongoose.Model<any>;
@@ -41,7 +29,6 @@ class Database extends Base {
     this.init();
     this.bar = mongoose.model('Bar', BarSchema);
     this.fundingPayment = mongoose.model('FundingPayment', FundingPaymentSchema);
-    this.twitterUserTimeline = mongoose.model('TwitterUserTimeline', TwitterUserTimelineSchema);
     this.alpacaSymbols = mongoose.model('AlpacaSymbols', AlpacaSymbolsSchema);
     this.binanceSymbols = mongoose.model('BinanceSymbols', BinanceSymbolsSchema);
     this.cmcTickers = mongoose.model('CmcTickers', CmcTickersSchema);
@@ -201,156 +188,6 @@ class Database extends Base {
     } catch (err) {
       this.logErr('Failed to delete bars: ', err);
       throw err;
-    }
-  }
-
-  public async writeTweetSentiments(sentiments: TweetSentiment[]): Promise<void> {
-    this.log(`Writing up to ${sentiments.length} sentiments...`);
-
-    try {
-      const timelines = await this.twitterUserTimeline.find();
-      let newSentiments = 0;
-
-      await Promise.all(
-        timelines.map(async (timeline) => {
-          sentiments.forEach((sentiment) => {
-            const tweet = timeline.tweets.find((tweet) => tweet.id === sentiment.id);
-
-            if (tweet) {
-              const symbol = tweet.symbols.find((symbol) => symbol.symbol === sentiment.symbol);
-              if (!symbol) return;
-              const sentimentAlreadyExists = symbol.sentiments.find(
-                (s) => s.sentiment === sentiment.sentiment && s.model === sentiment.model,
-              );
-
-              if (!sentimentAlreadyExists && sentiment.sentiment) {
-                symbol.sentiments.push({ sentiment: sentiment.sentiment, model: sentiment.model });
-                newSentiments++;
-              }
-            }
-          });
-
-          await timeline.save();
-        }),
-      );
-
-      this.log(`Done writing ${newSentiments} sentiments`);
-    } catch (err) {
-      this.logErr(`Failed to write sentiments: `, err);
-    }
-  }
-
-  // single sentiment
-  public async readTweetSentiment(tweetId: number, symbol: string, model: string): Promise<number> {
-    try {
-      const timeline = await this.twitterUserTimeline.findOne({ 'tweets.id': tweetId });
-      if (!timeline) return 0;
-      const tweet = timeline.tweets.find((t) => t.id === tweetId);
-      if (!tweet) return 0;
-      const tweetSymbol = tweet.symbols.find((s) => s.symbol === symbol);
-      const sentiment = tweetSymbol?.sentiments.find((s) => s.model === model)?.sentiment || 0;
-      return sentiment;
-    } catch (err) {
-      this.logErr(`Failed to retrieve sentiment for tweet "${tweetId}", symbol "${symbol}" and model "${model}"`, err);
-      throw err;
-    }
-  }
-
-  public async writeTwitterUserTimeline(userId: string, tweets: Tweet[]): Promise<void> {
-    if (tweets.length === 0) {
-      this.log('0 tweets to write. Exiting...');
-      return;
-    } else {
-      this.log(`Writing ${tweets.length} tweets for user ${userId}...`);
-
-      const tweetDocuments = tweets.map((tweet) => ({
-        id: tweet.id,
-        time: tweet.time,
-        text: tweet.text,
-        symbols: tweet.symbols.map((s) => ({ symbol: s.symbol, originalSymbol: s.originalSymbol, sentiments: [] })),
-      }));
-
-      const userDocument = {
-        id: userId,
-        tweets: tweetDocuments,
-      };
-
-      try {
-        await this.twitterUserTimeline.create(userDocument);
-        this.log(`Done writing tweets`);
-      } catch (err) {
-        this.logErr(`Failed to write tweets for user ${userId}: `, err);
-        throw err;
-      }
-    }
-  }
-
-  public async readTwitterUserTimeline(userId: string): Promise<TwitterTimeline | null> {
-    this.log(`Reading Twitter user ${userId}...`);
-
-    try {
-      const user = await this.twitterUserTimeline.findOne({ id: userId });
-
-      if (user) {
-        this.log(`Read Twitter user`);
-
-        const mappedTweets = user.tweets.map((tweet) => ({
-          id: tweet.id,
-          time: tweet.time,
-          text: tweet.text,
-          symbols: tweet.symbols,
-        }));
-
-        mappedTweets.sort((a, b) => a.time - b.time);
-
-        return {
-          id: user.id,
-          tweets: mappedTweets,
-        };
-      } else {
-        this.log(`Twitter user ${userId} not found`);
-        return null;
-      }
-    } catch (err) {
-      this.logErr(`Failed to retrieve Twitter user ${userId}: `, err);
-      throw err;
-    }
-  }
-
-  public async updateTwitterUserTweets(userId: string, newTweets: Tweet[]): Promise<void> {
-    this.log(`Updating tweets for Twitter user ${userId}...`);
-
-    try {
-      const user = await this.twitterUserTimeline.findOne({ id: userId });
-
-      if (user) {
-        user.tweets = newTweets.map((tweet) => ({
-          id: tweet.id,
-          time: tweet.time,
-          text: tweet.text,
-          symbols: tweet.symbols,
-        }));
-
-        await user.save();
-
-        this.log(`Updated tweets for Twitter user ${userId}`);
-      } else {
-        this.log(`Twitter user ${userId} not found`);
-      }
-    } catch (err) {
-      this.logErr(`Failed to update tweets for Twitter user ${userId}: `, err);
-      throw err;
-    }
-  }
-
-  public async readLatestTwitterChangeTime(): Promise<number> {
-    const latest = await this.twitterUserTimeline.findOne().sort({ updatedAt: -1 });
-
-    if (latest) {
-      const latestTimestamp = new Date(latest.updatedAt).getTime();
-      return latestTimestamp;
-    } else {
-      return 0;
     }
   }
 

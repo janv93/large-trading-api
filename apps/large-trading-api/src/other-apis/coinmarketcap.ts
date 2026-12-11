@@ -1,7 +1,6 @@
 import axios, { AxiosResponse } from 'axios';
 import Base from '../base';
 import database from '../data/database';
-import cryptos from './coinmarketcap-all-cryptos';
 
 // stablecoins and commodity-backed tokens to exclude from market cap rankings
 const EXCLUDED_COINS = new Set([
@@ -73,9 +72,5 @@ export default class Coinmarketcap extends Base {
 
     await database.updateCmcTickers(filtered);
     return filtered;
-  }
-
-  public getAllSymbols(): any {
-    return cryptos;
   }
 }

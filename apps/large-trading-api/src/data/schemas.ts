@@ -73,63 +73,6 @@ export const FundingPaymentSchema = new mongoose.Schema({
 
 FundingPaymentSchema.index({ exchange: 1, symbol: 1, time: 1 }, { unique: true });
 
-export const TweetSchema = new mongoose.Schema({
-  id: {
-    type: Number,
-    required: true,
-    index: true,
-  },
-  time: {
-    type: Number,
-    required: true,
-    index: true,
-  },
-  text: {
-    type: String,
-    required: true,
-  },
-  symbols: [
-    {
-      symbol: {
-        type: String,
-        required: true,
-        index: true,
-      },
-      originalSymbol: {
-        type: String,
-        required: true,
-        index: true,
-      },
-      sentiments: [
-        {
-          sentiment: {
-            type: mongoose.Schema.Types.Mixed, // number or string, depending on strategy
-            required: false,
-            index: true,
-          },
-          model: {
-            type: String,
-            required: false,
-            index: true,
-          },
-        },
-      ],
-    },
-  ],
-});
-
-export const TwitterUserTimelineSchema = new mongoose.Schema(
-  {
-    id: {
-      type: String,
-      required: true,
-      index: true,
-    },
-    tweets: [TweetSchema],
-  },
-  { timestamps: true },
-);
-
 export const AlpacaSymbolsSchema = new mongoose.Schema(
   {
     symbols: [
