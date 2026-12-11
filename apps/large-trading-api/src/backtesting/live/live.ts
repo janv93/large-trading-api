@@ -1,7 +1,7 @@
 import { Bar, Exchange, LiveLatestPrice, sleep } from '@shared';
 import { Response } from 'express';
 import * as path from 'path';
-import { MessageChannel, Worker } from 'worker_threads';
+import { MessageChannel, MessagePort, Worker } from 'worker_threads';
 import Base from '../../base';
 import alpaca from '../../exchanges/alpaca';
 import binance from '../../exchanges/binance';
@@ -58,22 +58,27 @@ export default class Live extends Base {
 
   private spawnWorker(bars: Bar[], strategyModulePath: string, strategyConfig: any, commission: number): Worker {
     const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
+    const { port1: fundingPort, port2: workerFundingPort } = new MessageChannel();
 
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
-      workerData: { bars, strategyConfig, strategyModulePath, commission, barsPort: workerBarsPort },
-      transferList: [workerBarsPort],
+      workerData: { bars, strategyConfig, strategyModulePath, commission, barsPort: workerBarsPort, fundingPort: workerFundingPort },
+      transferList: [workerBarsPort, workerFundingPort],
     });
 
-    barsPort.on('message', async (startTime: number) => {
+    this.answerRequests(barsPort, (startTime: number) => this.getBarsSince(bars[0], startTime), `Missing ${bars[0].symbol} bars`);
+    this.answerRequests(fundingPort, (openTime: number) => this.getFundingRate(bars[0], openTime), `${bars[0].symbol} funding`);
+    return worker;
+  }
+
+  private answerRequests(port: MessagePort, getAnswer: (request: number) => Promise<unknown>, description: string): void {
+    port.on('message', async (request: number) => {
       try {
-        barsPort.postMessage(await this.getBarsSince(bars[0], startTime));
+        port.postMessage(await getAnswer(request));
       } catch (err: any) {
-        this.logErr(`Missing ${bars[0].symbol} bars failed: ${err.message}`);
-        barsPort.postMessage(null);
+        this.logErr(`${description} failed: ${err.message}`);
+        port.postMessage(null);
       }
     });
-
-    return worker;
   }
 
   private async publishPricesUntilStopped(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>, stopped: AbortSignal): Promise<void> {
@@ -110,15 +115,26 @@ export default class Live extends Base {
   private getLatestPrices(bars: Bar[]): Promise<Map<string, LiveLatestPrice>> {
     switch (bars[0].exchange) {
       case Exchange.Binance:
-        return binance.getLatestPrices(this.pollingIntervalMs);
+        return binance.fetchLatestPrices(this.pollingIntervalMs);
       case Exchange.Kucoin:
-        return kucoin.getLatestPrices(this.pollingIntervalMs);
+        return kucoin.fetchLatestPrices(this.pollingIntervalMs);
       case Exchange.Alpaca:
-        return alpaca.getLatestPrices(
+        return alpaca.fetchLatestPrices(
           bars.map((bar: Bar) => bar.symbol),
           bars[0].feed,
           this.pollingIntervalMs,
         );
+    }
+  }
+
+  private getFundingRate(bar: Bar, openTime: number): Promise<number> {
+    switch (bar.exchange) {
+      case Exchange.Binance:
+        return binance.getFundingRate(bar.symbol, openTime, bar.timeframe);
+      case Exchange.Kucoin:
+        return kucoin.getFundingRate(bar.symbol, openTime, bar.timeframe);
+      case Exchange.Alpaca:
+        return alpaca.getFundingRate();
     }
   }
 

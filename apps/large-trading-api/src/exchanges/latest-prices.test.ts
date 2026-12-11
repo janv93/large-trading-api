@@ -27,7 +27,7 @@ describe.each([
 
     const startTime: number = Date.now();
 
-    await expect(exchange.getLatestPrices(...latestPricesArguments)).rejects.toThrow('canceled');
+    await expect(exchange.fetchLatestPrices(...latestPricesArguments)).rejects.toThrow('canceled');
     expect(Date.now() - startTime).toBeGreaterThanOrEqual(45);
   });
 });

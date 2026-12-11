@@ -321,6 +321,7 @@ function createBar(openTime: number, price: number): Bar {
     times: { open: openTime },
     prices: { open: price, high: price, low: price, close: price },
     volume: 100,
+    fundingRate: 0,
     backtest: { signals: [] },
   };
 }
@@ -417,10 +418,10 @@ class InspectableLifecycle {
     return this.bars.at(-1)!;
   }
 
-  public finalizeBar(): Bar | undefined {
-    const wasObserving: boolean = this.isObserving();
-    this.lifecycle.finalizeBar();
-    return wasObserving && !this.isObserving() ? this.bars.at(-1) : undefined;
+  public finalizeBar(fundingRate: number = 0): Bar | undefined {
+    const closedBar: Bar | undefined = this.lifecycle.getClosedBar();
+    if (closedBar) this.lifecycle.finalizeBar(fundingRate);
+    return closedBar;
   }
 
   private isObserving(): boolean {
@@ -862,6 +863,22 @@ describe('live worker lifecycle', () => {
     expect(rebounded.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.StopLoss]);
     expect(rebounded.backtest.signals[0]).toEqual(triggered.backtest.signals[0]);
     expect(rebounded.backtest.openPositionSize).toBe(0);
+  });
+
+  it('charges the funding of a closed bar in the next bar to a position that was open at its start but closed during it', async () => {
+    const lifecycle: InspectableLifecycle = createLifecycle(new StopLossStrategy(), new Backtester());
+    await lifecycle.addCompletedBars([createBar(0, 100)]);
+
+    await lifecycle.processTick(89);
+    await lifecycle.processTick(100);
+    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    const closed: Bar = lifecycle.finalizeBar(0.01)!;
+    await lifecycle.processTick(95);
+    const next: Bar = await lifecycle.processTick(96);
+
+    expect(closed.fundingRate).toBe(0.01);
+    expect(closed.backtest.profitWithoutCosts! - closed.backtest.profitWithCosts!).toBe(0);
+    expect(next.backtest.profitWithoutCosts! - next.backtest.profitWithCosts!).toBeCloseTo(0.01 * 0.89, 10);
   });
 
   it('scales volatility-based exits by the observed range of the completed bar', async () => {

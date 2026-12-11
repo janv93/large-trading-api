@@ -10,6 +10,7 @@ function createBar(openTime: number, prices: BarPrices): Bar {
     times: { open: openTime },
     prices,
     volume: 100,
+    fundingRate: 0,
     backtest: { signals: [] },
   };
 }

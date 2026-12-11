@@ -63,7 +63,7 @@ export default class Coinmarketcap extends Base {
 
     if (!process.env.coinmarketcap_api_key) return FALLBACK_COINS;
 
-    const dbTickers: string[] | null = await database.getCmcTickersIfUpToDate();
+    const dbTickers: string[] | null = await database.readCmcTickersIfUpToDate();
     if (dbTickers && dbTickers.length >= rank) return dbTickers;
 
     const url: string = this.baseUrl + '/cryptocurrency/listings/latest';

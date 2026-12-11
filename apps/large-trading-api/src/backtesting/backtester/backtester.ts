@@ -17,19 +17,26 @@ import Base from '../../base';
 export default class Backtester extends Base {
   /**
    * @param bars the bars up to and including the bar to calculate
-   * @param state open positions and running profits, the same object has to be passed for every bar of a ticker
+   * @param state the open positions, the running profits and the index of the current bar; pass the same object for every bar of a ticker
    * @param commission commission of exchange, e.g. 0.0006 = 0.06%
    */
   public stepCalcBacktestPerformance(bars: Bar[], state: BacktesterState, commission: number): void {
     state.positions ??= [];
     state.profitWithCosts ??= 0;
     state.profitWithoutCosts ??= 0;
+    state.barIndex ??= 0;
 
     const i: number = bars.length - 1;
     const bar: Bar = bars[i];
-    state.positions = state.positions.filter((position) => this.isOpenOrOpenedInBar(position, i));
+
+    // remove closed positions only when the next bar starts, because live runs a bar again on every tick, which would reopen positions opened in it, and the next bar charges its funding to them
+    if (state.barIndex < i) {
+      state.profitWithCosts -= this.calcFundingCost(state.positions, bars[i - 1], i - 1);
+      state.positions = state.positions.filter((position) => !position.closed);
+      state.barIndex = i;
+    }
+
     this.replaceCloseAllSignals(state.positions, bar);
-    state.profitWithCosts -= this.calcFundingCost(state.positions, bar);
 
     state.positions.forEach((position: BacktesterPosition) => {
       if (position.closed) return;
@@ -55,11 +62,6 @@ export default class Backtester extends Base {
     backtest.profitWithCosts = state.profitWithCosts;
     backtest.profitWithoutCosts = state.profitWithoutCosts;
     backtest.openPositionSize = this.calcPositionSize(state.positions);
-  }
-
-  // remove closed positions unless opened in this bar, because live runs a bar again on every tick and would reopen them
-  private isOpenOrOpenedInBar(position: BacktesterPosition, barIndex: number): boolean {
-    return !position.closed || position.openSignalReference.barIndex === barIndex;
   }
 
   private getCloseSignal(position: BacktesterPosition, bar: Bar): Signal | undefined {
@@ -289,13 +291,13 @@ export default class Backtester extends Base {
     return totalOpenFee;
   }
 
-  private calcFundingCost(positions: BacktesterPosition[], bar: Bar): number {
+  private calcFundingCost(positions: BacktesterPosition[], bar: Bar, barIndex: number): number {
     if (!bar.fundingRate) return 0;
 
-    return positions.reduce((fee: number, position: BacktesterPosition) => {
-      if (position.closed) return fee;
+    return positions.reduce((fundingCost: number, position: BacktesterPosition) => {
+      if (position.openSignalReference.barIndex === barIndex) return fundingCost;
       const valueAtOpen: number = position.entrySize * (1 + calcPriceChange(position.entryPrice, bar.prices.open));
-      return fee + bar.fundingRate! * valueAtOpen;
+      return fundingCost + bar.fundingRate * valueAtOpen;
     }, 0);
   }
 

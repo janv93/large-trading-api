@@ -98,7 +98,7 @@ export interface Bar {
   volume: number;
   backtest: BacktestData;
   numberOfTrades?: number;
-  fundingRate?: number;
+  fundingRate: number;
   tweets?: Tweet[];
   chart?: BarChart;
   indicators?: BarIndicators;

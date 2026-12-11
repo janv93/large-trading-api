@@ -4,6 +4,7 @@ export interface BacktesterState {
   positions?: BacktesterPosition[];
   profitWithCosts?: number;
   profitWithoutCosts?: number;
+  barIndex?: number;
 }
 
 export interface BacktesterPosition {

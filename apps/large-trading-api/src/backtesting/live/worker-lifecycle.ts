@@ -35,9 +35,14 @@ export default class LiveWorkerLifecycle {
     return time >= this.calcEndTime(this.getNextOpenTime());
   }
 
-  public finalizeBar(): void {
-    if (!this.observedPrices || !this.isActiveBarClosed()) return;
-    this.bars.at(-1)!.prices = this.observedPrices;
+  public getClosedBar(): Bar | undefined {
+    return this.observedPrices && Date.now() >= this.getNextOpenTime() ? this.bars.at(-1) : undefined;
+  }
+
+  public finalizeBar(fundingRate: number): void {
+    const closedBar: Bar = this.bars.at(-1)!;
+    closedBar.prices = this.observedPrices!;
+    closedBar.fundingRate = fundingRate;
     this.strategyState.barDone = false;
     this.observedPrices = undefined;
   }
@@ -83,10 +88,6 @@ export default class LiveWorkerLifecycle {
     return bar;
   }
 
-  private isActiveBarClosed(): boolean {
-    return Date.now() >= this.getNextOpenTime();
-  }
-
   private isActiveOrNewBarTime(time: number): boolean {
     if (this.observedPrices) return time >= this.bars.at(-1)!.times.open && time < this.getNextOpenTime();
     return time >= this.getNextOpenTime();
@@ -123,6 +124,7 @@ export default class LiveWorkerLifecycle {
       times: { open: openTime },
       prices,
       volume: 0,
+      fundingRate: 0,
       backtest: { signals: [] },
     };
   }

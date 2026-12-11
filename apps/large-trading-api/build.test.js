@@ -82,7 +82,7 @@ describe('bundled backend', () => {
       require('axios').head = async () => ({ headers: { date: new Date().toUTCString() } });
       const database = require(path.join(output, 'data/database.js')).default;
       database.deleteOutdatedBars = async () => 0;
-      database.getHadStockSplitCleanup = async () => true;
+      database.readHadStockSplitCleanup = async () => true;
       const clients = {
         binance: require(path.join(output, 'exchanges/binance.js')),
         alpaca: require(path.join(output, 'exchanges/alpaca.js')),
@@ -204,6 +204,7 @@ function createHistoricalBar() {
     times: { open: Date.now() - 60_000 },
     prices: { open: 100, high: 100, low: 100, close: 100 },
     volume: 0,
+    fundingRate: 0,
     backtest: { signals: [] },
   };
 }

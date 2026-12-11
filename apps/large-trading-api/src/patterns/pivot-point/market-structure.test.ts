@@ -16,6 +16,7 @@ function createBar(index: number, price: number): Bar {
     times: { open: index * 60_000 },
     prices: { open: price, high: price, low: price, close: price },
     volume: 0,
+    fundingRate: 0,
     backtest: { signals: [] },
   };
 }
@@ -274,7 +275,7 @@ describe('market structure strategy', () => {
 
     expect(step).toHaveBeenCalledTimes(1);
     jest.spyOn(Date, 'now').mockReturnValue(11 * 60_000);
-    lifecycle.finalizeBar();
+    lifecycle.finalizeBar(0);
     await lifecycle.processTick({ price: 100 + reflection * 16, time: 660_000 });
     expect((lifecycle as any).bars.at(-1)).not.toBe(active);
     expect(active.chart?.marketStructure).toEqual({ direction: reflection === 1 ? Direction.Down : Direction.Up, streak: 1 });

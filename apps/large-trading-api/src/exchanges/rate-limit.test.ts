@@ -28,7 +28,7 @@ describe.each([
 
   it('never waits while requests stay below the limit within any minute', async () => {
     for (let request = 1; request <= requestsPerMinute + 1; request++) {
-      exchange.getLatestPrices(...latestPricesArguments);
+      exchange.fetchLatestPrices(...latestPricesArguments);
       await jest.advanceTimersByTimeAsync(0);
 
       expect(get).toHaveBeenCalledTimes(request);
@@ -38,7 +38,7 @@ describe.each([
   });
 
   it('spreads a burst over the following minutes at the limit per minute', async () => {
-    for (let request = 0; request <= 2 * requestsPerMinute; request++) exchange.getLatestPrices(...latestPricesArguments);
+    for (let request = 0; request <= 2 * requestsPerMinute; request++) exchange.fetchLatestPrices(...latestPricesArguments);
     await jest.advanceTimersByTimeAsync(59_999);
 
     expect(get).toHaveBeenCalledTimes(requestsPerMinute);

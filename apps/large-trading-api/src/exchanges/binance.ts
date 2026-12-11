@@ -23,7 +23,7 @@ class Binance extends FuturesExchange {
   private readonly barsPerRequest = 1000;
   private recentRequestTimes: number[] = [];
 
-  public async getLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
+  public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
     await this.waitIfRateLimitReached();
 
     const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v2/ticker/price', {
@@ -33,7 +33,7 @@ class Binance extends FuturesExchange {
     return new Map(response.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.time }]));
   }
 
-  public async getBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
+  public async fetchBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
     const baseUrl = 'https://fapi.binance.com/fapi/v1/klines';
 
     const query = {
@@ -72,7 +72,7 @@ class Binance extends FuturesExchange {
     let nextStart = startTime;
 
     while (true) {
-      const newBars: Bar[] = await this.getBars(symbol, timeframe, undefined, nextStart);
+      const newBars: Bar[] = await this.fetchBars(symbol, timeframe, undefined, nextStart);
       bars.push(...newBars);
       if (newBars.length < this.barsPerRequest) break;
       nextStart = newBars.at(-1)!.times.open + 1;
@@ -97,7 +97,7 @@ class Binance extends FuturesExchange {
    */
   public async initBarsDatabase(symbol: string, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
     const startTime: number = calcStartTime(timeframe);
-    const dbBars: Bar[] = await database.getBars(symbol, timeframe, this.exchange);
+    const dbBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange);
 
     // not in database yet
     if (!dbBars || !dbBars.length) {
@@ -129,7 +129,7 @@ class Binance extends FuturesExchange {
     }
   }
 
-  public setLeverage(symbol: string, leverage: number): Promise<any> {
+  public sendLeverage(symbol: string, leverage: number): Promise<any> {
     const now = Date.now();
 
     const query = {
@@ -152,7 +152,7 @@ class Binance extends FuturesExchange {
 
   public async short(symbol: string, quantity: number): Promise<void> {
     try {
-      await this.createOrder(symbol, 'SELL', quantity);
+      await this.sendOrder(symbol, 'SELL', quantity);
       this.log('SHORT position opened');
     } catch (err) {
       this.handleError(err, symbol);
@@ -162,7 +162,7 @@ class Binance extends FuturesExchange {
 
   public async long(symbol: string, quantity: number): Promise<void> {
     try {
-      await this.createOrder(symbol, 'BUY', quantity);
+      await this.sendOrder(symbol, 'BUY', quantity);
       this.log('LONG position opened');
     } catch (err) {
       this.handleError(err, symbol);
@@ -170,7 +170,7 @@ class Binance extends FuturesExchange {
     }
   }
 
-  public createOrder(symbol: string, side: string, quantity: number): Promise<any> {
+  public sendOrder(symbol: string, side: string, quantity: number): Promise<any> {
     const now: number = Date.now();
 
     const queryObj = {
@@ -199,7 +199,7 @@ class Binance extends FuturesExchange {
 
   public async getPairs(): Promise<string[]> {
     this.log(`Get binance usd pairs`);
-    const dbSymbols: string[] | null = await database.getBinanceSymbolsIfUpToDate();
+    const dbSymbols: string[] | null = await database.readBinanceSymbolsIfUpToDate();
     if (dbSymbols) return dbSymbols;
     const baseUrl = 'https://api.binance.com/api/v3/exchangeInfo';
     const res: AxiosResponse = await axios.get(baseUrl);
@@ -275,6 +275,7 @@ class Binance extends FuturesExchange {
         },
         volume: Number(k[5]),
         numberOfTrades: k[8],
+        fundingRate: 0,
         backtest: { signals: [] },
       };
     });

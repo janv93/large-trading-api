@@ -32,20 +32,20 @@ export default class OpenAi extends Base {
   }
 
   public async getSentiment(tweet: Tweet, symbol: TweetSymbol): Promise<TweetSymbol> {
-    const dbSentiment = await this.database.getTweetSentiment(tweet.id, symbol.symbol, this.model);
+    const dbSentiment = await this.database.readTweetSentiment(tweet.id, symbol.symbol, this.model);
 
     if (dbSentiment) {
       // in database
       return { symbol: symbol.symbol, originalSymbol: symbol.originalSymbol, sentiment: dbSentiment };
     } else {
       // not in database, make call
-      const sentiment = await this.postCompletionChat(tweet, symbol.originalSymbol, symbol.price!);
+      const sentiment = await this.fetchChatSentiment(tweet, symbol.originalSymbol, symbol.price!);
       return { symbol: symbol.symbol, originalSymbol: symbol.originalSymbol, sentiment };
     }
   }
 
   // https://platform.openai.com/docs/api-reference/completions
-  public async postCompletion(tweet: Tweet, symbol: string, price): Promise<number> {
+  public async fetchCompletionSentiment(tweet: Tweet, symbol: string, price): Promise<number> {
     const url = this.baseUrl + '/completions';
 
     const body = {
@@ -74,7 +74,7 @@ export default class OpenAi extends Base {
   }
 
   // https://platform.openai.com/docs/api-reference/chat
-  public async postCompletionChat(tweet: Tweet, symbol: string, price: number): Promise<number> {
+  public async fetchChatSentiment(tweet: Tweet, symbol: string, price: number): Promise<number> {
     const url = this.baseUrl + '/chat/completions';
 
     const messages = [

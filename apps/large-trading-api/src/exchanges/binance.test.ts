@@ -43,9 +43,9 @@ function createFundingDatabase(): any {
   const storedPayments: FundingPayment[] = [];
 
   return {
-    getFundingPayments: async (exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> =>
+    readFundingPayments: async (exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> =>
       storedPayments.filter((payment: FundingPayment) => payment.time >= startTime && payment.time <= endTime),
-    getLatestFundingPaymentTimes: async (exchange: Exchange, symbol: string, count: number): Promise<number[]> =>
+    readLatestFundingPaymentTimes: async (exchange: Exchange, symbol: string, count: number): Promise<number[]> =>
       storedPayments
         .slice(-count)
         .map((payment: FundingPayment) => payment.time)
@@ -137,6 +137,16 @@ describe('binance bars', () => {
     const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1]);
+  });
+
+  it('returns the funding paid during a bar and asks the exchange only when a payment is due', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 8, 1) });
+    const paidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 8), Timeframe._1Minute);
+    jest.setSystemTime(Date.UTC(2026, 2, 1, 8, 2));
+    const unpaidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 8, 1), Timeframe._1Minute);
+
+    expect([paidRate, unpaidRate]).toEqual([1, 0]);
+    expect(getFundingRequestRanges()).toHaveLength(1);
   });
 
   it('fails when the funding payments cannot be downloaded', async () => {

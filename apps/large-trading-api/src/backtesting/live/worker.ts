@@ -8,7 +8,7 @@ if (!parentPort) {
 }
 
 const port: MessagePort = parentPort;
-const { bars, strategyConfig, strategyModulePath, commission, barsPort } = workerData;
+const { bars, strategyConfig, strategyModulePath, commission, barsPort, fundingPort } = workerData;
 
 const strategyInstance = new (require(strategyModulePath).default)();
 strategyInstance.silent = true;
@@ -19,24 +19,29 @@ function publishChangedBars(): void {
   port.postMessage(lifecycle.getChangedBars());
 }
 
-function requestBarsSince(startTime: number): Promise<Bar[] | null> {
-  return new Promise<Bar[] | null>((resolve) => {
-    barsPort.once('message', resolve);
-    barsPort.postMessage(startTime);
+function requestFromMainThread<T>(requestPort: MessagePort, request: number): Promise<T | null> {
+  return new Promise<T | null>((resolve) => {
+    requestPort.once('message', resolve);
+    requestPort.postMessage(request);
   });
 }
 
-async function processPrice(latestPrice: LiveLatestPrice): Promise<void> {
-  lifecycle.finalizeBar();
+async function processPriceAfterMissingBars(latestPrice: LiveLatestPrice): Promise<void> {
   const missingBars: Bar[] | null = lifecycle.hasMissingBarsBefore(latestPrice.time)
-    ? await requestBarsSince(lifecycle.getNextOpenTime())
+    ? await requestFromMainThread<Bar[]>(barsPort, lifecycle.getNextOpenTime())
     : [];
 
   if (missingBars) {
     await lifecycle.addCompletedBars(missingBars);
     await lifecycle.processTick(latestPrice);
   }
+}
 
+async function processPrice(latestPrice: LiveLatestPrice): Promise<void> {
+  const closedBar: Bar | undefined = lifecycle.getClosedBar();
+  const fundingRate: number | null = closedBar ? await requestFromMainThread<number>(fundingPort, closedBar.times.open) : null;
+  if (fundingRate !== null) lifecycle.finalizeBar(fundingRate);
+  if (!closedBar || fundingRate !== null) await processPriceAfterMissingBars(latestPrice);
   publishChangedBars();
 }
 

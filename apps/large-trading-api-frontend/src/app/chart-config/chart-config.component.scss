@@ -47,6 +47,11 @@ input[type="text"] {
   font: inherit;
 }
 
+:is(select, input):disabled {
+  color: #666;
+  cursor: default;
+}
+
 :is(select, input).run-origin:disabled {
   border-color: #26a89b;
   outline: 1px solid #26a89b;
@@ -83,8 +88,14 @@ input[type="number"]::-webkit-outer-spin-button {
   cursor: pointer;
 }
 
-.symbols-trigger:hover,
-.add-symbol:hover {
+.symbols-trigger:disabled,
+.add-symbol:disabled {
+  color: #666;
+  cursor: default;
+}
+
+.symbols-trigger:not(:disabled):hover,
+.add-symbol:not(:disabled):hover {
   text-decoration: underline;
 }
 

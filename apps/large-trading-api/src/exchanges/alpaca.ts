@@ -36,13 +36,17 @@ class Alpaca extends Base {
     const now: number = Date.now();
 
     if (!this.sessionsByFeed.get(feed)?.some((session: AlpacaSession) => session.close > now)) {
-      this.sessionsByFeed.set(feed, await this.getSessions(feed));
+      this.sessionsByFeed.set(feed, await this.fetchSessions(feed));
     }
 
     return this.sessionsByFeed.get(feed)!.some((session: AlpacaSession) => session.open <= now && now < session.close);
   }
 
-  public async getLatestPrices(symbols: string[], feed: AlpacaFeed | undefined, timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
+  public async fetchLatestPrices(
+    symbols: string[],
+    feed: AlpacaFeed | undefined,
+    timeoutMs: number,
+  ): Promise<Map<string, LiveLatestPrice>> {
     await this.waitIfRateLimitReached();
 
     const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlv2}/stocks/trades/latest`, {
@@ -56,7 +60,7 @@ class Alpaca extends Base {
     );
   }
 
-  public async getBars(
+  public async fetchBars(
     symbol: string,
     timeframe: Timeframe,
     feed?: AlpacaFeed,
@@ -101,7 +105,7 @@ class Alpaca extends Base {
    */
   public async initBarsDatabase(symbol: string, timeframe: Timeframe, feed?: AlpacaFeed, fetchLatest?: boolean): Promise<Bar[]> {
     const startTime: number = calcStartTime(timeframe);
-    let dbBars: Bar[] = await database.getBars(symbol, timeframe, this.exchange, feed);
+    let dbBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, feed);
 
     // not in database yet
     if (!dbBars || !dbBars.length) {
@@ -120,10 +124,10 @@ class Alpaca extends Base {
 
     const cacheKey = `${symbol}_${timeframe}_${feed ?? 'sip'}`;
     const lastFetch: number | undefined =
-      this.lastFetchTime.get(cacheKey) ?? (await database.getBarFetchTime(symbol, timeframe, this.exchange, feed));
+      this.lastFetchTime.get(cacheKey) ?? (await database.readBarFetchTime(symbol, timeframe, this.exchange, feed));
 
     if (fetchLatest || isBarOutdated(timeframe, lastBarTime, lastFetch)) {
-      const hasNewStockSplits: boolean = (await this.getStockSplitSymbols([symbol], lastBarTime)).length > 0;
+      const hasNewStockSplits: boolean = (await this.fetchStockSplitSymbols([symbol], lastBarTime)).length > 0;
 
       if (hasNewStockSplits) {
         await database.deleteAllBarsWithSymbol(symbol, this.exchange);
@@ -148,7 +152,7 @@ class Alpaca extends Base {
   // get {top} most active stocks by volume
   public async getMostActiveStocks(top: number): Promise<string[]> {
     this.log(`Get ${top} most active stocks`);
-    const dbSymbols: string[] | null = await database.getAlpacaSymbolsIfUpToDate();
+    const dbSymbols: string[] | null = await database.readAlpacaSymbolsIfUpToDate();
     if (dbSymbols && dbSymbols.length >= top) return dbSymbols.slice(0, top);
     const url = `${this.baseUrls.baseUrlDatav1}/screener/stocks/most-actives`;
     const query = { top };
@@ -162,16 +166,16 @@ class Alpaca extends Base {
 
   // 1-time cleanup of database, deletes all bars of symbols that had stock splits so that future bars use the same price multiplier as past bars
   public async deleteStockSplitSymbols(): Promise<void> {
-    const hadStockSplitCleanup: boolean = await database.getHadStockSplitCleanup();
+    const hadStockSplitCleanup: boolean = await database.readHadStockSplitCleanup();
     if (hadStockSplitCleanup) return;
     this.log(`Delete all database symbols with stock splits`);
-    const allSymbols: string[] = await database.getAllUniqueSymbols();
+    const allSymbols: string[] = await database.readAllUniqueSymbols();
     const stockSymbols: string[] = allSymbols.filter((symbol: string) => !symbol.includes('USDT') && !symbol.includes('BUSD'));
-    const stockSplitSymbols: string[] = await this.getStockSplitSymbols(stockSymbols);
+    const stockSplitSymbols: string[] = await this.fetchStockSplitSymbols(stockSymbols);
 
     if (stockSplitSymbols) {
       await Promise.all(stockSplitSymbols.map((symbol: string) => database.deleteAllBarsWithSymbol(symbol, this.exchange)));
-      await database.setHadStockSplitCleanup();
+      await database.updateHadStockSplitCleanup();
     }
   }
 
@@ -183,7 +187,7 @@ class Alpaca extends Base {
     let pageToken: string | undefined;
 
     while (true) {
-      const res = await this.getBars(symbol, timeframe, feed, startTime, pageToken);
+      const res = await this.fetchBars(symbol, timeframe, feed, startTime, pageToken);
       bars.push(...res.bars);
       pageToken = res.nextPageToken;
 
@@ -199,8 +203,13 @@ class Alpaca extends Base {
     return bars;
   }
 
+  // Alpaca has no funding rates yet
+  public async getFundingRate(): Promise<number> {
+    return 0;
+  }
+
   // return all of the {symbols} that had a stock split
-  private async getStockSplitSymbols(symbols: string[], startTime?: number): Promise<string[]> {
+  private async fetchStockSplitSymbols(symbols: string[], startTime?: number): Promise<string[]> {
     this.log(`Get stock splits for ${symbols}`);
     const url = `${this.baseUrls.baseUrlDatav1}/corporate-actions`;
     const start: string = startTime ? new Date(startTime).toISOString().split('T')[0] : '2000-01-01';
@@ -232,7 +241,7 @@ class Alpaca extends Base {
     };
   }
 
-  private async getSessions(feed?: AlpacaFeed): Promise<AlpacaSession[]> {
+  private async fetchSessions(feed?: AlpacaFeed): Promise<AlpacaSession[]> {
     const params = {
       start: this.getNewYorkDate(Date.now()),
       end: this.getNewYorkDate(Date.now() + 14 * 24 * 60 * 60 * 1000),
@@ -295,6 +304,7 @@ class Alpaca extends Base {
         },
         volume: k.v,
         numberOfTrades: k.n,
+        fundingRate: 0,
         backtest: { signals: [] },
       };
     });

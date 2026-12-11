@@ -14,7 +14,7 @@ export class HttpService {
 
   public getBacktestBars(config: ChartConfig): Observable<Bar[]> {
     this.loadingService.setLoadingText('Fetching backtest', '/backtest');
-    return this.getBars('/backtest', this.createRequestBody(config, config.symbols));
+    return this.fetchBars('/backtest', this.createRequestBody(config, config.symbols));
   }
 
   public getLiveBars(config: ChartConfig): Observable<Bar[]> {
@@ -23,7 +23,7 @@ export class HttpService {
     );
 
     this.loadingService.setLoadingText('Fetching live', '/live');
-    return this.getBars('/live', this.createRequestBody(config, symbols));
+    return this.fetchBars('/live', this.createRequestBody(config, symbols));
   }
 
   private createRequestBody(config: ChartConfig, symbols: ExchangeSymbol[]): object {
@@ -47,7 +47,7 @@ export class HttpService {
     };
   }
 
-  private getBars(path: string, body: object): Observable<Bar[]> {
+  private fetchBars(path: string, body: object): Observable<Bar[]> {
     const url = this.baseUrl + path;
 
     return new Observable<Bar[]>((observer) => {

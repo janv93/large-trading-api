@@ -17,7 +17,7 @@ export default class Twitter extends Base {
     Authorization: `Bearer ${process.env.twitter_bearer_token}`,
   };
 
-  public async getUserTweets(userId: string, binanceSymbols: string[], startTime: number): Promise<Tweet[]> {
+  public async fetchUserTweets(userId: string, binanceSymbols: string[], startTime: number): Promise<Tweet[]> {
     if (this.callCounter > 2900) {
       console.log('Waiting 1 minute, call limit reached...');
       await new Promise((resolve) => setTimeout(resolve, 60000)); // wait 1 minute after ~3000 call limit
@@ -39,7 +39,7 @@ export default class Twitter extends Base {
 
     const finalUrl = createUrl(url, query);
     const oauth = this.buildOAuth2();
-    const accessToken = await this.getOAuth2Token();
+    const accessToken = await this.fetchOAuth2Token();
 
     try {
       const allTweets: Tweet[] = [];
@@ -75,7 +75,7 @@ export default class Twitter extends Base {
 
   public async getAndSaveUserTweets(timeline: TwitterTimeline, binanceSymbols: string[], startTime: number): Promise<Tweet[]> {
     const latestTweet = timeline.tweets[timeline.tweets.length - 1];
-    const newTweets = await this.getUserTweets(timeline.id, binanceSymbols, latestTweet.time);
+    const newTweets = await this.fetchUserTweets(timeline.id, binanceSymbols, latestTweet.time);
     const latestTweetIndex = newTweets.findIndex((tweet) => tweet.id === latestTweet.id);
     const newTweetsFromIndex = latestTweetIndex > -1 ? newTweets.slice(latestTweetIndex + 1) : newTweets;
     const allTweets = [...timeline.tweets, ...newTweetsFromIndex];
@@ -84,7 +84,7 @@ export default class Twitter extends Base {
     return tweetsFromStartTime;
   }
 
-  public async getFriends(user: string): Promise<TwitterUser[]> {
+  public async fetchFriends(user: string): Promise<TwitterUser[]> {
     const url = this.baseUrl + '/1.1/friends/list.json';
 
     const query = {
@@ -114,13 +114,13 @@ export default class Twitter extends Base {
   public async getFriendsWithTheirTweets(userName: string, startTime: number): Promise<TwitterTimeline[]> {
     const binanceSymbols = await binance.getPairs();
     const shortBinanceSymbols = binance.pairsToSymbols(binanceSymbols);
-    const friends = await this.getFriends(userName);
-    const latestUpdate = await this.database.getLatestTwitterChangeTime();
+    const friends = await this.fetchFriends(userName);
+    const latestUpdate = await this.database.readLatestTwitterChangeTime();
     const needsUpdate = latestUpdate != 0 ? (Date.now() - latestUpdate) / (1000 * 60) > 10 : true; // latest change in database longer than 10 minutes in the past
 
     const timelines = await Promise.all(
       friends.map(async (user) => {
-        const timeline = await this.database.getTwitterUserTimeline(user.id);
+        const timeline = await this.database.readTwitterUserTimeline(user.id);
 
         if (timeline) {
           // user exists: update user
@@ -130,7 +130,7 @@ export default class Twitter extends Base {
           return { id: user.id, tweets };
         } else {
           // user not existing: create user
-          const tweets = await this.getUserTweets(user.id, shortBinanceSymbols, startTime);
+          const tweets = await this.fetchUserTweets(user.id, shortBinanceSymbols, startTime);
           await this.database.writeTwitterUserTimeline(user.id, tweets);
           return { id: user.id, tweets };
         }
@@ -199,7 +199,7 @@ export default class Twitter extends Base {
     return promisify(oauth.get.bind(oauth));
   }
 
-  private async getOAuth2Token(): Promise<string> {
+  private async fetchOAuth2Token(): Promise<string> {
     const response = await axios.post(
       'https://api.twitter.com/oauth2/token',
       {},

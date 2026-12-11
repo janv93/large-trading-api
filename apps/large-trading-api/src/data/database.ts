@@ -89,7 +89,7 @@ class Database extends Base {
     }
   }
 
-  public async getBars(symbol: string, timeframe: Timeframe, exchange: Exchange, feed?: AlpacaFeed): Promise<Bar[]> {
+  public async readBars(symbol: string, timeframe: Timeframe, exchange: Exchange, feed?: AlpacaFeed): Promise<Bar[]> {
     try {
       const bars = await this.bar.find({ symbol, timeframe, exchange, ...(feed ? { feed } : { feed: { $exists: false } }) });
 
@@ -115,6 +115,7 @@ class Database extends Base {
         },
         volume: bar.volume,
         numberOfTrades: bar.numberOfTrades,
+        fundingRate: 0,
         backtest: { signals: [] },
       }));
 
@@ -127,12 +128,12 @@ class Database extends Base {
     }
   }
 
-  public async getFundingPayments(exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
+  public async readFundingPayments(exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
     const documents = await this.fundingPayment.find({ exchange, symbol, time: { $gte: startTime, $lte: endTime } }).sort({ time: 1 });
     return documents.map((document) => ({ time: document.time, rate: document.rate }));
   }
 
-  public async getLatestFundingPaymentTimes(exchange: Exchange, symbol: string, count: number): Promise<number[]> {
+  public async readLatestFundingPaymentTimes(exchange: Exchange, symbol: string, count: number): Promise<number[]> {
     const documents = await this.fundingPayment.find({ exchange, symbol }).sort({ time: -1 }).limit(count);
     return documents.map((document) => document.time);
   }
@@ -152,7 +153,7 @@ class Database extends Base {
     this.log(`Stored ${fundingPayments.length} ${symbol} funding payments`);
   }
 
-  public async getAllUniqueSymbols(): Promise<string[]> {
+  public async readAllUniqueSymbols(): Promise<string[]> {
     try {
       this.log(`Get all unique Symbols`);
       return await this.bar.distinct('symbol').exec();
@@ -174,7 +175,7 @@ class Database extends Base {
 
   // delete bars before a certain time too far in the past
   public async deleteOutdatedBars(): Promise<number | null> {
-    const appConfig: DatabaseMaintenanceState | null = await this.getAppConfig();
+    const appConfig: DatabaseMaintenanceState | null = await this.readAppConfig();
     const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) {
@@ -240,7 +241,7 @@ class Database extends Base {
   }
 
   // single sentiment
-  public async getTweetSentiment(tweetId: number, symbol: string, model: string): Promise<number> {
+  public async readTweetSentiment(tweetId: number, symbol: string, model: string): Promise<number> {
     try {
       const timeline = await this.twitterUserTimeline.findOne({ 'tweets.id': tweetId });
       if (!timeline) return 0;
@@ -284,7 +285,7 @@ class Database extends Base {
     }
   }
 
-  public async getTwitterUserTimeline(userId: string): Promise<TwitterTimeline | null> {
+  public async readTwitterUserTimeline(userId: string): Promise<TwitterTimeline | null> {
     this.log(`Reading Twitter user ${userId}...`);
 
     try {
@@ -342,7 +343,7 @@ class Database extends Base {
     }
   }
 
-  public async getLatestTwitterChangeTime(): Promise<number> {
+  public async readLatestTwitterChangeTime(): Promise<number> {
     const latest = await this.twitterUserTimeline.findOne().sort({ updatedAt: -1 });
 
     if (latest) {
@@ -353,7 +354,7 @@ class Database extends Base {
     }
   }
 
-  public async getAlpacaSymbolsIfUpToDate(): Promise<string[] | null> {
+  public async readAlpacaSymbolsIfUpToDate(): Promise<string[] | null> {
     const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     try {
@@ -382,7 +383,7 @@ class Database extends Base {
     }
   }
 
-  public async getBinanceSymbolsIfUpToDate(): Promise<string[] | null> {
+  public async readBinanceSymbolsIfUpToDate(): Promise<string[] | null> {
     const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     try {
@@ -411,7 +412,7 @@ class Database extends Base {
     }
   }
 
-  public async getCmcTickersIfUpToDate(): Promise<string[] | null> {
+  public async readCmcTickersIfUpToDate(): Promise<string[] | null> {
     const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     try {
@@ -440,7 +441,7 @@ class Database extends Base {
     }
   }
 
-  public async getBarFetchTime(symbol: string, timeframe: string, exchange: Exchange, feed?: AlpacaFeed): Promise<number | undefined> {
+  public async readBarFetchTime(symbol: string, timeframe: string, exchange: Exchange, feed?: AlpacaFeed): Promise<number | undefined> {
     try {
       const document = await this.barFetchTimes.findOne({
         symbol,
@@ -467,12 +468,12 @@ class Database extends Base {
     }
   }
 
-  public async getHadStockSplitCleanup(): Promise<boolean> {
-    const appConfig: DatabaseMaintenanceState | null = await this.getAppConfig();
+  public async readHadStockSplitCleanup(): Promise<boolean> {
+    const appConfig: DatabaseMaintenanceState | null = await this.readAppConfig();
     return appConfig?.hadStockSplitCleanup ?? false;
   }
 
-  public async setHadStockSplitCleanup(): Promise<void> {
+  public async updateHadStockSplitCleanup(): Promise<void> {
     try {
       await this.appConfig.findOneAndUpdate({}, { hadStockSplitCleanup: true }, { upsert: true });
       this.log(`Set stock split cleanup flag`);
@@ -492,7 +493,7 @@ class Database extends Base {
     }
   }
 
-  private async getAppConfig(): Promise<DatabaseMaintenanceState | null> {
+  private async readAppConfig(): Promise<DatabaseMaintenanceState | null> {
     try {
       const appConfig: DatabaseMaintenanceState | null = await this.appConfig.findOne();
       this.log(`Read app config`);

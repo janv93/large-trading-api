@@ -11,6 +11,7 @@ function createBar(prices: BarPrices = { open: 100, high: 100, low: 100, close: 
     times: { open: 0 },
     prices,
     volume: 0,
+    fundingRate: 0,
     backtest: { signals: [] },
   };
 }

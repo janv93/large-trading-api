@@ -21,7 +21,7 @@ import FuturesExchange from './futures-exchange';
 class Kucoin extends FuturesExchange {
   readonly exchange = Exchange.Kucoin;
 
-  public async getLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
+  public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
     const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/allTickers', {
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -38,7 +38,7 @@ class Kucoin extends FuturesExchange {
     }
   }
 
-  public async getBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
+  public async fetchBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
     const baseUrl = 'https://api-futures.kucoin.com/api/v1/kline/query';
 
     const query = {
@@ -89,7 +89,7 @@ class Kucoin extends FuturesExchange {
     const bars: Bar[] = [];
 
     while (true) {
-      const res: Bar[] = await this.getBars(symbol, timeframe, newStartTime + timeframeToMilliseconds(timeframe) * 200, newStartTime);
+      const res: Bar[] = await this.fetchBars(symbol, timeframe, newStartTime + timeframeToMilliseconds(timeframe) * 200, newStartTime);
 
       if (res?.length) {
         bars.push(...res);
@@ -122,7 +122,7 @@ class Kucoin extends FuturesExchange {
    */
   public async initBarsDatabase(symbol: string, timeframe: Timeframe): Promise<Bar[]> {
     const startTime = calcStartTime(timeframe);
-    const dbBars = await database.getBars(symbol, timeframe, this.exchange);
+    const dbBars = await database.readBars(symbol, timeframe, this.exchange);
 
     if (!dbBars?.length) {
       const newBars = await this.getBarsFromStartUntilNow(symbol, startTime, timeframe);
@@ -146,20 +146,20 @@ class Kucoin extends FuturesExchange {
   }
 
   public async long(symbol, quantity, leverage): Promise<any> {
-    const res = await this.createOrder(symbol, 'buy', quantity, leverage);
+    const res = await this.sendOrder(symbol, 'buy', quantity, leverage);
     this.log(res.data);
     this.log('LONG position opened');
     return res;
   }
 
   public async short(symbol, quantity, leverage): Promise<any> {
-    const res = await this.createOrder(symbol, 'sell', quantity, leverage);
+    const res = await this.sendOrder(symbol, 'sell', quantity, leverage);
     this.log(res.data);
     this.log('SHORT position opened');
     return res;
   }
 
-  public closeOrder(symbol: string): Promise<any> {
+  public sendCloseOrder(symbol: string): Promise<any> {
     const mappedSymbol = this.mapSymbol(symbol);
     const now = Date.now();
 
@@ -207,7 +207,7 @@ class Kucoin extends FuturesExchange {
     }
   }
 
-  private createOrder(symbol: string, side: string, quantity: number, leverage: number): Promise<any> {
+  private sendOrder(symbol: string, side: string, quantity: number, leverage: number): Promise<any> {
     const mappedSymbol = this.mapSymbol(symbol);
     const now = Date.now();
 
@@ -257,6 +257,7 @@ class Kucoin extends FuturesExchange {
           close: Number(k[4]),
         },
         volume: Number(k[5]),
+        fundingRate: 0,
         backtest: { signals: [] },
       };
     });
