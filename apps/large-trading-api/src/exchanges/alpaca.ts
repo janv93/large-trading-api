@@ -72,6 +72,7 @@ class Alpaca extends Base {
 
     const query = {
       timeframe: this.mapTimeframe(timeframe),
+      limit: 10000,
       adjustment: 'split',
       ...(feed ? { feed } : {}),
     };

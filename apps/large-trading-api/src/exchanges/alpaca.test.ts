@@ -32,6 +32,27 @@ describe('alpaca bars', () => {
     await expect(alpaca.getBarsFromStartUntilNow('AAPL', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow('bar download failed');
   });
 
+  it('downloads up to 10000 bars per request', async () => {
+    const openTimes: number[] = Array.from({ length: 25_000 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60_000);
+
+    const get = jest.fn(async (url: string) => {
+      const searchParams: URLSearchParams = new URL(url).searchParams;
+      const limit = Number(searchParams.get('limit') ?? 1000);
+      if (limit > 10_000) throw new Error('invalid limit');
+      const firstIndex = Number(searchParams.get('page_token') ?? 0);
+      const page: number[] = openTimes.slice(firstIndex, firstIndex + limit);
+      const nextPageToken: string | null = firstIndex + limit < openTimes.length ? String(firstIndex + limit) : null;
+      const bars = page.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+      return { data: { bars, next_page_token: nextPageToken } };
+    });
+
+    const alpaca: any = createAlpaca(get);
+    const bars: Bar[] = await alpaca.getBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Minute);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(openTimes);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
   it.each([
     [Timeframe._1Month, '1Month', ['2025-12-01T05:00:00Z', '2026-01-01T05:00:00Z'], '2026-02-01T05:00:00Z'],
     [Timeframe._3Months, '3Month', ['2025-07-01T04:00:00Z', '2025-10-01T04:00:00Z'], '2026-01-01T05:00:00Z'],

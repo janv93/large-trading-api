@@ -36,21 +36,14 @@ class Kucoin extends FuturesExchange {
     return response.data.code !== '404000' && !!this.getCheckedData(response);
   }
 
-  public async fetchBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
+  public async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bar[]> {
     const baseUrl = 'https://api-futures.kucoin.com/api/v1/kline/query';
 
     const query = {
       granularity: timeframeToMinutes(timeframe),
       symbol: symbol,
+      from: startTime,
     };
-
-    if (endTime && endTime > 0) {
-      query['to'] = endTime;
-    }
-
-    if (startTime && startTime > 0) {
-      query['from'] = startTime;
-    }
 
     const barUrl = createUrl(baseUrl, query);
 
@@ -66,25 +59,14 @@ class Kucoin extends FuturesExchange {
    */
   public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
     if (!(await this.isValidSymbol(symbol))) throw new Error('Invalid symbol');
-    let newStartTime = startTime;
     const bars: Bar[] = [];
+    let nextStart: number = startTime;
 
     while (true) {
-      const res: Bar[] = await this.fetchBars(symbol, timeframe, newStartTime + timeframeToMilliseconds(timeframe) * 200, newStartTime);
-
-      if (res?.length) {
-        bars.push(...res);
-        const end: number = bars[bars.length - 1].times.open;
-        newStartTime = end + timeframeToMilliseconds(timeframe);
-      } else {
-        newStartTime = newStartTime + timeframeToMilliseconds(timeframe) * 200;
-      }
-
-      const now: number = Date.now();
-
-      if (newStartTime >= now) {
-        break;
-      }
+      const newBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStart);
+      bars.push(...newBars);
+      if (newBars.length < 200) break;
+      nextStart = newBars.at(-1)!.times.open + timeframeToMilliseconds(timeframe);
     }
 
     if (!bars.length) return [];

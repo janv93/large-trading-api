@@ -1,14 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { Timeframe } from '@shared';
+import { Bar, Timeframe } from '@shared';
 
 const existingContract = { code: '200000', data: { symbol: 'XBTUSDTM' } };
+
+const emptyFundingDatabase = {
+  readLatestFundingPaymentTimes: async () => [],
+  writeFundingPayments: async () => undefined,
+  readFundingPayments: async () => [],
+};
+
 let contractAnswer: unknown;
 let barsAnswer: unknown;
 let fundingAnswer: unknown;
+let klineOpenTimes: number[];
+
+function getBarsAnswer(url: string): unknown {
+  const searchParams: URLSearchParams = new URL(url).searchParams;
+  const startTime = Number(searchParams.get('from'));
+  const endTime: number = Math.min(Number(searchParams.get('to') ?? Infinity), Date.now());
+  const page: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= endTime).slice(0, 200);
+  return { code: '200000', data: page.map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
+}
 
 function getAnswer(url: string): unknown {
   if (url.includes('/contracts/')) return contractAnswer;
-  if (url.includes('/kline/')) return barsAnswer;
+  if (url.includes('/kline/')) return barsAnswer ?? getBarsAnswer(url);
   return fundingAnswer;
 }
 
@@ -25,21 +41,33 @@ afterEach(() => {
   jest.dontMock('../data/database');
 });
 
-describe('kucoin errors', () => {
+describe('kucoin', () => {
   let kucoin: any;
 
   beforeEach(() => {
     contractAnswer = existingContract;
-    barsAnswer = { code: '200000', data: [] };
+    barsAnswer = undefined;
+    klineOpenTimes = [];
     fundingAnswer = { code: '200000', data: null };
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
-    jest.doMock('../data/database', () => ({ __esModule: true, default: { readLatestFundingPaymentTimes: async () => [] } }));
+    jest.doMock('../data/database', () => ({ __esModule: true, default: emptyFundingDatabase }));
 
     jest.isolateModules(() => {
       kucoin = require('./kucoin').default;
     });
+  });
+
+  it('downloads every bar since the start in pages of 200 bars', async () => {
+    const hourlyOpenTimes: number[] = Array.from({ length: 450 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60 * 60_000);
+    klineOpenTimes = hourlyOpenTimes.filter((_, index) => index < 300 || index >= 310);
+    jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
+    const bars: Bar[] = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
+    const barRequests: unknown[] = get.mock.calls.filter(([url]) => url.includes('/kline/'));
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
+    expect(barRequests).toHaveLength(3);
   });
 
   it('treats only a contract that does not exist as an invalid symbol', async () => {
