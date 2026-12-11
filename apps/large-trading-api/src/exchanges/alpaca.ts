@@ -7,6 +7,8 @@
   createUrl,
   cutOngoingBar,
   Exchange,
+  getExchangeTimeZone,
+  getTimeZoneOffset,
   isBarOutdated,
   LiveLatestPrice,
   sleep,
@@ -30,7 +32,6 @@ class Alpaca extends Base {
   private recentRequestTimes: number[] = [];
   private lastFetchTime: Map<string, number> = new Map();
   private sessionsByFeed: Map<AlpacaFeed | undefined, AlpacaSession[]> = new Map();
-  private readonly newYorkTimeZone = 'America/New_York';
 
   public async isInSession(feed?: AlpacaFeed): Promise<boolean> {
     const now: number = Date.now();
@@ -266,19 +267,12 @@ class Alpaca extends Base {
   }
 
   private getNewYorkDate(time: number): string {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: this.newYorkTimeZone }).format(time);
+    return new Intl.DateTimeFormat('en-CA', { timeZone: getExchangeTimeZone(this.exchange) }).format(time);
   }
 
   private getNewYorkTimeAsUtc(date: string, time: string): number {
-    return Date.parse(`${date}T${time.slice(0, 2)}:${time.slice(-2)}:00${this.getNewYorkOffset(date)}`);
-  }
-
-  private getNewYorkOffset(date: string): string {
-    const timeZoneName: string = new Intl.DateTimeFormat('en-US', { timeZone: this.newYorkTimeZone, timeZoneName: 'longOffset' })
-      .formatToParts(Date.parse(`${date}T12:00:00Z`))
-      .find((part: Intl.DateTimeFormatPart) => part.type === 'timeZoneName')!.value;
-
-    return timeZoneName.replace('GMT', '');
+    const localTime: number = Date.parse(`${date}T${time.slice(0, 2)}:${time.slice(-2)}:00Z`);
+    return localTime - getTimeZoneOffset(Date.parse(`${date}T12:00:00Z`), getExchangeTimeZone(this.exchange));
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any, feed?: AlpacaFeed): Bar[] {

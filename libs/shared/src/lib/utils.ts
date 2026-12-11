@@ -1,5 +1,7 @@
 ﻿import { cloneDeep } from 'lodash';
-import { BacktestSignal, Bar, Signal, TickerMetrics, Timeframe } from './interfaces/shared.interfaces';
+import { BacktestSignal, Bar, Exchange, Signal, TickerMetrics, Timeframe } from './interfaces/shared.interfaces';
+
+const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 
 export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
   return { ...signal, uniqueIdentifier: JSON.stringify(signal.uniqueIdentifier) };
@@ -25,7 +27,51 @@ export function timeframeToMilliseconds(timeframe: Timeframe): number {
   }
 }
 
-export function calcBarEndTime(openTime: number, timeframe: Timeframe): number {
+export function calcBarEndTime(openTime: number, timeframe: Timeframe, exchange: Exchange): number {
+  const unit: string = timeframe.slice(-1);
+  if (unit === 'm' || unit === 'h') return openTime + timeframeToMilliseconds(timeframe);
+
+  const timeZone: string = getExchangeTimeZone(exchange);
+  const openOffset: number = getTimeZoneOffset(openTime, timeZone);
+  const localEndTime: number = calcCalendarEndTime(openTime + openOffset, timeframe);
+  return localEndTime - getTimeZoneOffset(localEndTime - openOffset, timeZone);
+}
+
+export function getExchangeTimeZone(exchange: Exchange): string {
+  switch (exchange) {
+    case Exchange.Alpaca:
+      return 'America/New_York';
+    case Exchange.Binance:
+    case Exchange.Kucoin:
+      return 'UTC';
+  }
+}
+
+export function getTimeZoneOffset(time: number, timeZone: string): number {
+  const parts: Intl.DateTimeFormatPart[] = getDateTimeFormat(timeZone).formatToParts(time);
+  const local: Record<string, number> = Object.fromEntries(parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]));
+  const localTime: number = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
+  return localTime - Math.floor(time / 60_000) * 60_000;
+}
+
+function getDateTimeFormat(timeZone: string): Intl.DateTimeFormat {
+  const dateTimeFormat: Intl.DateTimeFormat =
+    dateTimeFormats.get(timeZone) ??
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+    });
+
+  dateTimeFormats.set(timeZone, dateTimeFormat);
+  return dateTimeFormat;
+}
+
+function calcCalendarEndTime(openTime: number, timeframe: Timeframe): number {
   if (!timeframe.endsWith('M')) return openTime + timeframeToMilliseconds(timeframe);
   const endDate = new Date(openTime);
   endDate.setUTCMonth(endDate.getUTCMonth() + Number(timeframe.slice(0, -1)));
@@ -145,7 +191,7 @@ export function cutOngoingBar(bars: Bar[]): Bar[] {
   if (!bars.length) return bars;
   const last: Bar = bars[bars.length - 1];
 
-  if (calcBarEndTime(last.times.open, last.timeframe) > Date.now()) {
+  if (calcBarEndTime(last.times.open, last.timeframe, last.exchange) > Date.now()) {
     return bars.slice(0, -1);
   }
 

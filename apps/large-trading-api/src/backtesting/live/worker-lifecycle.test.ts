@@ -1233,20 +1233,55 @@ describe('live worker lifecycle', () => {
   });
 
   it.each([
-    [Timeframe._1Week, Date.UTC(2026, 10, 30), Date.UTC(2026, 11, 10), Date.UTC(2026, 11, 7), Date.UTC(2026, 11, 14)],
-    [Timeframe._1Month, Date.UTC(2026, 0, 1), Date.UTC(2026, 1, 15), Date.UTC(2026, 1, 1), Date.UTC(2026, 2, 1)],
-  ])('opens and closes a %s bar when the exchange does', async (timeframe, completedOpenTime, tickTime, openTime, closeTime) => {
-    const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
-    await lifecycle.addCompletedBars([{ ...createBar(completedOpenTime, 10), timeframe }]);
-    const now = jest.spyOn(Date, 'now');
+    [Exchange.Binance, Timeframe._1Week, Date.UTC(2026, 10, 30), Date.UTC(2026, 11, 10), Date.UTC(2026, 11, 7), Date.UTC(2026, 11, 14)],
+    [Exchange.Binance, Timeframe._1Month, Date.UTC(2026, 0, 1), Date.UTC(2026, 1, 15), Date.UTC(2026, 1, 1), Date.UTC(2026, 2, 1)],
+    [
+      Exchange.Alpaca,
+      Timeframe._1Day,
+      Date.UTC(2026, 2, 6, 5),
+      Date.UTC(2026, 2, 9, 14),
+      Date.UTC(2026, 2, 9, 4),
+      Date.UTC(2026, 2, 10, 4),
+    ],
+    [
+      Exchange.Alpaca,
+      Timeframe._1Day,
+      Date.UTC(2026, 9, 30, 4),
+      Date.UTC(2026, 10, 2, 15),
+      Date.UTC(2026, 10, 2, 5),
+      Date.UTC(2026, 10, 3, 5),
+    ],
+    [
+      Exchange.Alpaca,
+      Timeframe._1Week,
+      Date.UTC(2026, 2, 2, 5),
+      Date.UTC(2026, 2, 10, 14),
+      Date.UTC(2026, 2, 9, 4),
+      Date.UTC(2026, 2, 16, 4),
+    ],
+    [
+      Exchange.Alpaca,
+      Timeframe._1Week,
+      Date.UTC(2026, 9, 26, 4),
+      Date.UTC(2026, 10, 3, 15),
+      Date.UTC(2026, 10, 2, 5),
+      Date.UTC(2026, 10, 9, 5),
+    ],
+  ])(
+    'opens and closes a %s %s bar when the exchange does',
+    async (exchange, timeframe, completedOpenTime, tickTime, openTime, closeTime) => {
+      const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
+      await lifecycle.addCompletedBars([{ ...createBar(completedOpenTime, 10), exchange, timeframe }]);
+      const now = jest.spyOn(Date, 'now');
 
-    expect((await lifecycle.processTick(11, tickTime)).times.open).toBe(openTime);
+      expect((await lifecycle.processTick(11, tickTime)).times.open).toBe(openTime);
 
-    now.mockReturnValue(closeTime - 1);
-    expect(lifecycle.finalizeBar()).toBeUndefined();
-    now.mockReturnValue(closeTime);
-    expect(lifecycle.finalizeBar()).toBeDefined();
-  });
+      now.mockReturnValue(closeTime - 1);
+      expect(lifecycle.finalizeBar()).toBeUndefined();
+      now.mockReturnValue(closeTime);
+      expect(lifecycle.finalizeBar()).toBeDefined();
+    },
+  );
 
   it.each([
     ['ema', () => new Ema(), { periodOpen: 5, periodClose: 8 }],

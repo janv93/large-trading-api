@@ -104,7 +104,8 @@ export default class LiveWorkerLifecycle {
   }
 
   private calcEndTime(openTime: number): number {
-    return calcBarEndTime(openTime, this.bars.at(-1)!.timeframe);
+    const lastBar: Bar = this.bars.at(-1)!;
+    return calcBarEndTime(openTime, lastBar.timeframe, lastBar.exchange);
   }
 
   private updateObservedPrices(price: number): void {
