@@ -1267,6 +1267,14 @@ describe('live worker lifecycle', () => {
       Date.UTC(2026, 10, 2, 5),
       Date.UTC(2026, 10, 9, 5),
     ],
+    [
+      Exchange.Alpaca,
+      Timeframe._1Month,
+      Date.UTC(2026, 1, 1, 5),
+      Date.UTC(2026, 2, 16, 14),
+      Date.UTC(2026, 2, 1, 5),
+      Date.UTC(2026, 3, 1, 4),
+    ],
   ])(
     'opens and closes a %s %s bar when the exchange does',
     async (exchange, timeframe, completedOpenTime, tickTime, openTime, closeTime) => {

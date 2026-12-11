@@ -312,6 +312,8 @@ class Alpaca extends Base {
         return amount + 'Day';
       case 'w':
         return amount + 'Week';
+      case 'M':
+        return amount + 'Month';
       default:
         throw `Invalid timeframe ${timeframe}`;
     }
