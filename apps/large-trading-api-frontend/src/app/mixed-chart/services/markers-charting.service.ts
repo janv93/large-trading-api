@@ -3,6 +3,7 @@
   Bar,
   ChartCompactCircleMarker,
   ChartTrendLineSegment,
+  isCloseSignal,
   LinearFunction,
   PivotPoint,
   PivotPointSide,
@@ -223,7 +224,7 @@ export class MarkersChartingService {
       isMix)!;
 
     const totalSize: number = backtestSignals.reduce((acc: number, s: BacktestSignal) => {
-      return this.isCloseSignal(s.signal) ? acc : acc + s.size!;
+      return isCloseSignal(s.signal) ? acc : acc + s.size!;
     }, 0);
 
     return {
@@ -245,10 +246,5 @@ export class MarkersChartingService {
       shape: pivotPoint.side === PivotPointSide.High ? 'arrowDown' : 'arrowUp',
       text: pivotPoint.marketStructure ?? 'PP',
     };
-  }
-
-  private isCloseSignal(signal?: Signal): boolean {
-    if (!signal) return false;
-    return [Signal.Close, Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].includes(signal);
   }
 }

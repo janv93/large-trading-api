@@ -1,12 +1,12 @@
 ﻿import { Injectable } from '@angular/core';
-import { BacktestSignal, Bar, ChartBacktestStats, Signal, getBarProfit } from '@shared';
+import { BacktestSignal, Bar, ChartBacktestStats, getBarProfit, isCloseSignal } from '@shared';
 
 @Injectable({ providedIn: 'root' })
 export class StatsService {
   public calcStats(bars: Bar[], finalProfit: number, includeTradingCosts: boolean): ChartBacktestStats {
     const tradesCount: number = bars.reduce((acc: number, bar: Bar) => {
       const backtestSignals: BacktestSignal[] = bar.backtest.signals;
-      return acc + backtestSignals.filter((s: BacktestSignal) => !this.isCloseSignal(s.signal)).length;
+      return acc + backtestSignals.filter((s: BacktestSignal) => !isCloseSignal(s.signal)).length;
     }, 0);
 
     return {
@@ -42,10 +42,5 @@ export class StatsService {
     });
 
     return maxDrawback;
-  }
-
-  private isCloseSignal(signal?: Signal): boolean {
-    if (!signal) return false;
-    return [Signal.Close, Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].includes(signal);
   }
 }
