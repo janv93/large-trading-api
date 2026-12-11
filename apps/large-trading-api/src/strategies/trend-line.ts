@@ -31,22 +31,14 @@ export default class TrendLineBreakthrough extends Base {
       const sl: number = averagePriceChange * 2;
 
       if (position === TrendLinePosition.Above) {
-        this.openBuyPosition(bar, trendLine, score, entryPrice, tp, sl, percentOfProfit);
+        this.openBuyPosition(bar, score, entryPrice, tp, sl, percentOfProfit);
       } else if (position === TrendLinePosition.Below) {
-        this.openSellPosition(bar, trendLine, score, entryPrice, tp, sl, percentOfProfit);
+        this.openSellPosition(bar, score, entryPrice, tp, sl, percentOfProfit);
       }
     });
   }
 
-  private openBuyPosition(
-    bar: Bar,
-    trendLine: TrendLine,
-    score: number,
-    entryPrice: number,
-    tp: number,
-    sl: number,
-    percentOfProfit: number,
-  ): void {
+  private openBuyPosition(bar: Bar, score: number, entryPrice: number, tp: number, sl: number, percentOfProfit: number): void {
     const signals: BacktestSignal[] = bar.backtest.signals;
 
     signals.push({
@@ -70,15 +62,7 @@ export default class TrendLineBreakthrough extends Base {
     });
   }
 
-  private openSellPosition(
-    bar: Bar,
-    trendLine: TrendLine,
-    score: number,
-    entryPrice: number,
-    tp: number,
-    sl: number,
-    percentOfProfit: number,
-  ): void {
+  private openSellPosition(bar: Bar, score: number, entryPrice: number, tp: number, sl: number, percentOfProfit: number): void {
     const signals: BacktestSignal[] = bar.backtest.signals;
 
     signals.push({

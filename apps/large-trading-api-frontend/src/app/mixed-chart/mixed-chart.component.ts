@@ -31,7 +31,6 @@ import {
   Time,
   UTCTimestamp,
 } from 'lightweight-charts';
-import { BaseComponent } from '../base-component';
 import { isMultiConfig } from '../chart-config/chart-config';
 import { drawChangedPoints } from './draw-changed-points';
 import { CompactCirclePrimitive } from './primitives/compact-circle-primitive';
@@ -47,7 +46,7 @@ import { StatsService } from './services/stats.service';
   styleUrls: ['./mixed-chart.component.scss'],
   standalone: false,
 })
-export class MixedChartComponent extends BaseComponent implements OnInit, OnChanges, OnDestroy {
+export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
   @ViewChild('container') containerRef: ElementRef;
   @ViewChild('legend') legend: ElementRef;
   @Input() bars: Bar[];
@@ -88,9 +87,7 @@ export class MixedChartComponent extends BaseComponent implements OnInit, OnChan
   constructor(
     public statsService: StatsService,
     @Inject(Renderer2) private renderer: Renderer2,
-  ) {
-    super();
-  }
+  ) {}
 
   public get isMulti(): boolean {
     return isMultiConfig(this.config);

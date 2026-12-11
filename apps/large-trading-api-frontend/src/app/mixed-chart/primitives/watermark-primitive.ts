@@ -1,7 +1,5 @@
 import {
   ISeriesPrimitive,
-  ISeriesApi,
-  IChartApiBase,
   IPrimitivePaneView,
   IPrimitivePaneRenderer,
   PrimitivePaneViewZOrder,
@@ -67,8 +65,6 @@ class WatermarkPaneView implements IPrimitivePaneView {
 }
 
 export class WatermarkPrimitive implements ISeriesPrimitive<Time> {
-  private _chart: IChartApiBase<Time> | null = null;
-  private _series: ISeriesApi<SeriesType, Time> | null = null;
   private _requestUpdate: (() => void) | null = null;
   private _paneView = new WatermarkPaneView();
   private _image: HTMLImageElement | null = null;
@@ -76,14 +72,10 @@ export class WatermarkPrimitive implements ISeriesPrimitive<Time> {
   private _isMulti = false;
 
   attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
-    this._chart = param.chart;
-    this._series = param.series;
     this._requestUpdate = param.requestUpdate;
   }
 
   detached(): void {
-    this._chart = null;
-    this._series = null;
     this._requestUpdate = null;
   }
 

@@ -17,12 +17,4 @@ export class LinearFunction {
   public getY(x: number): number {
     return this.m * x + this.b;
   }
-
-  public isPointOnLine(x: number, y: number, tolerance?: number): boolean {
-    if (tolerance !== undefined) {
-      return this.m * x + this.b > y * (1 - tolerance) && this.m * x + this.b < y * (1 + tolerance);
-    }
-
-    return this.m * x + this.b === y;
-  }
 }
