@@ -6,7 +6,6 @@
   "scripts": {
     "build": "npm run remove:dist && tsc --noEmit && node build.mjs",
     "start": "npm run build && node --enable-source-maps --max-old-space-size=16384 ../../dist/apps/large-trading-api/app.js",
-    "start:board": "rm -rf log && python -m webbrowser http://localhost:6006/ && tensorboard --logdir=log",
     "test": "jest",
     "remove:dist": "rm -rf ../../dist/apps/large-trading-api",
     "lint": "npx eslint \"**/*.ts\"",
@@ -36,7 +35,6 @@
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "axios": "^1.18.1",
-    "body-parser": "^1.20.6",
     "btoa": "^1.2.1",
     "compression": "^1.8.1",
     "config": "^5.0.0",

@@ -5,9 +5,6 @@
     "resolveJsonModule": true,
     "rootDir": "../..",
     "paths": {
-      "@large-trading-api/shared": [
-        "../../libs/shared/src/index.ts"
-      ],
       "@shared": [
         "../../libs/shared/src/index.ts"
       ]

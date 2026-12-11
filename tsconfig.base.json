@@ -13,11 +13,6 @@
       "es2020",
       "dom"
     ],
-    "baseUrl": ".",
-    "paths": {
-      "@large-trading-api/shared": [
-        "libs/shared/src/index.ts"
-      ]
-    }
+    "baseUrl": "."
   }
 }

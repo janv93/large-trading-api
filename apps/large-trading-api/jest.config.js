@@ -18,6 +18,5 @@ module.exports = {
   },
   moduleNameMapper: {
     '^@shared$': '<rootDir>/../../libs/shared/src/index.ts',
-    '^@large-trading-api/shared$': '<rootDir>/../../libs/shared/src/index.ts',
   },
 };

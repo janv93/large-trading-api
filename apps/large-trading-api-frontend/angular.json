@@ -42,10 +42,6 @@
             "scripts": [
               "node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"
             ],
-            "allowedCommonJsDependencies": [
-              "apexcharts",
-              "deepmerge"
-            ],
             "browser": "src/main/main.ts"
           },
           "configurations": {
