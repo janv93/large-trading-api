@@ -275,7 +275,7 @@ class Kucoin extends FuturesExchange {
   }
 
   private getCheckedData(response: AxiosResponse): any {
-    if (response.data.code !== '200000') throw new Error(`${response.data.code} ${response.data.msg}`);
+    if (response.data.code !== '200000') throw new Error(response.data.msg);
     return response.data.data;
   }
 }

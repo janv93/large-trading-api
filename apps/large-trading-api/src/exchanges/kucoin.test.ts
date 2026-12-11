@@ -65,9 +65,7 @@ describe('kucoin errors', () => {
   it('fails when the exchange reports an error inside a successful answer for bars', async () => {
     barsAnswer = { code: '400100', msg: 'Parameter error' };
 
-    await expect(kucoin.getBarsFromStartUntilNow('XBTUSDTM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow(
-      '400100 Parameter error',
-    );
+    await expect(kucoin.getBarsFromStartUntilNow('XBTUSDTM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow(/^Parameter error$/);
   });
 
   it('fails when the exchange reports an error inside a successful answer for funding', async () => {
@@ -75,7 +73,7 @@ describe('kucoin errors', () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 8, 1) });
 
     await expect(kucoin.getFundingRate('XBTUSDTM', Date.UTC(2026, 2, 1, 8), Timeframe._1Minute)).rejects.toThrow(
-      '404000 This contract does not exist.',
+      /^This contract does not exist\.$/,
     );
   });
 });

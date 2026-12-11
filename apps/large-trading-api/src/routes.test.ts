@@ -46,9 +46,7 @@ describe('routes', () => {
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes(binance, {});
 
-    await expect(runBacktest(routes, Exchange.Binance, 'BTCUSDX')).rejects.toThrow(
-      'BINANCE BTCUSDX: {"code":-1121,"msg":"Invalid symbol."}',
-    );
+    await expect(runBacktest(routes, Exchange.Binance, 'BTCUSDX')).rejects.toThrow('BINANCE BTCUSDX: Invalid symbol.');
   });
 
   it('fails for a symbol without bars instead of leaving it out', async () => {

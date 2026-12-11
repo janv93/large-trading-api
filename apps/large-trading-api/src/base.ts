@@ -38,7 +38,8 @@ export default class Base {
   }
 
   protected getErrorMessage(err: any): string {
-    if (err.response?.data) return JSON.stringify(err.response.data);
+    const data: any = err.response?.data;
+    if (data) return data.msg ?? data.message ?? JSON.stringify(data);
     return err instanceof Error ? err.message : String(err);
   }
 
