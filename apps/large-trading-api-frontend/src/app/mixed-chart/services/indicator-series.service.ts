@@ -16,6 +16,7 @@ export class IndicatorSeriesService {
   private rsiHovered: boolean = false;
   private atrSeries: ISeriesApi<'Line'> | undefined;
   private macdHistogramSeries: ISeriesApi<'Baseline'> | undefined;
+  private isVisible: boolean = true;
 
   public draw(chart: IChartApi, bars: Bar[]): void {
     const { emaPeriods, smaPeriods, hasRsi, hasAtr, hasMacd, hasBb }: ChartIndicatorPresence = this.getIndicatorPresence(bars);
@@ -178,6 +179,8 @@ export class IndicatorSeriesService {
       const data: LineData[] = bars.map((bar: Bar) => this.getLineData(bar, getValue(bar))).filter((point) => point !== undefined);
       series.setData(data);
     });
+
+    this.applyVisibility();
   }
 
   public drawChangedBars(chart: IChartApi, drawnBars: Bar[], bars: Bar[], changedIndices: number[]): void {
@@ -204,8 +207,9 @@ export class IndicatorSeriesService {
     );
   }
 
-  public setVisible(visible: boolean): void {
-    this.forEachSeries((series) => series.applyOptions({ visible }));
+  public setVisible(isVisible: boolean): void {
+    this.isVisible = isVisible;
+    this.applyVisibility();
   }
 
   public getLegendValues(param: MouseEventParams<Time>): { label: string; value: string }[] {
@@ -245,6 +249,10 @@ export class IndicatorSeriesService {
     }
 
     return values;
+  }
+
+  private applyVisibility(): void {
+    this.forEachSeries((series) => series.applyOptions({ visible: this.isVisible }));
   }
 
   private getIndicatorPresence(bars: Bar[]): ChartIndicatorPresence {
