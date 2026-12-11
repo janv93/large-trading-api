@@ -8,7 +8,9 @@
 <div class="app-content">
   @if (loadingService.loading()) {
     <div class="h-100 d-flex flex-column align-items-center justify-content-center">
-      <loader></loader>
+      @if (!loadingService.isError()) {
+        <loader></loader>
+      }
       <div class="d-flex mt-5 mb-5">
         <h2 class="d-inline-block">{{ loadingService.loadingText() }}</h2>
         <code class="d-inline-block ms-5 fs-3" [class.error-text]="loadingService.isError()">{{ loadingService.loadingTextInfo() }}</code>
