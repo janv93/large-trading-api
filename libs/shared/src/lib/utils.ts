@@ -47,6 +47,22 @@ export function getExchangeTimeZone(exchange: Exchange): string {
   }
 }
 
+export function getExchangeTimeframes(exchange: Exchange): Timeframe[] {
+  const unsupportedTimeframes: Timeframe[] = getUnsupportedTimeframes(exchange);
+  return Object.values(Timeframe).filter((timeframe: Timeframe) => !unsupportedTimeframes.includes(timeframe));
+}
+
+function getUnsupportedTimeframes(exchange: Exchange): Timeframe[] {
+  switch (exchange) {
+    case Exchange.Alpaca:
+      return [Timeframe._3Days];
+    case Exchange.Binance:
+      return [Timeframe._3Months, Timeframe._6Months];
+    case Exchange.Kucoin:
+      return [Timeframe._6Hours, Timeframe._3Days, Timeframe._3Months, Timeframe._6Months];
+  }
+}
+
 export function getTimeZoneOffset(time: number, timeZone: string): number {
   const parts: Intl.DateTimeFormatPart[] = getDateTimeFormat(timeZone).formatToParts(time);
   const local: Record<string, number> = Object.fromEntries(parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]));

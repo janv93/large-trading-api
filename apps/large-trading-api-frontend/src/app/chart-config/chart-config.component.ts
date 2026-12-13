@@ -1,5 +1,5 @@
 import { Component, ElementRef, input, OnChanges, OnInit, output, SimpleChanges, ViewChild } from '@angular/core';
-import { AlpacaFeed, ChartConfig, Exchange, ExchangeSymbol, Strategy, Timeframe } from '@shared';
+import { AlpacaFeed, ChartConfig, Exchange, ExchangeSymbol, getExchangeTimeframes, Strategy, Timeframe } from '@shared';
 import { copyChartConfig, normalizeChartConfig } from './chart-config';
 
 @Component({
@@ -16,7 +16,6 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly stopRequested = output<void>();
   public config: ChartConfig;
 
-  public readonly timeframes = Object.values(Timeframe);
   public readonly strategies = Object.values(Strategy).sort((a, b) => a.localeCompare(b));
   public readonly exchanges = Object.values(Exchange).sort((a, b) => a.localeCompare(b));
 
@@ -40,10 +39,21 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     });
   }
 
-  public get canRun(): boolean {
-    return (
-      this.config.autoSymbols || (this.config.symbols.length > 0 && this.config.symbols.every((item) => item.symbol.trim().length > 0))
+  public get timeframes(): Timeframe[] {
+    const exchanges: Exchange[] = this.config.autoSymbols
+      ? [Exchange.Alpaca, Exchange.Binance]
+      : this.config.symbols.map((item: ExchangeSymbol) => item.exchange);
+
+    return Object.values(Timeframe).filter((timeframe: Timeframe) =>
+      exchanges.every((exchange: Exchange) => getExchangeTimeframes(exchange).includes(timeframe)),
     );
+  }
+
+  public get canRun(): boolean {
+    const hasSymbols: boolean =
+      this.config.autoSymbols || (this.config.symbols.length > 0 && this.config.symbols.every((item) => item.symbol.trim().length > 0));
+
+    return hasSymbols && this.timeframes.includes(this.config.timeframe);
   }
 
   public addSymbol(): void {
