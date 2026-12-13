@@ -1,6 +1,15 @@
 <div class="config-bar">
   <fieldset class="config-fields" [disabled]="disabled()" (keydown.enter)="runOnEnter($event)">
     <label>
+      <span>strategy</span>
+      <select [(ngModel)]="config.strategy">
+        @for (strategy of strategies; track strategy) {
+          <option [ngValue]="strategy">{{ strategy }}</option>
+        }
+      </select>
+    </label>
+
+    <label>
       <span>timeframe</span>
       <select [(ngModel)]="config.timeframe">
         @for (timeframe of timeframes; track timeframe) {
@@ -17,15 +26,6 @@
     <label>
       <span>commission</span>
       <input type="number" min="0" step="0.0001" [(ngModel)]="config.commission" />
-    </label>
-
-    <label>
-      <span>main</span>
-      <select [(ngModel)]="config.strategy">
-        @for (strategy of strategies; track strategy) {
-          <option [ngValue]="strategy">{{ strategy }}</option>
-        }
-      </select>
     </label>
 
     @if (!config.live) {
