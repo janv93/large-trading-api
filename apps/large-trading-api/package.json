@@ -35,7 +35,6 @@
     "@types/compression": "^1.8.1",
     "@types/express": "^5.0.6",
     "axios": "^1.18.1",
-    "btoa": "^1.2.1",
     "compression": "^1.8.1",
     "config": "^5.0.0",
     "deepmerge": "^4.3.1",
