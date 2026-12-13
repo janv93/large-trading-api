@@ -18,6 +18,9 @@ export default class Logger {
     cyan: '\x1b[36m',
     white: '\x1b[37m',
     orange: '\x1b[38;5;208m',
+    purple: '\x1b[38;5;141m',
+    lightBlue: '\x1b[38;5;39m',
+    teal: '\x1b[38;5;36m',
     reset: '\x1b[0m',
   };
 
@@ -91,14 +94,17 @@ export default class Logger {
         color = this.colors.green;
         break;
       case 'Alpaca':
-        color = this.colors.orange;
+        color = this.colors.purple;
         break;
       case 'Backtester':
         color = this.colors.cyan;
         break;
-      // crypto
       case 'Binance':
+        color = this.colors.lightBlue;
+        break;
       case 'Kucoin':
+        color = this.colors.teal;
+        break;
       case 'Coinmarketcap':
         color = this.colors.yellow;
         break;
