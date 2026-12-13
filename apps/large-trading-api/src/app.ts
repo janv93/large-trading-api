@@ -48,7 +48,7 @@ class App extends Base {
     this.app.use(compression());
     this.app.use(express.json({ limit: '50mb' }));
 
-    this.app.use((req: Request, res: Response, next: NextFunction) => {
+    this.app.use((_req: Request, res: Response, next: NextFunction) => {
       res.header('Access-Control-Allow-Origin', '*');
       res.header('Access-Control-Allow-Methods', 'GET,PUT,POST,DELETE');
       res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');

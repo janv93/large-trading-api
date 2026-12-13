@@ -20,12 +20,16 @@ let fundingPublishDelayMs = 0;
 let isFundingUnavailable = false;
 let isBarsUnavailable = false;
 
-const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown }> => {
+const exchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
+
+const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
+  if (url.includes('/exchangeInfo')) return { data: exchangeInfo, headers: {} };
+
   if (config) {
     if (isFundingUnavailable) throw new Error('funding download failed');
     const { startTime, endTime } = config.params;
     const publishedEntries = fundingEntries.filter((entry) => entry.fundingTime + fundingPublishDelayMs <= Date.now());
-    return { data: publishedEntries.filter((entry) => entry.fundingTime >= startTime && entry.fundingTime <= endTime) };
+    return { data: publishedEntries.filter((entry) => entry.fundingTime >= startTime && entry.fundingTime <= endTime), headers: {} };
   }
 
   if (isBarsUnavailable) throw new Error('bar download failed');
@@ -33,7 +37,7 @@ const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown }
   const startTime = Number(searchParams.get('startTime'));
   const openedBars: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= Date.now());
   const page: number[] = openedBars.slice(0, Number(searchParams.get('limit')));
-  return { data: page.map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]) };
+  return { data: page.map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]), headers: {} };
 });
 
 function getFundingRequestRanges(): number[][] {
@@ -45,14 +49,14 @@ function createFundingDatabase(): any {
   const storedPayments: FundingPayment[] = [];
 
   return {
-    readFundingPayments: async (exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> =>
+    readFundingPayments: async (_exchange: Exchange, _symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> =>
       storedPayments.filter((payment: FundingPayment) => payment.time >= startTime && payment.time <= endTime),
-    readLatestFundingPaymentTimes: async (exchange: Exchange, symbol: string, count: number): Promise<number[]> =>
+    readLatestFundingPaymentTimes: async (_exchange: Exchange, _symbol: string, count: number): Promise<number[]> =>
       storedPayments
         .slice(-count)
         .map((payment: FundingPayment) => payment.time)
         .reverse(),
-    writeFundingPayments: async (exchange: Exchange, symbol: string, payments: FundingPayment[]): Promise<void> => {
+    writeFundingPayments: async (_exchange: Exchange, _symbol: string, payments: FundingPayment[]): Promise<void> => {
       storedPayments.push(...payments);
     },
   };
@@ -197,7 +201,11 @@ describe('binance pairs', () => {
       { symbol: 'JUPUSDT', contractType: 'PERPETUAL', status: 'TRADING', quoteAsset: 'USDT' },
     ];
 
-    const exchangeInfoGet = jest.fn<(url: string) => Promise<{ data: unknown }>>(async () => ({ data: { symbols: futures } }));
+    const exchangeInfoGet = jest.fn<(url: string) => Promise<{ data: unknown; headers: unknown }>>(async () => ({
+      data: { ...exchangeInfo, symbols: futures },
+      headers: {},
+    }));
+
     const updateBinanceSymbols = jest.fn<(symbols: string[]) => Promise<void>>(async () => undefined);
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.doMock('axios', () => ({ __esModule: true, default: { get: exchangeInfoGet } }));

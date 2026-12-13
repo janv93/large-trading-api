@@ -11,13 +11,14 @@
   getTimeZoneOffset,
   isBarOutdated,
   LiveLatestPrice,
-  sleep,
+  RateLimitBudgetReport,
   Timeframe,
   timestampsToDateRange,
 } from '@shared';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import Base from '../base';
 import database from '../data/database';
+import RateLimiter from './rate-limiter';
 
 class Alpaca extends Base {
   readonly exchange = Exchange.Alpaca;
@@ -28,8 +29,16 @@ class Alpaca extends Base {
     baseUrlv2: 'https://data.alpaca.markets/v2',
   };
 
-  private rateLimitPerMinute = 190;
-  private recentRequestTimes: number[] = [];
+  private readonly marketDataRateLimiter = new RateLimiter(
+    (response: AxiosResponse) => this.getBudgetReport(response),
+    () => this.log('Rate limit reached, waiting'),
+  );
+
+  private readonly tradingRateLimiter = new RateLimiter(
+    (response: AxiosResponse) => this.getBudgetReport(response),
+    () => this.log('Trading rate limit reached, waiting'),
+  );
+
   private lastFetchTime: Map<string, number> = new Map();
   private sessionsByFeed: Map<AlpacaFeed | undefined, AlpacaSession[]> = new Map();
 
@@ -48,13 +57,13 @@ class Alpaca extends Base {
     feed: AlpacaFeed | undefined,
     timeoutMs: number,
   ): Promise<Map<string, LiveLatestPrice>> {
-    await this.waitIfRateLimitReached();
-
-    const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlv2}/stocks/trades/latest`, {
-      ...this.getRequestOptions(),
-      params: { symbols: symbols.join(','), ...(feed ? { feed } : {}) },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
+      axios.get(`${this.baseUrls.baseUrlv2}/stocks/trades/latest`, {
+        ...this.getRequestOptions(),
+        params: { symbols: symbols.join(','), ...(feed ? { feed } : {}) },
+        signal: AbortSignal.timeout(timeoutMs),
+      }),
+    );
 
     return new Map(
       Object.entries(response.data.trades).map(([symbol, trade]: [string, any]) => [symbol, { price: trade.p, time: Date.parse(trade.t) }]),
@@ -88,9 +97,8 @@ class Alpaca extends Base {
     const finalUrl: string = createUrl(url, query);
     this.log('GET ' + finalUrl);
 
-    await this.waitIfRateLimitReached();
     const options: AxiosRequestConfig = this.getRequestOptions();
-    const res: AxiosResponse = await axios.get(finalUrl, options);
+    const res: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(finalUrl, options));
     if (!res.data?.bars) return { nextPageToken: '', bars: [] };
     const bars = cutOngoingBar(this.mapBars(symbol, timeframe, res.data.bars, feed));
     return { nextPageToken: res.data.next_page_token, bars };
@@ -155,7 +163,7 @@ class Alpaca extends Base {
     const query = { top };
     const finalUrl: string = createUrl(url, query);
     const options: AxiosRequestConfig = this.getRequestOptions();
-    const res: AxiosResponse = await axios.get(finalUrl, options);
+    const res: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(finalUrl, options));
     const mostActiveSymbols: string[] = res.data.most_actives.map((m) => m.symbol);
     await database.updateAlpacaSymbols(mostActiveSymbols);
     return mostActiveSymbols;
@@ -220,7 +228,7 @@ class Alpaca extends Base {
 
     const finalUrl: string = createUrl(url, query);
     const options: AxiosRequestConfig = this.getRequestOptions();
-    const res: AxiosResponse = await axios.get(finalUrl, options);
+    const res: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(finalUrl, options));
     const allSplits: any[] = [...(res.data.corporate_actions.forward_splits || []), ...(res.data.corporate_actions.reverse_splits || [])];
     const symbolsWithSplits: string[] = allSplits.map((split) => split.symbol);
     const uniqueSymbolsWithSplits: string[] = Array.from(new Set(symbolsWithSplits));
@@ -244,8 +252,9 @@ class Alpaca extends Base {
       end: this.getNewYorkDate(Date.now() + 14 * 24 * 60 * 60 * 1000),
     };
 
-    await this.waitIfRateLimitReached();
-    const response: AxiosResponse = await axios.get(`${this.baseUrls.baseUrlDatav2}/calendar`, { ...this.getRequestOptions(), params });
+    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () =>
+      axios.get(`${this.baseUrls.baseUrlDatav2}/calendar`, { ...this.getRequestOptions(), params }),
+    );
 
     return response.data.map((tradingDay: any) => (feed === AlpacaFeed.Iex ? this.getIexSession(tradingDay) : this.getSession(tradingDay)));
   }
@@ -320,19 +329,12 @@ class Alpaca extends Base {
     }
   }
 
-  private async waitIfRateLimitReached(): Promise<void> {
-    const requestTime: number = this.getNextRequestTime();
-    this.recentRequestTimes = [...this.recentRequestTimes, requestTime].slice(-this.rateLimitPerMinute);
-
-    if (requestTime > Date.now()) {
-      this.log('Rate limit reached, waiting');
-      await sleep(requestTime - Date.now());
-    }
-  }
-
-  private getNextRequestTime(): number {
-    if (this.recentRequestTimes.length < this.rateLimitPerMinute) return Date.now();
-    return Math.max(Date.now(), this.recentRequestTimes[0] + 60_000);
+  private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {
+    const remainingWeight: string | undefined = response.headers['x-ratelimit-remaining'];
+    if (remainingWeight === undefined) return undefined;
+    const serverTime: number = Date.parse(response.headers.date);
+    const serverResetTime: number = Number(response.headers['x-ratelimit-reset']) * 1000;
+    return { remainingWeight: Number(remainingWeight), resetTime: Date.now() + serverResetTime - serverTime };
   }
 }
 

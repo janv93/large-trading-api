@@ -8,6 +8,7 @@
     "moduleResolution": "bundler",
     "declaration": true,
     "strict": false,
+    "noUnusedParameters": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },

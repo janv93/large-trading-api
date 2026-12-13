@@ -28,10 +28,10 @@ function getAnswer(url: string): unknown {
   return fundingAnswer;
 }
 
-const get = jest.fn(async (url: string): Promise<{ data: unknown }> => {
+const get = jest.fn(async (url: string): Promise<{ data: unknown; headers: unknown }> => {
   const answer: unknown = getAnswer(url);
   if (answer instanceof Error) throw answer;
-  return { data: answer };
+  return { data: answer, headers: {} };
 });
 
 afterEach(() => {

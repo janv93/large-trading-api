@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { RateLimitBudgetReport } from '@shared';
+import { AxiosResponse } from 'axios';
+import RateLimiter from './rate-limiter';
+
+function createRandom(seed: number): () => number {
+  let state: number = seed;
+
+  return (): number => {
+    state = (state * 16807) % 2147483647;
+    return state / 2147483647;
+  };
+}
+
+function getBudgetReport(response: AxiosResponse): RateLimitBudgetReport {
+  return { remainingWeight: Number(response.headers.remaining), resetTime: Date.now() + Number(response.headers.resetIn) };
+}
+
+function createManualExchange() {
+  const responders: ((headers: unknown) => void)[] = [];
+
+  return {
+    send: (): Promise<AxiosResponse> =>
+      new Promise((resolve) => responders.push((headers: unknown) => resolve({ headers } as AxiosResponse))),
+    respond: (index: number, headers: unknown): void => responders[index](headers),
+    getSentCount: (): number => responders.length,
+  };
+}
+
+function createExchange(processRequest: (weight: number) => { isAccepted: boolean; headers: unknown }, random: () => number) {
+  let refusalCount = 0;
+
+  const send = (weight: number): Promise<AxiosResponse> =>
+    new Promise((resolve, reject) => {
+      setTimeout(() => {
+        const { isAccepted, headers } = processRequest(weight);
+        if (!isAccepted) refusalCount++;
+        const response = { status: isAccepted ? 200 : 429, headers } as AxiosResponse;
+        setTimeout(() => (isAccepted ? resolve(response) : reject({ response })), random() * 300);
+      }, random() * 300);
+    });
+
+  return { send, getRefusalCount: (): number => refusalCount };
+}
+
+function createFixedWindowExchange(limit: number, windowMs: number, random: () => number) {
+  let windowEnd = 0;
+  let usedWeight = 0;
+
+  return createExchange((weight: number) => {
+    if (Date.now() >= windowEnd) {
+      windowEnd = (Math.floor(Date.now() / windowMs) + 1) * windowMs;
+      usedWeight = 0;
+    }
+
+    const isAccepted: boolean = usedWeight + weight <= limit;
+    if (isAccepted) usedWeight += weight;
+    return { isAccepted, headers: { remaining: limit - usedWeight, resetIn: windowEnd - Date.now() } };
+  }, random);
+}
+
+function createRefillingExchange(limit: number, windowMs: number, random: () => number) {
+  let tokens: number = limit;
+  let lastRefillTime = 0;
+
+  return createExchange((weight: number) => {
+    tokens = Math.min(limit, tokens + ((Date.now() - lastRefillTime) * limit) / windowMs);
+    lastRefillTime = Date.now();
+    const isAccepted: boolean = tokens >= weight;
+    if (isAccepted) tokens -= weight;
+    return { isAccepted, headers: { remaining: Math.floor(tokens), resetIn: Math.ceil(((limit - tokens) * windowMs) / limit) } };
+  }, random);
+}
+
+describe('rate limiter', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: 0 });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each([
+    ['a fixed window', createFixedWindowExchange],
+    ['a refilling budget', createRefillingExchange],
+  ])('never exceeds %s while many requests run in parallel and respond out of order', async (_, createSimulatedExchange) => {
+    const random: () => number = createRandom(42);
+    const exchange = createSimulatedExchange(100, 10_000, random);
+    const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+    const weights: number[] = Array.from({ length: 300 }, () => 1 + Math.floor(random() * 5));
+    const responses: Promise<AxiosResponse>[] = [];
+
+    for (const weight of weights) {
+      responses.push(rateLimiter.send(weight, () => exchange.send(weight)));
+      await jest.advanceTimersByTimeAsync(random() * 200);
+    }
+
+    const totalWeight: number = weights.reduce((sum: number, weight: number) => sum + weight, 0);
+    const shortestDurationMs: number = ((totalWeight - 100) / 100) * 10_000;
+    await jest.advanceTimersByTimeAsync(shortestDurationMs * 1.25);
+    const results = await Promise.allSettled(responses);
+
+    expect(exchange.getRefusalCount()).toBe(0);
+    expect(results.every((result) => result.status === 'fulfilled')).toBe(true);
+  });
+
+  it('sends one request while the budget is unknown and the rest once its response reports the budget', async () => {
+    const exchange = createManualExchange();
+    const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+    for (let request = 0; request < 5; request++) rateLimiter.send(2, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(exchange.getSentCount()).toBe(1);
+
+    exchange.respond(0, { remaining: 6, resetIn: 1000 });
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(exchange.getSentCount()).toBe(4);
+  });
+
+  it('keeps the lowest remaining budget when an older response arrives late', async () => {
+    const exchange = createManualExchange();
+    const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+    for (let request = 0; request < 10; request++) rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(0, { remaining: 2, resetIn: 10_000 });
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(2, { remaining: 0, resetIn: 10_000 });
+    exchange.respond(1, { remaining: 1, resetIn: 10_000 });
+    await jest.advanceTimersByTimeAsync(9999);
+
+    expect(exchange.getSentCount()).toBe(3);
+  });
+
+  it('uses the budget of the next window as soon as the current window ends', async () => {
+    const exchange = createManualExchange();
+    const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+    for (let request = 0; request < 12; request++) rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(0, { remaining: 2, resetIn: 1000 });
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(2, { remaining: 50, resetIn: 31_000 });
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(1, { remaining: 1, resetIn: 1000 });
+    await jest.advanceTimersByTimeAsync(999);
+
+    expect(exchange.getSentCount()).toBe(3);
+
+    await jest.advanceTimersByTimeAsync(1);
+
+    expect(exchange.getSentCount()).toBe(12);
+  });
+
+  it('learns the budget from a refused request and waits until the reset', async () => {
+    const onWait = jest.fn();
+    const rateLimiter = new RateLimiter(getBudgetReport, onWait);
+    let sentCount = 0;
+
+    const send = (): Promise<AxiosResponse> =>
+      rateLimiter.send(1, async () => {
+        sentCount++;
+        throw { response: { status: 429, headers: { remaining: 0, resetIn: 5000 } } };
+      });
+
+    await expect(send()).rejects.toHaveProperty('response.status', 429);
+    send().catch(() => undefined);
+    send().catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(4999);
+
+    expect(sentCount).toBe(1);
+    expect(onWait).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(1);
+
+    expect(sentCount).toBe(2);
+  });
+
+  it('notifies the wait once while one request after another waits for a reset', async () => {
+    const exchange = createManualExchange();
+    const onWait = jest.fn();
+    const rateLimiter = new RateLimiter(getBudgetReport, onWait);
+    for (let request = 0; request < 3; request++) rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(0, { remaining: 0, resetIn: 1000 });
+    await jest.advanceTimersByTimeAsync(1000);
+    exchange.respond(1, { remaining: 0, resetIn: 1000 });
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(exchange.getSentCount()).toBe(3);
+    expect(onWait).toHaveBeenCalledTimes(1);
+  });
+});

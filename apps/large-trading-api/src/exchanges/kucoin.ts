@@ -7,6 +7,7 @@
   Exchange,
   FundingPayment,
   LiveLatestPrice,
+  RateLimitBudgetReport,
   Timeframe,
   timeframeToMilliseconds,
   timeframeToMinutes,
@@ -17,14 +18,20 @@ import btoa from 'btoa';
 import crypto from 'crypto';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
+import RateLimiter from './rate-limiter';
 
 class Kucoin extends FuturesExchange {
   readonly exchange = Exchange.Kucoin;
 
+  private readonly rateLimiter = new RateLimiter(
+    (response: AxiosResponse) => this.getBudgetReport(response),
+    () => this.log('Rate limit reached, waiting'),
+  );
+
   public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
-    const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/allTickers', {
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response: AxiosResponse = await this.rateLimiter.send(5, () =>
+      axios.get('https://api-futures.kucoin.com/api/v1/allTickers', { signal: AbortSignal.timeout(timeoutMs) }),
+    );
 
     return new Map(
       this.getCheckedData(response).map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.ts / 1_000_000 }]),
@@ -32,7 +39,9 @@ class Kucoin extends FuturesExchange {
   }
 
   public async isValidSymbol(symbol: string): Promise<boolean> {
-    const response: AxiosResponse = await axios.get(`https://api-futures.kucoin.com/api/v1/contracts/${symbol}`);
+    const response: AxiosResponse = await this.rateLimiter.send(3, () =>
+      axios.get(`https://api-futures.kucoin.com/api/v1/contracts/${symbol}`),
+    );
     return response.data.code !== '404000' && !!this.getCheckedData(response);
   }
 
@@ -49,7 +58,7 @@ class Kucoin extends FuturesExchange {
 
     this.log('GET ' + barUrl);
 
-    const response: AxiosResponse = await axios.get(barUrl);
+    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(barUrl));
     const data: any[] = this.getCheckedData(response);
     return data.length ? this.mapBars(symbol, timeframe, data) : [];
   }
@@ -159,9 +168,9 @@ class Kucoin extends FuturesExchange {
     let nextEndTime: number = endTime;
 
     while (true) {
-      const response: AxiosResponse = await axios.get('https://api-futures.kucoin.com/api/v1/contract/funding-rates', {
-        params: { symbol, from: startTime, to: nextEndTime },
-      });
+      const response: AxiosResponse = await this.rateLimiter.send(5, () =>
+        axios.get('https://api-futures.kucoin.com/api/v1/contract/funding-rates', { params: { symbol, from: startTime, to: nextEndTime } }),
+      );
 
       const entries: any[] = this.getCheckedData(response) ?? [];
       fundingPayments.push(...entries.map((entry: any) => ({ time: entry.timepoint, rate: entry.fundingRate })));
@@ -254,6 +263,12 @@ class Kucoin extends FuturesExchange {
       default:
         return '';
     }
+  }
+
+  private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {
+    const remainingWeight: string | undefined = response.headers['gw-ratelimit-remaining'];
+    if (remainingWeight === undefined) return undefined;
+    return { remainingWeight: Number(remainingWeight), resetTime: Date.now() + Number(response.headers['gw-ratelimit-reset']) };
   }
 
   private getCheckedData(response: AxiosResponse): any {

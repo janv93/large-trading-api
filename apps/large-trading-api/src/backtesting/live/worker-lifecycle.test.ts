@@ -1297,7 +1297,7 @@ describe('live worker lifecycle', () => {
     ['rsiDivergence', () => new RsiDivergence(), { minLength: 5, maxLength: 30, minStrength: 0.1, stopLoss: 0.1 }],
     ['marketStructure', () => new MarketStructure(), { space: 3 }],
     ['candlestickPatterns', () => new CandlestickPatterns(), { minScore: 1 }],
-  ])('keeps a copy built only from reported bars equal to the observed live bars for %s', async (name, createStrategy, params) => {
+  ])('keeps a copy built only from reported bars equal to the observed live bars for %s', async (_name, createStrategy, params) => {
     const tickPaths: number[][] = createTickPaths(3, 200);
     const lifecycle: InspectableLifecycle = createLifecycle(createStrategy(), new Backtester(), params);
     await lifecycle.addCompletedBars(tickPaths.slice(0, 40).map(createBarFromTicks));

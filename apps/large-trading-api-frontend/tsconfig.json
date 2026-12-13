@@ -17,6 +17,7 @@
     "noImplicitAny": false,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
+    "noUnusedParameters": true,
     "sourceMap": true,
     "declaration": false,
     "experimentalDecorators": true,

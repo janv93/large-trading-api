@@ -43,7 +43,7 @@ describe('alpaca bars', () => {
       const page: number[] = openTimes.slice(firstIndex, firstIndex + limit);
       const nextPageToken: string | null = firstIndex + limit < openTimes.length ? String(firstIndex + limit) : null;
       const bars = page.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
-      return { data: { bars, next_page_token: nextPageToken } };
+      return { data: { bars, next_page_token: nextPageToken }, headers: {} };
     });
 
     const alpaca: any = createAlpaca(get);
@@ -62,7 +62,8 @@ describe('alpaca bars', () => {
     async (timeframe, alpacaTimeframe, openTimes, closeTime) => {
       const get = jest.fn(async (url: string) => {
         if (new URL(url).searchParams.get('timeframe') !== alpacaTimeframe) throw new Error('invalid timeframe');
-        return { data: { bars: openTimes.map((t: string) => ({ t, o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 })), next_page_token: null } };
+        const bars = openTimes.map((t: string) => ({ t, o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+        return { data: { bars, next_page_token: null }, headers: {} };
       });
 
       const alpaca: any = createAlpaca(get);

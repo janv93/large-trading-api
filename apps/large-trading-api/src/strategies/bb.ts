@@ -3,7 +3,7 @@ import Base from '../base';
 import { stepBb } from '../patterns/indicators/bb';
 
 export default class Bb extends Base {
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
+  public stepSetSignals(bars: Bar[], _state: any, params: any): void {
     const period = Number(params.period);
     stepBb(bars, period);
 

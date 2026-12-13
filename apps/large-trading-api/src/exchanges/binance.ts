@@ -7,7 +7,7 @@
   FundingPayment,
   isBarOutdated,
   LiveLatestPrice,
-  sleep,
+  RateLimitBudgetReport,
   Timeframe,
   timestampsToDateRange,
 } from '@shared';
@@ -15,20 +15,27 @@ import axios, { AxiosResponse } from 'axios';
 import crypto from 'crypto';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
+import RateLimiter from './rate-limiter';
 
 class Binance extends FuturesExchange {
   readonly exchange = Exchange.Binance;
   private readonly usdPairs: string[] = ['USDT', 'BUSD', 'USDC'];
-  private rateLimitPerMinute = 400; // 2400 is per minute limit, but fetching 1k bars costs 5 weight, 2400/5 = 480, plus some buffer
   private readonly barsPerRequest = 1000;
-  private recentRequestTimes: number[] = [];
+  private rateLimiter?: Promise<RateLimiter>;
+  private fundingResponseTimes: number[] = [];
+
+  /** funding requests have their own limit, which Binance reports neither in its responses nor in its exchange info, so the limit from its docs is counted locally */
+  private readonly fundingRateLimiter = new RateLimiter(
+    (_response: AxiosResponse) => this.getFundingBudgetReport(),
+    () => this.log('Funding rate limit reached, waiting'),
+  );
 
   public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
-    await this.waitIfRateLimitReached();
+    const rateLimiter: RateLimiter = await this.getRateLimiter();
 
-    const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v2/ticker/price', {
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const response: AxiosResponse = await rateLimiter.send(2, () =>
+      axios.get('https://fapi.binance.com/fapi/v2/ticker/price', { signal: AbortSignal.timeout(timeoutMs) }),
+    );
 
     return new Map(response.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.time }]));
   }
@@ -53,8 +60,8 @@ class Binance extends FuturesExchange {
     const barUrl = createUrl(baseUrl, query);
     this.log('GET ' + barUrl);
 
-    await this.waitIfRateLimitReached();
-    const response: AxiosResponse = await axios.get(barUrl);
+    const rateLimiter: RateLimiter = await this.getRateLimiter();
+    const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(barUrl));
     const result: Bar[] = cutOngoingBar(this.mapBars(symbol, timeframe, response.data));
     return result;
   }
@@ -196,8 +203,8 @@ class Binance extends FuturesExchange {
     this.log(`Get binance usd pairs`);
     const dbSymbols: string[] | null = await database.readBinanceSymbolsIfUpToDate();
     if (dbSymbols) return dbSymbols;
-    await this.waitIfRateLimitReached();
-    const res: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v1/exchangeInfo');
+    const rateLimiter: RateLimiter = await this.getRateLimiter();
+    const res: AxiosResponse = await rateLimiter.send(1, () => axios.get('https://fapi.binance.com/fapi/v1/exchangeInfo'));
 
     const symbols: string[] = res.data.symbols
       .filter((s) => s.contractType === 'PERPETUAL' && s.status === 'TRADING' && this.usdPairs.includes(s.quoteAsset))
@@ -222,11 +229,9 @@ class Binance extends FuturesExchange {
     let nextStartTime: number = startTime;
 
     while (true) {
-      await this.waitIfRateLimitReached();
-
-      const response: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v1/fundingRate', {
-        params: { symbol, startTime: nextStartTime, endTime, limit: 1000 },
-      });
+      const response: AxiosResponse = await this.fundingRateLimiter.send(1, () =>
+        axios.get('https://fapi.binance.com/fapi/v1/fundingRate', { params: { symbol, startTime: nextStartTime, endTime, limit: 1000 } }),
+      );
 
       fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
       if (response.data.length < 1000) return fundingPayments;
@@ -264,19 +269,50 @@ class Binance extends FuturesExchange {
     });
   }
 
-  private async waitIfRateLimitReached(): Promise<void> {
-    const requestTime: number = this.getNextRequestTime();
-    this.recentRequestTimes = [...this.recentRequestTimes, requestTime].slice(-this.rateLimitPerMinute);
+  private async getRateLimiter(): Promise<RateLimiter> {
+    this.rateLimiter ??= this.createRateLimiter();
 
-    if (requestTime > Date.now()) {
-      this.log('Rate limit reached, waiting');
-      await sleep(requestTime - Date.now());
+    try {
+      return await this.rateLimiter;
+    } catch (err) {
+      this.rateLimiter = undefined;
+      throw err;
     }
   }
 
-  private getNextRequestTime(): number {
-    if (this.recentRequestTimes.length < this.rateLimitPerMinute) return Date.now();
-    return Math.max(Date.now(), this.recentRequestTimes[0] + 60_000);
+  private async createRateLimiter(): Promise<RateLimiter> {
+    const rateLimit: any = await this.fetchRateLimit();
+    const windowMs: number = rateLimit.intervalNum * { SECOND: 1000, MINUTE: 60_000, DAY: 86_400_000 }[rateLimit.interval];
+    const usedWeightHeader = `x-mbx-used-weight-${rateLimit.intervalNum}${rateLimit.interval[0].toLowerCase()}`;
+
+    return new RateLimiter(
+      (response: AxiosResponse) => this.getBudgetReport(response, rateLimit.limit, windowMs, usedWeightHeader),
+      () => this.log('Rate limit reached, waiting'),
+    );
+  }
+
+  private async fetchRateLimit(): Promise<any> {
+    const exchangeInfo: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v1/exchangeInfo');
+    return exchangeInfo.data.rateLimits.find((rateLimit: any) => rateLimit.rateLimitType === 'REQUEST_WEIGHT');
+  }
+
+  private getBudgetReport(
+    response: AxiosResponse,
+    limit: number,
+    windowMs: number,
+    usedWeightHeader: string,
+  ): RateLimitBudgetReport | undefined {
+    const usedWeight: string | undefined = response.headers[usedWeightHeader];
+    if (usedWeight === undefined) return undefined;
+    const serverTime: number = Date.parse(response.headers.date);
+    return { remainingWeight: limit - Number(usedWeight), resetTime: Date.now() + windowMs - (serverTime % windowMs) };
+  }
+
+  private getFundingBudgetReport(): RateLimitBudgetReport {
+    const windowMs: number = 5 * 60_000;
+    const windowStart: number = Date.now() - windowMs;
+    this.fundingResponseTimes = [...this.fundingResponseTimes.filter((responseTime: number) => responseTime > windowStart), Date.now()];
+    return { remainingWeight: 100 - this.fundingResponseTimes.length, resetTime: this.fundingResponseTimes[0] + windowMs };
   }
 }
 
