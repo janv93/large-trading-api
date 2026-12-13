@@ -287,19 +287,15 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private drawMarkersAndCharting(): void {
-    if (this.showCharting) {
-      this.markersChartingService.drawAll(
-        this.bars,
-        this.chart,
-        this.seriesMarkersPlugin!,
-        this.compactCirclePrimitive!,
-        this.trendLinesPrimitive,
-        this.isMulti,
-      );
-    } else {
-      this.trendLinesPrimitive?.setSegments([]);
-      this.markersChartingService.drawSignalMarkers(this.bars, this.seriesMarkersPlugin!);
-    }
+    this.markersChartingService.drawAll(
+      this.bars,
+      this.chart,
+      this.seriesMarkersPlugin!,
+      this.compactCirclePrimitive!,
+      this.trendLinesPrimitive,
+      this.isMulti,
+      this.showCharting,
+    );
   }
 
   private drawOpenPositionSize(): void {
@@ -392,10 +388,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
         return;
 
       this.lastVisibleRangeSize = timeRange;
-
-      if (this.showCharting) {
-        this.markersChartingService.drawMarkers(this.chart, this.seriesMarkersPlugin!, this.compactCirclePrimitive!, this.isMulti);
-      }
+      this.markersChartingService.drawMarkers(this.chart, this.seriesMarkersPlugin!, this.compactCirclePrimitive!, this.isMulti);
     };
 
     this.chart.timeScale().subscribeVisibleLogicalRangeChange(this.visibleRangeChangeHandler);

@@ -29,11 +29,13 @@ export class MarkersChartingService {
     compactCirclePrimitive: CompactCirclePrimitive,
     trendLinesPrimitive: TrendLinesPrimitive | undefined,
     isMulti: boolean,
+    showCharting: boolean,
   ): void {
-    this.setPivotPointMarkers(bars);
+    const chartingBars: Bar[] = showCharting ? bars : [];
+    this.setPivotPointMarkers(chartingBars);
     this.setSignalMarkers(bars);
     this.drawMarkers(chart, seriesMarkersPlugin, compactCirclePrimitive, isMulti);
-    this.setTrendLines(bars, trendLinesPrimitive);
+    this.setTrendLines(chartingBars, trendLinesPrimitive);
   }
 
   public drawMarkers(
@@ -55,11 +57,6 @@ export class MarkersChartingService {
       seriesMarkersPlugin.setMarkers(allMarkers);
       compactCirclePrimitive.setMarkers([]);
     }
-  }
-
-  public drawSignalMarkers(bars: Bar[], seriesMarkersPlugin: ISeriesMarkersPluginApi<Time>): void {
-    this.setSignalMarkers(bars);
-    seriesMarkersPlugin.setMarkers(this.markersSignals);
   }
 
   public highlightOpenSignals(
