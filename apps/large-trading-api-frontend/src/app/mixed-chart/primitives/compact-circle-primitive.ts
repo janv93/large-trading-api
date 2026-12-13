@@ -9,7 +9,7 @@ import {
   SeriesType,
   Time,
 } from 'lightweight-charts';
-import { ChartCompactCircleMarker, ChartRenderedCompactCircle } from '@shared';
+import { ChartCompactCircleMarker, ChartRenderedCompactCircle } from '../../interfaces';
 
 class CompactCirclePaneRenderer implements IPrimitivePaneRenderer {
   constructor(private readonly _items: ChartRenderedCompactCircle[]) {}

@@ -1,8 +1,9 @@
 ﻿import { Component, computed, signal } from '@angular/core';
-import { Bar, ChartConfig, findBarIndex, getBarProfit, getTickerKey } from '@shared';
+import { Bar, findBarIndex, getBarProfit, getTickerKey } from '@shared';
 import { finalize, Subscription } from 'rxjs';
 import { copyChartConfig, isMultiConfig, loadChartConfig, saveChartConfig } from '../chart-config/chart-config';
 import { HttpService } from '../http.service';
+import { ChartConfig } from '../interfaces';
 import { LoadingService } from '../loader/loading.service';
 
 @Component({

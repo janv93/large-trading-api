@@ -2,8 +2,6 @@ export * from './alpaca.interfaces';
 export * from './backtester.interfaces';
 export * from './candlestick-patterns.interfaces';
 export * from './database.interfaces';
-export * from './frontend/chart-rendering.interfaces';
-export * from './frontend/frontend.interfaces';
 export * from './indicators.interfaces';
 export * from './live.interfaces';
 export * from './logger.interfaces';

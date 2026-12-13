@@ -1,5 +1,6 @@
 ﻿import { Injectable } from '@angular/core';
-import { BacktestSignal, Bar, ChartBacktestStats, getBarProfit, isCloseSignal } from '@shared';
+import { BacktestSignal, Bar, getBarProfit, isCloseSignal } from '@shared';
+import { ChartBacktestStats } from '../../interfaces';
 
 @Injectable({ providedIn: 'root' })
 export class StatsService {

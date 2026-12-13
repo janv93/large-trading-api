@@ -1,4 +1,5 @@
-import { AlpacaFeed, ChartConfig, Exchange, Strategy, Timeframe } from '@shared';
+import { AlpacaFeed, Exchange, Strategy, Timeframe } from '@shared';
+import { ChartConfig } from '../interfaces';
 
 const STORAGE_KEY = 'large-trading.chartConfig.v1';
 
