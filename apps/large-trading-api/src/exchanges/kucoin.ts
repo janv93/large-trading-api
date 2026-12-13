@@ -1,7 +1,6 @@
 ﻿import {
   Bar,
   calcStartTime,
-  createQuery,
   createUrl,
   cutOngoingBar,
   Exchange,
@@ -14,8 +13,6 @@
   timestampsToDateRange,
 } from '@shared';
 import axios, { AxiosResponse } from 'axios';
-import btoa from 'btoa';
-import crypto from 'crypto';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
@@ -39,9 +36,9 @@ class Kucoin extends FuturesExchange {
   }
 
   public async isValidSymbol(symbol: string): Promise<boolean> {
-    const response: AxiosResponse = await this.rateLimiter.send(3, () =>
-      axios.get(`https://api-futures.kucoin.com/api/v1/contracts/${symbol}`),
-    );
+    const url = `https://api-futures.kucoin.com/api/v1/contracts/${symbol}`;
+    this.log('GET ' + url);
+    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(url));
     return response.data.code !== '404000' && !!this.getCheckedData(response);
   }
 
@@ -117,100 +114,22 @@ class Kucoin extends FuturesExchange {
     }
   }
 
-  public async long(symbol, quantity, leverage): Promise<any> {
-    const res = await this.sendOrder(symbol, 'buy', quantity, leverage);
-    this.log(res.data);
-    this.log('LONG position opened');
-    return res;
-  }
-
-  public async short(symbol, quantity, leverage): Promise<any> {
-    const res = await this.sendOrder(symbol, 'sell', quantity, leverage);
-    this.log(res.data);
-    this.log('SHORT position opened');
-    return res;
-  }
-
-  public sendCloseOrder(symbol: string): Promise<any> {
-    const mappedSymbol = this.mapSymbol(symbol);
-    const now = Date.now();
-
-    const query = {
-      symbol: mappedSymbol,
-      type: 'market',
-      clientOid: now,
-      closeOrder: true,
-    };
-
-    const kcApiPassphrase = btoa(this.createHmac(process.env.kucoin_api_passphrase));
-    const kcApiSignContent = now + 'POST' + '/api/v1/orders' + createQuery(query) + JSON.stringify(query);
-    const kcApiSign = btoa(this.createHmac(kcApiSignContent));
-
-    const options = {
-      headers: {
-        'KC-API-KEY': process.env.kucoin_api_key,
-        'KC-API-SECRET': process.env.kucoin_api_secret,
-        'KC-API-SIGN': kcApiSign,
-        'KC-API-TIMESTAMP': now,
-        'KC-API-PASSPHRASE': kcApiPassphrase,
-        'KC-API-KEY-VERSION': 2,
-      },
-    };
-
-    const url = createUrl('https://api-futures.kucoin.com/api/v1/orders', query);
-
-    this.log('POST ' + url);
-    return axios.post(url, query, options);
-  }
-
   protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
     const fundingPayments: FundingPayment[] = [];
     let nextEndTime: number = endTime;
 
+    const url = 'https://api-futures.kucoin.com/api/v1/contract/funding-rates';
+
     while (true) {
-      const response: AxiosResponse = await this.rateLimiter.send(5, () =>
-        axios.get('https://api-futures.kucoin.com/api/v1/contract/funding-rates', { params: { symbol, from: startTime, to: nextEndTime } }),
-      );
+      const params = { symbol, from: startTime, to: nextEndTime };
+      this.log('GET ' + createUrl(url, params));
+      const response: AxiosResponse = await this.rateLimiter.send(5, () => axios.get(url, { params }));
 
       const entries: any[] = this.getCheckedData(response) ?? [];
       fundingPayments.push(...entries.map((entry: any) => ({ time: entry.timepoint, rate: entry.fundingRate })));
       if (entries.length < 100) return fundingPayments.sort((a: FundingPayment, b: FundingPayment) => a.time - b.time);
       nextEndTime = entries.at(-1).timepoint - 1;
     }
-  }
-
-  private sendOrder(symbol: string, side: string, quantity: number, leverage: number): Promise<any> {
-    const mappedSymbol = this.mapSymbol(symbol);
-    const now = Date.now();
-
-    const query = {
-      symbol: mappedSymbol,
-      side,
-      leverage,
-      type: 'market',
-      size: this.mapKcLotSize(mappedSymbol, quantity),
-      clientOid: now,
-    };
-
-    const kcApiPassphrase = btoa(this.createHmac(process.env.kucoin_api_passphrase));
-    const kcApiSignContent = now + 'POST' + '/api/v1/orders' + createQuery(query) + JSON.stringify(query);
-    const kcApiSign = btoa(this.createHmac(kcApiSignContent));
-
-    const options = {
-      headers: {
-        'KC-API-KEY': process.env.kucoin_api_key,
-        'KC-API-SECRET': process.env.kucoin_api_secret,
-        'KC-API-SIGN': kcApiSign,
-        'KC-API-TIMESTAMP': now,
-        'KC-API-PASSPHRASE': kcApiPassphrase,
-        'KC-API-KEY-VERSION': 2,
-      },
-    };
-
-    const url = createUrl('https://api-futures.kucoin.com/api/v1/orders', query);
-
-    this.log('POST ' + url);
-    return axios.post(url, query, options);
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any[]): Bar[] {
@@ -233,36 +152,6 @@ class Kucoin extends FuturesExchange {
         backtest: { signals: [] },
       };
     });
-  }
-
-  private createHmac(query): Buffer {
-    return crypto
-      .createHmac('sha256', process.env.kucoin_api_secret as any)
-      .update(query)
-      .digest();
-  }
-
-  /**
-   * returns lot size for quantity
-   */
-  private mapKcLotSize(symbol: string, quantity: number): number {
-    const lotSizes = {
-      XBTUSDTM: 0.001,
-      ETHUSDTM: 0.01,
-    };
-
-    return quantity / lotSizes[symbol];
-  }
-
-  private mapSymbol(symbol: string): string {
-    switch (symbol) {
-      case 'BTCUSDT':
-        return 'XBTUSDTM';
-      case 'ETHUSDT':
-        return 'ETHUSDTM';
-      default:
-        return '';
-    }
   }
 
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {

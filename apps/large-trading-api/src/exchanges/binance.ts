@@ -12,7 +12,6 @@
   timestampsToDateRange,
 } from '@shared';
 import axios, { AxiosResponse } from 'axios';
-import crypto from 'crypto';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
@@ -131,74 +130,6 @@ class Binance extends FuturesExchange {
     }
   }
 
-  public sendLeverage(symbol: string, leverage: number): Promise<any> {
-    const now = Date.now();
-
-    const query = {
-      symbol: symbol + 'USDT',
-      leverage: leverage,
-      timestamp: now,
-    };
-
-    const hmac = this.createHmac(query);
-
-    const options = {
-      headers: {
-        'X-MBX-APIKEY': process.env.binance_api_key,
-      },
-    };
-
-    const url = createUrl('https://fapi.binance.com/fapi/v1/leverage', { ...query, signature: hmac });
-    return axios.post(url, null, options);
-  }
-
-  public async short(symbol: string, quantity: number): Promise<void> {
-    try {
-      await this.sendOrder(symbol, 'SELL', quantity);
-      this.log('SHORT position opened');
-    } catch (err) {
-      this.handleError(err, symbol);
-      throw err;
-    }
-  }
-
-  public async long(symbol: string, quantity: number): Promise<void> {
-    try {
-      await this.sendOrder(symbol, 'BUY', quantity);
-      this.log('LONG position opened');
-    } catch (err) {
-      this.handleError(err, symbol);
-      throw err;
-    }
-  }
-
-  public sendOrder(symbol: string, side: string, quantity: number): Promise<any> {
-    const now: number = Date.now();
-
-    const queryObj = {
-      symbol: symbol + 'USDT',
-      timestamp: now,
-      side: side,
-      type: 'MARKET',
-      quantity: quantity,
-    };
-
-    const hmac: string = this.createHmac(createUrl('', queryObj));
-
-    const url: string = createUrl('https://fapi.binance.com/fapi/v1/order', {
-      ...queryObj,
-      signature: hmac,
-    });
-
-    const options = {
-      headers: {
-        'X-MBX-APIKEY': process.env.binance_api_key,
-      },
-    };
-
-    return axios.post(url, null, options);
-  }
-
   public async getPairs(): Promise<string[]> {
     this.log(`Get binance usd pairs`);
     const dbSymbols: string[] | null = await database.readBinanceSymbolsIfUpToDate();
@@ -228,22 +159,17 @@ class Binance extends FuturesExchange {
     const fundingPayments: FundingPayment[] = [];
     let nextStartTime: number = startTime;
 
+    const url = 'https://fapi.binance.com/fapi/v1/fundingRate';
+
     while (true) {
-      const response: AxiosResponse = await this.fundingRateLimiter.send(1, () =>
-        axios.get('https://fapi.binance.com/fapi/v1/fundingRate', { params: { symbol, startTime: nextStartTime, endTime, limit: 1000 } }),
-      );
+      const params = { symbol, startTime: nextStartTime, endTime, limit: 1000 };
+      this.log('GET ' + createUrl(url, params));
+      const response: AxiosResponse = await this.fundingRateLimiter.send(1, () => axios.get(url, { params }));
 
       fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
       if (response.data.length < 1000) return fundingPayments;
       nextStartTime = response.data.at(-1).fundingTime + 1;
     }
-  }
-
-  private createHmac(query): string {
-    return crypto
-      .createHmac('sha256', process.env.binance_api_key_secret as any)
-      .update(query)
-      .digest('hex');
   }
 
   private mapBars(symbol: string, timeframe: Timeframe, bars: any): Bar[] {
@@ -307,7 +233,9 @@ class Binance extends FuturesExchange {
   }
 
   private async fetchRateLimit(): Promise<any> {
-    const exchangeInfo: AxiosResponse = await axios.get('https://fapi.binance.com/fapi/v1/exchangeInfo');
+    const url = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
+    this.log('GET ' + url);
+    const exchangeInfo: AxiosResponse = await axios.get(url);
     return exchangeInfo.data.rateLimits.find((rateLimit: any) => rateLimit.rateLimitType === 'REQUEST_WEIGHT');
   }
 

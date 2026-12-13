@@ -116,20 +116,6 @@ export function createUrl(baseUrl: string, queryObj: any): string {
   return url;
 }
 
-export function createQuery(queryObj: any): string {
-  let url = '';
-  let firstParam = true;
-
-  Object.keys(queryObj).forEach((param) => {
-    const query = param + '=' + queryObj[param];
-    url += firstParam ? '?' : '&';
-    url += query;
-    firstParam = false;
-  });
-
-  return url;
-}
-
 export function timestampToDate(timestamp: number): string {
   return new Date(timestamp).toLocaleString('de-DE', {
     year: 'numeric',

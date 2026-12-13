@@ -257,9 +257,9 @@ class Alpaca extends Base {
       end: this.getNewYorkDate(Date.now() + 14 * 24 * 60 * 60 * 1000),
     };
 
-    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () =>
-      axios.get(`${this.baseUrls.baseUrlDatav2}/calendar`, { ...this.getRequestOptions(), params }),
-    );
+    const url = `${this.baseUrls.baseUrlDatav2}/calendar`;
+    this.log('GET ' + createUrl(url, params));
+    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
 
     return response.data.map((tradingDay: any) => (feed === AlpacaFeed.Iex ? this.getIexSession(tradingDay) : this.getSession(tradingDay)));
   }

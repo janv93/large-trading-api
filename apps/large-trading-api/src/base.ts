@@ -46,16 +46,4 @@ export default class Base {
     if (data) return data.msg ?? data.message ?? JSON.stringify(data);
     return err instanceof Error ? err.message : String(err);
   }
-
-  protected handleError(err: any, symbol?: string): void {
-    if (symbol) {
-      this.logErr('Error received for symbol ' + symbol + ':');
-    }
-
-    if (err.response && err.response.data) {
-      this.logErr(err.response.data);
-    } else {
-      this.logErr(err);
-    }
-  }
 }
