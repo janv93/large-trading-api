@@ -5,6 +5,7 @@ import { EventEmitter, once } from 'events';
 export default class RateLimiter {
   private budgetReports: RateLimitBudgetReport[] = [];
   private runningWeight = 0;
+  private waitingRequestCount = 0;
   private isWaitNotified = false;
   private readonly requestEvents = new EventEmitter().setMaxListeners(Infinity);
 
@@ -14,15 +15,19 @@ export default class RateLimiter {
   ) {}
 
   public async send(weight: number, request: () => Promise<AxiosResponse>): Promise<AxiosResponse> {
-    if (this.canSend(weight)) this.isWaitNotified = false;
+    if (this.canSend(weight) && this.waitingRequestCount === 0) this.isWaitNotified = false;
 
     while (!this.canSend(weight)) {
+      this.waitingRequestCount++;
+
       if (this.isBudgetKnown()) {
         this.notifyWait();
         await this.waitForBudgetReset();
       } else {
         await this.waitForBudgetReport();
       }
+
+      this.waitingRequestCount--;
     }
 
     this.runningWeight += weight;

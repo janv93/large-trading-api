@@ -190,4 +190,26 @@ describe('rate limiter', () => {
     expect(exchange.getSentCount()).toBe(3);
     expect(onWait).toHaveBeenCalledTimes(1);
   });
+
+  it('notifies the wait once while a request still waits and a late response frees budget for a new request', async () => {
+    const exchange = createManualExchange();
+    const onWait = jest.fn();
+    const rateLimiter = new RateLimiter(getBudgetReport, onWait);
+    for (let request = 0; request < 3; request++) rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(0, { remaining: 3, resetIn: 10_000 });
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(2, { remaining: 1, resetIn: 10_000 });
+    await jest.advanceTimersByTimeAsync(0);
+    rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(1, { remaining: 2, resetIn: 10_000 });
+    await jest.advanceTimersByTimeAsync(0);
+    rateLimiter.send(1, exchange.send);
+    rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(exchange.getSentCount()).toBe(4);
+    expect(onWait).toHaveBeenCalledTimes(1);
+  });
 });
