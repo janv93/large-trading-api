@@ -10,6 +10,10 @@ export default class Base {
     this.logger.log(...args, this.constructor.name);
   }
 
+  protected logWarn(...args: any[]): void {
+    this.logger.logWarn(...args, this.constructor.name);
+  }
+
   protected logErr(...args: any[]): void {
     this.logger.logErr(...args, this.constructor.name);
   }

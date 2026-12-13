@@ -27,7 +27,7 @@ class Binance extends FuturesExchange {
   /** funding requests have their own limit, which Binance reports neither in its responses nor in its exchange info, so the limit from its docs is counted locally */
   private readonly fundingRateLimiter = new RateLimiter(
     (_response: AxiosResponse) => this.getFundingBudgetReport(),
-    () => this.log('Funding rate limit reached, waiting'),
+    () => this.logWarn('Funding rate limit reached, waiting'),
   );
 
   public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
@@ -287,7 +287,7 @@ class Binance extends FuturesExchange {
 
     return new RateLimiter(
       (response: AxiosResponse) => this.getBudgetReport(response, rateLimit.limit, windowMs, usedWeightHeader),
-      () => this.log('Rate limit reached, waiting'),
+      () => this.logWarn('Rate limit reached, waiting'),
     );
   }
 

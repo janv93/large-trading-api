@@ -25,7 +25,7 @@ class Kucoin extends FuturesExchange {
 
   private readonly rateLimiter = new RateLimiter(
     (response: AxiosResponse) => this.getBudgetReport(response),
-    () => this.log('Rate limit reached, waiting'),
+    () => this.logWarn('Rate limit reached, waiting'),
   );
 
   public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {

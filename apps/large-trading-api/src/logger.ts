@@ -41,6 +41,14 @@ export default class Logger {
     }
   }
 
+  public logWarn(...args: any[]): void {
+    const caller = args.pop();
+
+    if (this.passesLogLevelCheck(caller)) {
+      console.log(`${this.getParentLog(caller)} ${this.colors.yellow}WARN${this.colors.reset}`, ...args);
+    }
+  }
+
   public logErr(...args: any[]): void {
     const caller = args.pop();
 

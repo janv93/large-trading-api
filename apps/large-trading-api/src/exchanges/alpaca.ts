@@ -31,12 +31,12 @@ class Alpaca extends Base {
 
   private readonly marketDataRateLimiter = new RateLimiter(
     (response: AxiosResponse) => this.getBudgetReport(response),
-    () => this.log('Rate limit reached, waiting'),
+    () => this.logWarn('Rate limit reached, waiting'),
   );
 
   private readonly tradingRateLimiter = new RateLimiter(
     (response: AxiosResponse) => this.getBudgetReport(response),
-    () => this.log('Trading rate limit reached, waiting'),
+    () => this.logWarn('Trading rate limit reached, waiting'),
   );
 
   private lastFetchTime: Map<string, number> = new Map();
