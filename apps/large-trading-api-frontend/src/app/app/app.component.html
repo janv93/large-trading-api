@@ -17,6 +17,9 @@
       </div>
     </div>
   }
+  @if (!running() && !loadingService.loading() && !tickers().length) {
+    <div class="empty-hint">Choose settings and press Run</div>
+  }
   @if (tickers().length) {
     <div class="chart-results-wrapper">
       <div class="status-bar">

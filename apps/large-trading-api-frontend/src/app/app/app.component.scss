@@ -17,6 +17,16 @@ code {
   color: #f15450;
 }
 
+.empty-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #666;
+  font-size: 1.1rem;
+  letter-spacing: 0.03em;
+}
+
 .chart-results-wrapper {
   display: flex;
   flex-direction: column;
