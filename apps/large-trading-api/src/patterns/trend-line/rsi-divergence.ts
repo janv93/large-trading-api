@@ -142,8 +142,12 @@ export default class RsiDivergenceController extends TrendLineController {
 
     for (let i = seedStart + 1; i <= startIndex; i++) {
       const change: number = bars[i].prices.close - bars[i - 1].prices.close;
-      if (change > 0) avgGain += change;
-      else avgLoss += Math.abs(change);
+
+      if (change > 0) {
+        avgGain += change;
+      } else {
+        avgLoss += Math.abs(change);
+      }
     }
 
     if (seedCount > 0) {

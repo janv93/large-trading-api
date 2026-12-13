@@ -16,8 +16,12 @@ function calcRsi(bars: Bar[], period: number, index: number): void {
   if (previousRsi === undefined) {
     for (let barIndex = 1; barIndex <= period; barIndex++) {
       const change: number = bars[barIndex].prices.close - bars[barIndex - 1].prices.close;
-      if (change > 0) avgGain += change;
-      else avgLoss += Math.abs(change);
+
+      if (change > 0) {
+        avgGain += change;
+      } else {
+        avgLoss += Math.abs(change);
+      }
     }
 
     avgGain /= period;

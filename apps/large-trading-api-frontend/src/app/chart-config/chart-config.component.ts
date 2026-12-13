@@ -56,8 +56,11 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   }
 
   public setIexFeed(item: ExchangeSymbol, enabled: boolean): void {
-    if (enabled) item.feed = AlpacaFeed.Iex;
-    else delete item.feed;
+    if (enabled) {
+      item.feed = AlpacaFeed.Iex;
+    } else {
+      delete item.feed;
+    }
   }
 
   public deleteSymbol(index: number): void {

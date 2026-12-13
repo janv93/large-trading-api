@@ -52,4 +52,19 @@
   }
   ```
 
+- Write an `if` without braces only when it has no `else`. Once there is an `else`, put every branch in braces.
+
+  ```typescript
+  // Avoid
+  if (isReady) start();
+  else wait();
+
+  // Prefer
+  if (isReady) {
+    start();
+  } else {
+    wait();
+  }
+  ```
+
 - Structure code clearly and reasonably from first principles. Do not preserve complexity or technical debt merely because it already exists; retain it only when intentional, and document what is retained and why in the relevant feature's `AGENTS.md`.

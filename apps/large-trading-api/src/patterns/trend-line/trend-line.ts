@@ -59,8 +59,12 @@ export default class TrendLineController extends TrendLineBase {
     const slope: number = this.calcSlope(bars, candidate.startIndex, bars.length - 1, position);
     if (!this.isSlopeAtLeastAsExtreme(slope, extremeSlope, position)) return false;
 
-    if (position === TrendLinePosition.Below) candidate.minSlopeBelow = slope;
-    else candidate.maxSlopeAbove = slope;
+    if (position === TrendLinePosition.Below) {
+      candidate.minSlopeBelow = slope;
+    } else {
+      candidate.maxSlopeAbove = slope;
+    }
+
     return true;
   }
 

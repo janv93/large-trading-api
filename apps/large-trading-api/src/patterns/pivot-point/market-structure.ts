@@ -42,8 +42,11 @@ export default class MarketStructureController extends PivotPointController {
     const previousIndex: number | undefined = pivot.side === PivotPointSide.High ? state.highIndex : state.lowIndex;
     if (previousIndex === Math.max(state.highIndex ?? -1, state.lowIndex ?? -1)) return;
 
-    if (pivot.side === PivotPointSide.High) state.highIndex = index;
-    else state.lowIndex = index;
+    if (pivot.side === PivotPointSide.High) {
+      state.highIndex = index;
+    } else {
+      state.lowIndex = index;
+    }
 
     bars[index].chart ??= {};
     bars[index].chart.pivotPoint = pivot;

@@ -132,8 +132,12 @@ export class AppComponent {
 
     changedBars.forEach((changedBar: Bar) => {
       const index: number = findBarIndex(mergedBars, changedBar.times.open);
-      if (index === -1) mergedBars.push(changedBar);
-      else mergedBars[index] = changedBar;
+
+      if (index === -1) {
+        mergedBars.push(changedBar);
+      } else {
+        mergedBars[index] = changedBar;
+      }
     });
 
     return mergedBars;

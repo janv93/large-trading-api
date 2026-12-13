@@ -29,8 +29,11 @@ class TrendLinesPaneRenderer implements IPrimitivePaneRenderer {
       const highlightedLines: ChartRenderedLine[] = [];
 
       for (const line of this._lines) {
-        if (line.highlighted) highlightedLines.push(line);
-        else normalLines.push(line);
+        if (line.highlighted) {
+          highlightedLines.push(line);
+        } else {
+          normalLines.push(line);
+        }
       }
 
       ctx.lineWidth = horizontalPixelRatio;
