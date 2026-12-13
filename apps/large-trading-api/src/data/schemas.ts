@@ -97,6 +97,24 @@ export const BinanceSymbolsSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+export const BinanceRateLimitSchema = new mongoose.Schema(
+  {
+    interval: {
+      type: String,
+      required: true,
+    },
+    intervalNum: {
+      type: Number,
+      required: true,
+    },
+    limit: {
+      type: Number,
+      required: true,
+    },
+  },
+  { timestamps: true },
+);
+
 export const CmcTickersSchema = new mongoose.Schema(
   {
     tickers: [

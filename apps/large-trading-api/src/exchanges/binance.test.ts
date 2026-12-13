@@ -59,6 +59,8 @@ function createFundingDatabase(): any {
     writeFundingPayments: async (_exchange: Exchange, _symbol: string, payments: FundingPayment[]): Promise<void> => {
       storedPayments.push(...payments);
     },
+    readBinanceRateLimit: async (): Promise<any> => null,
+    updateBinanceRateLimit: async (_rateLimit: any): Promise<void> => undefined,
   };
 }
 
@@ -212,7 +214,12 @@ describe('binance pairs', () => {
 
     jest.doMock('../data/database', () => ({
       __esModule: true,
-      default: { readBinanceSymbolsIfUpToDate: async () => null, updateBinanceSymbols },
+      default: {
+        readBinanceSymbolsIfUpToDate: async () => null,
+        updateBinanceSymbols,
+        readBinanceRateLimit: async () => null,
+        updateBinanceRateLimit: async () => undefined,
+      },
     }));
 
     let binance: any;

@@ -20,7 +20,12 @@ describe.each([
     });
 
     jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
-    jest.doMock('../data/database', () => ({ __esModule: true, default: {} }));
+
+    jest.doMock('../data/database', () => ({
+      __esModule: true,
+      default: { readBinanceRateLimit: async () => null, updateBinanceRateLimit: async () => undefined },
+    }));
+
     let exchange: any;
 
     jest.isolateModules(() => {

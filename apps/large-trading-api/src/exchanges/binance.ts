@@ -26,7 +26,7 @@ class Binance extends FuturesExchange {
 
   /** funding requests have their own limit, which Binance reports neither in its responses nor in its exchange info, so the limit from its docs is counted locally */
   private readonly fundingRateLimiter = new RateLimiter(
-    (_response: AxiosResponse) => this.getFundingBudgetReport(),
+    (response: AxiosResponse) => this.getFundingBudgetReport(response),
     () => this.logWarn('Funding rate limit reached, waiting'),
   );
 
@@ -281,7 +281,7 @@ class Binance extends FuturesExchange {
   }
 
   private async createRateLimiter(): Promise<RateLimiter> {
-    const rateLimit: any = await this.fetchRateLimit();
+    const rateLimit: any = await this.getRateLimit();
     const windowMs: number = rateLimit.intervalNum * { SECOND: 1000, MINUTE: 60_000, DAY: 86_400_000 }[rateLimit.interval];
     const usedWeightHeader = `x-mbx-used-weight-${rateLimit.intervalNum}${rateLimit.interval[0].toLowerCase()}`;
 
@@ -289,6 +289,21 @@ class Binance extends FuturesExchange {
       (response: AxiosResponse) => this.getBudgetReport(response, rateLimit.limit, windowMs, usedWeightHeader),
       () => this.logWarn('Rate limit reached, waiting'),
     );
+  }
+
+  private async getRateLimit(): Promise<any> {
+    const storedRateLimit: any = await database.readBinanceRateLimit();
+    const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    if (storedRateLimit?.updatedAt > oneDayAgo) return storedRateLimit;
+
+    try {
+      const rateLimit: any = await this.fetchRateLimit();
+      await database.updateBinanceRateLimit(rateLimit);
+      return rateLimit;
+    } catch (err) {
+      if (storedRateLimit) return storedRateLimit;
+      throw err;
+    }
   }
 
   private async fetchRateLimit(): Promise<any> {
@@ -308,11 +323,12 @@ class Binance extends FuturesExchange {
     return { remainingWeight: limit - Number(usedWeight), resetTime: Date.now() + windowMs - (serverTime % windowMs) };
   }
 
-  private getFundingBudgetReport(): RateLimitBudgetReport {
+  private getFundingBudgetReport(response: AxiosResponse): RateLimitBudgetReport {
     const windowMs: number = 5 * 60_000;
     const windowStart: number = Date.now() - windowMs;
     this.fundingResponseTimes = [...this.fundingResponseTimes.filter((responseTime: number) => responseTime > windowStart), Date.now()];
-    return { remainingWeight: 100 - this.fundingResponseTimes.length, resetTime: this.fundingResponseTimes[0] + windowMs };
+    const remainingWeight: number = response.status === 429 ? 0 : 100 - this.fundingResponseTimes.length;
+    return { remainingWeight, resetTime: this.fundingResponseTimes[0] + windowMs };
   }
 }
 

@@ -335,6 +335,7 @@ class Alpaca extends Base {
   }
 
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {
+    if (response.status === 429) return { remainingWeight: 0, resetTime: Date.now() + 60_000 };
     const remainingWeight: string | undefined = response.headers['x-ratelimit-remaining'];
     if (remainingWeight === undefined) return undefined;
     const serverTime: number = Date.parse(response.headers.date);

@@ -16,6 +16,10 @@ function getBudgetReport(response: AxiosResponse): RateLimitBudgetReport {
   return { remainingWeight: Number(response.headers.remaining), resetTime: Date.now() + Number(response.headers.resetIn) };
 }
 
+function createResponse(status: number, headers: unknown): AxiosResponse {
+  return { status, headers } as AxiosResponse;
+}
+
 function createManualExchange() {
   const responders: ((headers: unknown) => void)[] = [];
 
@@ -152,7 +156,7 @@ describe('rate limiter', () => {
     expect(exchange.getSentCount()).toBe(12);
   });
 
-  it('learns the budget from a refused request and waits until the reset', async () => {
+  it('learns the budget from a refused request and sends it again after the reset', async () => {
     const onWait = jest.fn();
     const rateLimiter = new RateLimiter(getBudgetReport, onWait);
     let sentCount = 0;
@@ -160,12 +164,11 @@ describe('rate limiter', () => {
     const send = (): Promise<AxiosResponse> =>
       rateLimiter.send(1, async () => {
         sentCount++;
-        throw { response: { status: 429, headers: { remaining: 0, resetIn: 5000 } } };
+        if (sentCount === 1) throw { response: createResponse(429, { remaining: 0, resetIn: 5000 }) };
+        return createResponse(200, { remaining: 10, resetIn: 5000 });
       });
 
-    await expect(send()).rejects.toHaveProperty('response.status', 429);
-    send().catch(() => undefined);
-    send().catch(() => undefined);
+    const responses: Promise<AxiosResponse[]> = Promise.all([send(), send(), send()]);
     await jest.advanceTimersByTimeAsync(4999);
 
     expect(sentCount).toBe(1);
@@ -173,7 +176,21 @@ describe('rate limiter', () => {
 
     await jest.advanceTimersByTimeAsync(1);
 
-    expect(sentCount).toBe(2);
+    expect(sentCount).toBe(4);
+    await expect(responses).resolves.toHaveLength(3);
+  });
+
+  it.each([
+    ['reports no budget', {}],
+    ['still reports enough budget', { remaining: 50, resetIn: 5000 }],
+  ])('fails a refused request whose response %s', async (_, headers) => {
+    const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+
+    const response: Promise<AxiosResponse> = rateLimiter.send(1, async () => {
+      throw { response: createResponse(429, headers) };
+    });
+
+    await expect(response).rejects.toHaveProperty('response.status', 429);
   });
 
   it('notifies the wait once while one request after another waits for a reset', async () => {

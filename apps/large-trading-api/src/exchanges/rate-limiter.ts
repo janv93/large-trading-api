@@ -34,11 +34,18 @@ export default class RateLimiter {
 
     try {
       const response: AxiosResponse = await request();
-      this.addBudgetReport(response);
+      this.addBudgetReport(this.getBudgetReport(response));
       return response;
     } catch (err: any) {
-      if (err.response) this.addBudgetReport(err.response);
-      throw err;
+      const budgetReport: RateLimitBudgetReport | undefined = err.response && this.getBudgetReport(err.response);
+      const isBudgetUsedUp: boolean = budgetReport !== undefined && budgetReport.remainingWeight < weight;
+      this.addBudgetReport(budgetReport);
+
+      if (err.response?.status === 429 && isBudgetUsedUp) {
+        return this.send(weight, request); // resend the refused request; send waits until the reported budget resets before sending it
+      } else {
+        throw err;
+      }
     } finally {
       this.runningWeight -= weight;
       this.requestEvents.emit('finished');
@@ -79,8 +86,7 @@ export default class RateLimiter {
     return this.budgetReports.filter((report: RateLimitBudgetReport) => report.resetTime > Date.now());
   }
 
-  private addBudgetReport(response: AxiosResponse): void {
-    const budgetReport: RateLimitBudgetReport | undefined = this.getBudgetReport(response);
+  private addBudgetReport(budgetReport: RateLimitBudgetReport | undefined): void {
     if (budgetReport) this.budgetReports = [...this.getCurrentBudgetReports(), budgetReport];
   }
 }

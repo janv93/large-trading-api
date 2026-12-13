@@ -8,6 +8,7 @@ import {
   AppConfigSchema,
   CmcTickersSchema as CmcTickersSchema,
   BinanceSymbolsSchema,
+  BinanceRateLimitSchema,
   BarFetchTimesSchema,
   FundingPaymentSchema,
 } from './schemas';
@@ -20,6 +21,7 @@ class Database extends Base {
   private fundingPayment: mongoose.Model<any>;
   private alpacaSymbols: mongoose.Model<any>;
   private binanceSymbols: mongoose.Model<any>;
+  private binanceRateLimit: mongoose.Model<any>;
   private cmcTickers: mongoose.Model<any>;
   private appConfig: mongoose.Model<any>;
   private barFetchTimes: mongoose.Model<any>;
@@ -31,6 +33,7 @@ class Database extends Base {
     this.fundingPayment = mongoose.model('FundingPayment', FundingPaymentSchema);
     this.alpacaSymbols = mongoose.model('AlpacaSymbols', AlpacaSymbolsSchema);
     this.binanceSymbols = mongoose.model('BinanceSymbols', BinanceSymbolsSchema);
+    this.binanceRateLimit = mongoose.model('BinanceRateLimit', BinanceRateLimitSchema);
     this.cmcTickers = mongoose.model('CmcTickers', CmcTickersSchema);
     this.appConfig = mongoose.model('AppConfig', AppConfigSchema);
     this.barFetchTimes = mongoose.model('BarFetchTimes', BarFetchTimesSchema);
@@ -247,6 +250,15 @@ class Database extends Base {
       this.logErr('Failed to update binance symbols: ', err);
       throw err;
     }
+  }
+
+  public async readBinanceRateLimit(): Promise<any> {
+    return this.binanceRateLimit.findOne({}).lean();
+  }
+
+  public async updateBinanceRateLimit(rateLimit: any): Promise<void> {
+    const { interval, intervalNum, limit } = rateLimit;
+    await this.binanceRateLimit.findOneAndUpdate({}, { interval, intervalNum, limit, updatedAt: new Date() }, { upsert: true });
   }
 
   public async readCmcTickersIfUpToDate(): Promise<string[] | null> {
