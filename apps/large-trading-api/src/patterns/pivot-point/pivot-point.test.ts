@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, PivotPointSide, Timeframe, TrendLine, TrendLinePosition, TrendLinesFromPivotPointsStepState } from '@shared';
+import { Bar, Exchange, PivotPointSide, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { TrendLinesFromPivotPointsStepState } from '@interfaces';
 import PivotTrendLineController from '../trend-line/pivot-trend-line';
 import PivotPointController from './pivot-point';
 

@@ -1,4 +1,5 @@
-﻿import { AlpacaFeed, BacktesterState, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe, countBars, formatDuration } from '@shared';
+﻿import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe, countBars, formatDuration } from '@shared';
+import { BacktesterState } from '@interfaces';
 import { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';

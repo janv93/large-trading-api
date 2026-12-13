@@ -1,6 +1,6 @@
 import { Component, ElementRef, input, OnChanges, OnInit, output, SimpleChanges, ViewChild } from '@angular/core';
 import { AlpacaFeed, Exchange, ExchangeSymbol, getExchangeTimeframes, Strategy, Timeframe } from '@shared';
-import { ChartConfig } from '../interfaces';
+import { ChartConfig } from '@interfaces';
 import { copyChartConfig, normalizeChartConfig } from './chart-config';
 
 @Component({

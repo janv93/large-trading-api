@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, BarPrices, Exchange, LiveLatestPrice, Timeframe, clone } from '@shared';
+import { Bar, BarPrices, Exchange, Timeframe, clone } from '@shared';
+import { LiveLatestPrice } from '@interfaces';
 
 function createBar(openTime: number, price: number): Bar {
   return {

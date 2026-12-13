@@ -1,4 +1,4 @@
-import { MarketStructureStats } from './shared.interfaces';
+import { MarketStructureStats } from '@shared';
 
 export interface MarketStructureState {
   lastClosedIndex?: number;

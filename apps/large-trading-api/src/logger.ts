@@ -1,4 +1,4 @@
-import { LogLevel } from '@shared';
+import { LogLevel } from '@interfaces';
 
 export default class Logger {
   private logLevel: LogLevel = LogLevel.Default;

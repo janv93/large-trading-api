@@ -4,14 +4,12 @@
   createUrl,
   cutOngoingBar,
   Exchange,
-  FundingPayment,
-  LiveLatestPrice,
-  RateLimitBudgetReport,
   Timeframe,
   timeframeToMilliseconds,
   timeframeToMinutes,
   timestampsToDateRange,
 } from '@shared';
+import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';

@@ -1,7 +1,5 @@
 ﻿import {
   AlpacaFeed,
-  AlpacaResponse,
-  AlpacaSession,
   Bar,
   calcStartTime,
   createUrl,
@@ -10,11 +8,10 @@
   getExchangeTimeZone,
   getTimeZoneOffset,
   isBarOutdated,
-  LiveLatestPrice,
-  RateLimitBudgetReport,
   Timeframe,
   timestampsToDateRange,
 } from '@shared';
+import { AlpacaResponse, AlpacaSession, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import Base from '../base';
 import database from '../data/database';

@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, LinearFunction, Slope, Timeframe, TrendLine, TrendLinePosition, TrendLineStepState } from '@shared';
+import { Bar, Exchange, LinearFunction, Slope, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { TrendLineStepState } from '@interfaces';
 import RsiDivergenceController from './rsi-divergence';
 
 function createBar(openTime: number, price: number): Bar {

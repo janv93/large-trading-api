@@ -1,7 +1,7 @@
 ﻿import { Injectable } from '@angular/core';
 import { AlpacaFeed, Bar, Exchange, ExchangeSymbol } from '@shared';
 import { Observable } from 'rxjs';
-import { ChartConfig } from './interfaces';
+import { ChartConfig } from '@interfaces';
 import { LoadingService } from './loader/loading.service';
 import { StrategyConfigs } from './strategy-configs';
 

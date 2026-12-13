@@ -1,4 +1,4 @@
-import { SignalReference } from './shared.interfaces';
+import { SignalReference } from '@shared';
 
 export interface BacktesterState {
   positions?: BacktesterPosition[];

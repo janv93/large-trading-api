@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { BacktesterState, Bar, Exchange, LinearFunction, Signal, Slope, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { Bar, Exchange, LinearFunction, Signal, Slope, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { BacktesterState } from '@interfaces';
 import Backtester from '../backtesting/backtester/backtester';
 import TrendLineController from '../patterns/trend-line/trend-line';
 import TrendLineBreakthrough from './trend-line';

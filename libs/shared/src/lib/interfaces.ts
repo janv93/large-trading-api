@@ -1,4 +1,4 @@
-import { LinearFunction } from '../linear-function';
+import { LinearFunction } from './linear-function';
 
 export enum Exchange {
   Binance = 'BINANCE',
@@ -166,24 +166,11 @@ export interface TickerMetrics {
   signalCount: number;
 }
 
-export interface FundingPayment {
-  time: number;
-  rate: number;
-}
-
 export interface StrategyConfigMulti {
   min: number;
   max: number;
   step?: number;
 }
-
-export interface MultiBenchmark {
-  score: number;
-  params?: MultiBenchmarkParams;
-}
-
-// custom params for each strategy
-export type MultiBenchmarkParams = Record<string, number>;
 
 export interface PivotPoint {
   space: number;

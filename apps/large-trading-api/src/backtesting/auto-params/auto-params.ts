@@ -1,4 +1,5 @@
-import { Bar, MultiBenchmark, StrategyConfigMulti, countBars } from '@shared';
+import { Bar, StrategyConfigMulti, countBars } from '@shared';
+import { MultiBenchmark } from '@interfaces';
 import deepmerge from 'deepmerge';
 import * as os from 'os';
 import * as path from 'path';

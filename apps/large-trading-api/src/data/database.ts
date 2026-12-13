@@ -1,7 +1,8 @@
 ﻿import mongoose from 'mongoose';
 import Base from '../base';
 import { calcStartTime } from '@shared';
-import { AlpacaFeed, DatabaseMaintenanceState, Bar, Exchange, FundingPayment, Timeframe } from '@shared';
+import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
+import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
 import {
   BarSchema,
   AlpacaSymbolsSchema,

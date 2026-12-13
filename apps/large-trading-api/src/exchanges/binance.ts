@@ -1,16 +1,5 @@
-﻿import {
-  Bar,
-  calcStartTime,
-  createUrl,
-  cutOngoingBar,
-  Exchange,
-  FundingPayment,
-  isBarOutdated,
-  LiveLatestPrice,
-  RateLimitBudgetReport,
-  Timeframe,
-  timestampsToDateRange,
-} from '@shared';
+﻿import { Bar, calcStartTime, createUrl, cutOngoingBar, Exchange, isBarOutdated, Timeframe, timestampsToDateRange } from '@shared';
+import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';

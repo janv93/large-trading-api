@@ -1,5 +1,6 @@
 ﻿import { beforeEach, describe, expect, it } from '@jest/globals';
-import { BacktestData, BacktesterPosition, BacktesterState, Bar, Exchange, Signal, Timeframe } from '@shared';
+import { BacktestData, Bar, Exchange, Signal, Timeframe } from '@shared';
+import { BacktesterPosition, BacktesterState } from '@interfaces';
 import Backtester from './backtester';
 
 describe('Backtester', () => {

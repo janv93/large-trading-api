@@ -7,6 +7,9 @@
     "paths": {
       "@shared": [
         "../../libs/shared/src/index.ts"
+      ],
+      "@interfaces": [
+        "./src/app/interfaces.ts"
       ]
     },
     "outDir": "./dist/out-tsc",

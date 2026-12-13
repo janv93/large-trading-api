@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { RateLimitBudgetReport } from '@shared';
+import { RateLimitBudgetReport } from '@interfaces';
 import { AxiosResponse } from 'axios';
 import RateLimiter from './rate-limiter';
 

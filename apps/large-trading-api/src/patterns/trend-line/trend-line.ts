@@ -1,4 +1,5 @@
-﻿import { Bar, TrendLine, TrendLinePosition, TrendLineStartEntry, TrendLineStepState } from '@shared';
+﻿import { Bar, TrendLine, TrendLinePosition } from '@shared';
+import { TrendLineStartEntry, TrendLineStepState } from '@interfaces';
 import TrendLineBase from './trend-line-base';
 
 export default class TrendLineController extends TrendLineBase {

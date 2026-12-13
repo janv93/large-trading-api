@@ -10,7 +10,7 @@
   TrendLinePosition,
 } from '@shared';
 import { IChartApi, ISeriesMarkersPluginApi, MouseEventParams, SeriesMarker, Time, UTCTimestamp } from 'lightweight-charts';
-import { ChartCompactCircleMarker, ChartTrendLineSegment } from '../../interfaces';
+import { ChartCompactCircleMarker, ChartTrendLineSegment } from '@interfaces';
 import { CompactCirclePrimitive } from '../primitives/compact-circle-primitive';
 import { TrendLinesPrimitive } from '../primitives/trend-lines-primitive';
 

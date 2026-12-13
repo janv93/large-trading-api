@@ -1,5 +1,5 @@
 import { Strategy } from '@shared';
-import { StrategyConfig } from './interfaces';
+import { StrategyConfig } from '@interfaces';
 
 export const StrategyConfigs: Partial<Record<Strategy, StrategyConfig>> = {
   [Strategy.Macd]: {

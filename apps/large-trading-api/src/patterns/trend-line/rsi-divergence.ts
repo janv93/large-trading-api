@@ -1,13 +1,5 @@
-import {
-  Bar,
-  DetectedRsiDivergence,
-  LinearFunction,
-  RsiDivergenceData,
-  RsiDivergenceStrengths,
-  TrendLine,
-  TrendLinePosition,
-  TrendLineStepState,
-} from '@shared';
+import { Bar, LinearFunction, RsiDivergenceData, TrendLine, TrendLinePosition } from '@shared';
+import { DetectedRsiDivergence, RsiDivergenceStrengths, TrendLineStepState } from '@interfaces';
 import TrendLineController from './trend-line';
 
 export default class RsiDivergenceController extends TrendLineController {

@@ -1,4 +1,5 @@
-import { Bar, Exchange, getWithinTimeout, LiveLatestPrice, sleep } from '@shared';
+import { Bar, Exchange, getWithinTimeout, sleep } from '@shared';
+import { LiveLatestPrice } from '@interfaces';
 import { Response } from 'express';
 import * as path from 'path';
 import { MessageChannel, MessagePort, Worker } from 'worker_threads';

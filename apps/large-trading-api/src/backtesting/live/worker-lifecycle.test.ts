@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import {
-  BacktesterState,
   Bar,
   Exchange,
   LinearFunction,
-  LiveStrategyState,
   PivotPointSide,
   Signal,
   Slope,
@@ -13,6 +11,7 @@ import {
   TrendLinePosition,
   createSignal,
 } from '@shared';
+import { BacktesterState, LiveStrategyState } from '@interfaces';
 import TrendLineController from '../../patterns/trend-line/trend-line';
 import CandlestickPatterns from '../../strategies/candlestick-patterns';
 import Ema from '../../strategies/ema';

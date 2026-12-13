@@ -1,4 +1,5 @@
-﻿import { BacktestSignal, Bar, BarCandlestickPatterns, BearishCandlestickPattern, BullishCandlestickPattern, Signal } from '@shared';
+﻿import { BacktestSignal, Bar, BarCandlestickPatterns, Signal } from '@shared';
+import { BearishCandlestickPattern, BullishCandlestickPattern } from '@interfaces';
 import Base from '../base';
 import CandlestickPatternsController from '../patterns/candlestick-patterns';
 

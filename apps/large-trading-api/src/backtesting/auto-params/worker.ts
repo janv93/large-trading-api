@@ -1,5 +1,6 @@
 import { workerData, parentPort } from 'worker_threads';
-import { Bar, MultiBenchmark, calcScore } from '@shared';
+import { Bar, calcScore } from '@shared';
+import { MultiBenchmark } from '@interfaces';
 import Backtester from '../backtester/backtester';
 
 const { sharedBuffer, bufferLength, combo, strategyModulePath, commission } = workerData;

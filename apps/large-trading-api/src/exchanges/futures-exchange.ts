@@ -1,4 +1,5 @@
-import { Bar, calcBarEndTime, Exchange, FundingPayment, Timeframe } from '@shared';
+import { Bar, calcBarEndTime, Exchange, Timeframe } from '@shared';
+import { FundingPayment } from '@interfaces';
 import Base from '../base';
 import database from '../data/database';
 

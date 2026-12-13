@@ -32,7 +32,7 @@ import {
   UTCTimestamp,
 } from 'lightweight-charts';
 import { isMultiConfig } from '../chart-config/chart-config';
-import { ChartBacktestStats, ChartConfig } from '../interfaces';
+import { ChartBacktestStats, ChartConfig } from '@interfaces';
 import { drawChangedPoints } from './draw-changed-points';
 import { CompactCirclePrimitive } from './primitives/compact-circle-primitive';
 import { TrendLinesPrimitive } from './primitives/trend-lines-primitive';

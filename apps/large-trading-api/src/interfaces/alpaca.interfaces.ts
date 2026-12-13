@@ -1,4 +1,4 @@
-import { Bar } from './shared.interfaces';
+import { Bar } from '@shared';
 
 export interface AlpacaResponse {
   nextPageToken: string;

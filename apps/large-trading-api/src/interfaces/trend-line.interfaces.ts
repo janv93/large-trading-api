@@ -1,4 +1,4 @@
-import { PivotPointSide, TrendLine } from './shared.interfaces';
+import { PivotPointSide, TrendLine } from '@shared';
 
 export interface TrendLineStepState {
   candidateTrendLines?: TrendLineStartEntry[];

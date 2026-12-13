@@ -1,12 +1,5 @@
-import {
-  Bar,
-  PivotPoint,
-  PivotPointSide,
-  TrendLine,
-  TrendLinePosition,
-  TrendLinesFromPivotPointsStartEntry,
-  TrendLinesFromPivotPointsStepState,
-} from '@shared';
+import { Bar, PivotPoint, PivotPointSide, TrendLine, TrendLinePosition } from '@shared';
+import { TrendLinesFromPivotPointsStartEntry, TrendLinesFromPivotPointsStepState } from '@interfaces';
 import TrendLineBase from './trend-line-base';
 
 export default class PivotTrendLineController extends TrendLineBase {

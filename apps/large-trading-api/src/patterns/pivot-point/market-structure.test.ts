@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Direction, Exchange, MarketStructureState, MarketStructureType, PivotPointSide, Signal, Timeframe } from '@shared';
+import { Bar, Direction, Exchange, MarketStructureType, PivotPointSide, Signal, Timeframe } from '@shared';
+import { MarketStructureState } from '@interfaces';
 import LiveWorkerLifecycle from '../../backtesting/live/worker-lifecycle';
 import MarketStructure from '../../strategies/market-structure';
 import MarketStructureController from './market-structure';

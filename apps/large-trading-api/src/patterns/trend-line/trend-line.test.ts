@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, Timeframe, TrendLine, TrendLinePosition, TrendLineStepState } from '@shared';
+import { Bar, Exchange, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { TrendLineStepState } from '@interfaces';
 import TrendLineController from './trend-line';
 
 function createBar(index: number, price: number): Bar {

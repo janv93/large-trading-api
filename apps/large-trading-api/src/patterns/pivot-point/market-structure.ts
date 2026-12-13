@@ -1,4 +1,5 @@
-import { Bar, Direction, MarketStructureState, MarketStructureStats, MarketStructureType, PivotPoint, PivotPointSide } from '@shared';
+import { Bar, Direction, MarketStructureStats, MarketStructureType, PivotPoint, PivotPointSide } from '@shared';
+import { MarketStructureState } from '@interfaces';
 import PivotPointController from './pivot-point';
 
 export default class MarketStructureController extends PivotPointController {

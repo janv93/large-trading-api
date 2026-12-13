@@ -1,8 +1,6 @@
 ﻿import {
   BacktestData,
   BacktestSignal,
-  BacktesterPosition,
-  BacktesterState,
   Bar,
   Signal,
   SignalReference,
@@ -12,6 +10,7 @@
   isCloseSignal,
   isForceCloseSignal,
 } from '@shared';
+import { BacktesterPosition, BacktesterState } from '@interfaces';
 import Base from '../../base';
 
 export default class Backtester extends Base {

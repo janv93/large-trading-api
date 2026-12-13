@@ -1,6 +1,6 @@
 ﻿import { Bar } from '@shared';
 import { BaselineData, BaselineSeries, IChartApi, ISeriesApi, LineData, LineSeries, MouseEventParams, Time } from 'lightweight-charts';
-import { ChartIndicatorPresence } from '../../interfaces';
+import { ChartIndicatorPresence } from '@interfaces';
 import { drawChangedPoints } from '../draw-changed-points';
 
 export class IndicatorSeriesService {

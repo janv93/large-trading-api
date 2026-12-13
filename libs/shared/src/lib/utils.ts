@@ -1,5 +1,5 @@
 ﻿import { cloneDeep } from 'lodash';
-import { BacktestSignal, Bar, Exchange, Signal, TickerMetrics, Timeframe } from './interfaces/shared.interfaces';
+import { BacktestSignal, Bar, Exchange, Signal, TickerMetrics, Timeframe } from './interfaces';
 
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 

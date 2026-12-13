@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, FundingPayment, Timeframe } from '@shared';
+import { Bar, Exchange, Timeframe } from '@shared';
+import { FundingPayment } from '@interfaces';
 
 const monthOpenTimes: number[] = [
   Date.UTC(2025, 10, 1),

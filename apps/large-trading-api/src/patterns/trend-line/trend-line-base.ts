@@ -1,4 +1,5 @@
-import { Bar, LinearFunction, Slope, TrendLine, TrendLinePosition, TrendLinesFromPivotPointsStepState, TrendLineStepState } from '@shared';
+import { Bar, LinearFunction, Slope, TrendLine, TrendLinePosition } from '@shared';
+import { TrendLinesFromPivotPointsStepState, TrendLineStepState } from '@interfaces';
 import Base from '../../base';
 
 export default abstract class TrendLineBase extends Base {

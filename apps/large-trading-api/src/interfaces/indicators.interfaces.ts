@@ -1,4 +1,4 @@
-import { TrendLine } from './shared.interfaces';
+import { TrendLine } from '@shared';
 
 export enum BollingerBand {
   Lower = 'LOWER',

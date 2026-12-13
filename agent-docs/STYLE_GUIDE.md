@@ -6,7 +6,7 @@
   For example, avoid `run(now = clock())` added only so tests can pass a time; keep `run()` and mock `clock()` in the tests.
 - A function whose return value no production code uses returns `void`.
 - Never add fallbacks for values that cannot occur, such as a `default` case for an enum value no caller can pass.
-- Place declarations by what they describe, not by how many places currently use them. Keep generic, reusable ones such as `ItemWithIndex` in `libs/shared/src/lib/interfaces/shared.interfaces.ts` or other reusable shared files, even with a single consumer. Group declarations specific to one feature in `libs/shared/src/lib/interfaces/<use-case>.interfaces.ts` and prefix them with that feature's name, for example `FeatureState` rather than `State`. Declarations that only describe the frontend, such as its UI state or chart rendering, belong in `apps/large-trading-api-frontend/src/app/interfaces.ts` instead.
+- `libs/shared` holds only declarations that both the backend and the frontend use, or that shared code itself uses. Put declarations only the backend uses in `apps/large-trading-api/src/interfaces/<use-case>.interfaces.ts` and prefix feature-specific ones with that feature's name, for example `FeatureState` rather than `State`. Put declarations only the frontend uses in `apps/large-trading-api-frontend/src/app/interfaces.ts`.
 - Never introduce circular dependencies.
 - Group enums first, after imports. Define interfaces before the supporting interfaces they reference in the same file.
 - Use `any` when typing interchangeable instances would add unnecessary complexity.

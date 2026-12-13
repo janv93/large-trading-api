@@ -1,4 +1,5 @@
-import { RateLimitBudgetReport, sleep } from '@shared';
+import { sleep } from '@shared';
+import { RateLimitBudgetReport } from '@interfaces';
 import { AxiosResponse } from 'axios';
 import { EventEmitter, once } from 'events';
 

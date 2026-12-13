@@ -1,4 +1,5 @@
-import { Bar, LiveLatestPrice } from '@shared';
+import { Bar } from '@shared';
+import { LiveLatestPrice } from '@interfaces';
 import { MessagePort, parentPort, workerData } from 'worker_threads';
 import Backtester from '../backtester/backtester';
 import LiveWorkerLifecycle from './worker-lifecycle';

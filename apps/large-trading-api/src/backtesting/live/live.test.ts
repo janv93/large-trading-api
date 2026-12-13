@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, LiveLatestPrice, Timeframe } from '@shared';
+import { Bar, Exchange, Timeframe } from '@shared';
+import { LiveLatestPrice } from '@interfaces';
 import { EventEmitter } from 'events';
 import { MessagePort } from 'worker_threads';
 
