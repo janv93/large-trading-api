@@ -43,7 +43,7 @@
     }
 
     @if (!config.autoSymbols) {
-      <button class="symbols-trigger" type="button" popovertarget="symbols-popover">symbols</button>
+      <button class="symbols-trigger" type="button" popovertarget="symbols-popover" [class.invalid]="hasInvalidSymbols">symbols</button>
     }
 
     <div #symbolsPopover class="symbols-popover" id="symbols-popover" popover tabindex="-1" (keydown.enter)="closeSymbolsOnEnter($event)">
@@ -55,7 +55,24 @@
               <option [ngValue]="exchange">{{ exchange | titlecase }}</option>
             }
           </select>
-          <input type="text" [(ngModel)]="item.symbol" (blur)="normalizeSymbol(item)" aria-label="Symbol" placeholder="Symbol" />
+          <input
+            #symbolInput
+            autocomplete="off"
+            type="text"
+            [ngModel]="item.symbol"
+            (input)="setSymbol(item, symbolInput); updatePickedSuggestion(item, $event)"
+            (focus)="symbolInput.select()"
+            (blur)="trimSymbol(item)"
+            [class.invalid]="!isValidSymbol(item)"
+            [attr.list]="'symbol-options-' + index"
+            aria-label="Symbol"
+            placeholder="Symbol"
+          />
+          <datalist [id]="'symbol-options-' + index">
+            @for (symbol of getSymbolSuggestions(item); track symbol) {
+              <option [value]="symbol"></option>
+            }
+          </datalist>
           @if (item.exchange === 'ALPACA' && !config.live) {
             <label class="symbol-feed">
               <input type="checkbox" [ngModel]="item.feed === 'iex'" (ngModelChange)="setIexFeed(item, $event)" />

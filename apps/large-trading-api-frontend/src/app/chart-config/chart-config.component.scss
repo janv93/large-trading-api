@@ -47,6 +47,10 @@ input[type='text'] {
   font: inherit;
 }
 
+input.invalid {
+  border-color: #f15450;
+}
+
 :is(select, input):disabled {
   color: #666;
   cursor: default;
@@ -86,6 +90,10 @@ input[type='number']::-webkit-outer-spin-button {
   color: #26a89b;
   font: inherit;
   cursor: pointer;
+}
+
+.symbols-trigger.invalid {
+  color: #f15450;
 }
 
 .symbols-trigger:disabled,

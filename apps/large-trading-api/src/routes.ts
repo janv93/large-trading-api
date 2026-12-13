@@ -78,6 +78,20 @@ export default class Routes extends Base {
     }
   }
 
+  public async getSymbols(req: Request, res: Response): Promise<void> {
+    switch (req.query.exchange as Exchange) {
+      case Exchange.Binance:
+        res.json(await binance.getPairs());
+        break;
+      case Exchange.Kucoin:
+        res.json(await kucoin.fetchSymbols());
+        break;
+      case Exchange.Alpaca:
+        res.json(await alpaca.fetchSymbols());
+        break;
+    }
+  }
+
   private loadStrategies(): void {
     const strategiesDir = path.join(__dirname, 'strategies');
     this.scanDir(strategiesDir);

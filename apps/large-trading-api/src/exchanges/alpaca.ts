@@ -151,6 +151,14 @@ class Alpaca extends Base {
     }
   }
 
+  public async fetchSymbols(): Promise<string[]> {
+    const url = `${this.baseUrls.baseUrlDatav2}/assets`;
+    const params = { status: 'active', asset_class: 'us_equity' };
+    this.log('GET ' + createUrl(url, params));
+    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
+    return response.data.map((asset: any) => asset.symbol).sort();
+  }
+
   // get {top} most active stocks by volume
   public async getMostActiveStocks(top: number): Promise<string[]> {
     this.log(`Get ${top} most active stocks`);

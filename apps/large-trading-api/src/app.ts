@@ -65,6 +65,10 @@ class App extends Base {
       '/live',
       this.handle((req, res) => this.routes.handleLive(req, res)),
     );
+    this.app.get(
+      '/symbols',
+      this.handle((req, res) => this.routes.getSymbols(req, res)),
+    );
   }
 
   private handle(fn: (req: Request, res: Response) => void | Promise<void>) {

@@ -33,6 +33,15 @@ class Kucoin extends FuturesExchange {
     );
   }
 
+  public async fetchSymbols(): Promise<string[]> {
+    const url = 'https://api-futures.kucoin.com/api/v1/contracts/active';
+    this.log('GET ' + url);
+    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(url));
+    return this.getCheckedData(response)
+      .map((contract: any) => contract.symbol)
+      .sort();
+  }
+
   public async isValidSymbol(symbol: string): Promise<boolean> {
     const url = `https://api-futures.kucoin.com/api/v1/contracts/${symbol}`;
     this.log('GET ' + url);

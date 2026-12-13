@@ -1,6 +1,7 @@
 import { Component, ElementRef, input, OnChanges, OnInit, output, SimpleChanges, ViewChild } from '@angular/core';
 import { AlpacaFeed, Exchange, ExchangeSymbol, getExchangeTimeframes, Strategy, Timeframe } from '@shared';
 import { ChartConfig } from '@interfaces';
+import { HttpService } from '../http.service';
 import { copyChartConfig, normalizeChartConfig } from './chart-config';
 
 @Component({
@@ -23,9 +24,21 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   @ViewChild('symbolsPopover') private symbolsPopover?: ElementRef<HTMLElement>;
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;
   private runOriginControl?: HTMLInputElement | HTMLSelectElement;
+  private symbolsByExchange = new Map<Exchange, string[]>();
+  private itemWithPickedSuggestion?: ExchangeSymbol;
+
+  constructor(private httpService: HttpService) {}
 
   public ngOnInit(): void {
     this.config = copyChartConfig(this.initialConfig());
+
+    this.exchanges.forEach(async (exchange: Exchange) => {
+      try {
+        this.symbolsByExchange.set(exchange, await this.httpService.fetchSymbols(exchange));
+      } catch (err: any) {
+        console.warn(`Symbols of ${exchange} could not be loaded, so its symbols are not checked:`, err);
+      }
+    });
   }
 
   public ngOnChanges(changes: SimpleChanges): void {
@@ -51,10 +64,28 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   }
 
   public get canRun(): boolean {
-    const hasSymbols: boolean =
-      this.config.autoSymbols || (this.config.symbols.length > 0 && this.config.symbols.every((item) => item.symbol.trim().length > 0));
-
+    const hasSymbols: boolean = this.config.autoSymbols || (this.config.symbols.length > 0 && !this.hasInvalidSymbols);
     return hasSymbols && this.timeframes.includes(this.config.timeframe);
+  }
+
+  public get hasInvalidSymbols(): boolean {
+    return this.config.symbols.some((item: ExchangeSymbol) => !this.isValidSymbol(item));
+  }
+
+  public isValidSymbol(item: ExchangeSymbol): boolean {
+    const symbol: string = item.symbol.trim();
+    const exchangeSymbols: string[] | undefined = this.symbolsByExchange.get(item.exchange);
+    return symbol.length > 0 && (!exchangeSymbols || exchangeSymbols.includes(symbol));
+  }
+
+  public getSymbolSuggestions(item: ExchangeSymbol): string[] {
+    const query: string = item.symbol.trim();
+    if (!query || item === this.itemWithPickedSuggestion) return [];
+    const exchangeSymbols: string[] = this.symbolsByExchange.get(item.exchange) ?? [];
+    const matchingSymbols: string[] = exchangeSymbols.filter((symbol: string) => symbol.includes(query));
+    const prefixSymbols: string[] = matchingSymbols.filter((symbol: string) => symbol.startsWith(query));
+    const otherSymbols: string[] = matchingSymbols.filter((symbol: string) => !symbol.startsWith(query));
+    return [...prefixSymbols, ...otherSymbols].slice(0, 20);
   }
 
   public addSymbol(): void {
@@ -84,8 +115,19 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     setTimeout(() => this.symbolsPopover?.nativeElement.focus());
   }
 
-  public normalizeSymbol(symbol: ExchangeSymbol): void {
-    symbol.symbol = symbol.symbol.trim().toUpperCase();
+  public setSymbol(item: ExchangeSymbol, input: HTMLInputElement): void {
+    const { selectionStart, selectionEnd } = input;
+    input.value = input.value.toUpperCase();
+    input.setSelectionRange(selectionStart, selectionEnd);
+    item.symbol = input.value;
+  }
+
+  public updatePickedSuggestion(item: ExchangeSymbol, event: Event): void {
+    this.itemWithPickedSuggestion = event instanceof InputEvent ? undefined : item;
+  }
+
+  public trimSymbol(item: ExchangeSymbol): void {
+    item.symbol = item.symbol.trim();
   }
 
   public setTimes(value: number): void {
@@ -124,7 +166,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   private closeSymbols(): void {
     this.config.symbols.forEach((symbol) => {
-      symbol.symbol = symbol.symbol.trim().toUpperCase();
+      symbol.symbol = symbol.symbol.trim();
     });
 
     this.symbolsPopover?.nativeElement.hidePopover();

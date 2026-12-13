@@ -27,6 +27,13 @@ export class HttpService {
     return this.fetchBars('/live', this.createRequestBody(config, symbols));
   }
 
+  public async fetchSymbols(exchange: Exchange): Promise<string[]> {
+    const response = await fetch(`${this.baseUrl}/symbols?exchange=${exchange}`);
+    const symbols = await response.json();
+    if (!Array.isArray(symbols)) throw new Error(symbols.error);
+    return symbols;
+  }
+
   private createRequestBody(config: ChartConfig, symbols: ExchangeSymbol[]): object {
     const { autoSymbols, rank, timeframe, times, commission } = config;
 
