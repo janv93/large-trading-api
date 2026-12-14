@@ -15,20 +15,20 @@ export class StatsService {
       profit: Number(finalProfit.toFixed(2)),
       numberOfTrades: openSignals.length,
       averageTradeProfitPercent: Number(averageTradeProfitPercent.toFixed(2)),
-      maxDrawback: Number(this.calcMaxDrawback(bars, includeTradingCosts).toFixed(2)),
+      maxDrawdown: Number(this.calcMaxDrawdown(bars, includeTradingCosts).toFixed(2)),
     };
   }
 
-  private calcMaxDrawback(bars: Bar[], includeTradingCosts: boolean): number {
+  private calcMaxDrawdown(bars: Bar[], includeTradingCosts: boolean): number {
     let high: number = 0;
-    let maxDrawback: number = 0;
+    let maxDrawdown: number = 0;
 
     bars.forEach((bar: Bar) => {
       const profit: number = getBarProfit(bar, includeTradingCosts);
       high = Math.max(high, profit);
-      maxDrawback = Math.max(maxDrawback, high - profit);
+      maxDrawdown = Math.max(maxDrawdown, high - profit);
     });
 
-    return maxDrawback;
+    return maxDrawdown;
   }
 }

@@ -45,8 +45,8 @@
           <span>$ profit</span>
         </div>
         <div>
-          <span [ngClass]="getDrawbackColorClass(stats.maxDrawback, stats.profit)">{{ stats.maxDrawback | number: '1.2-2' }}</span>
-          <span>$ max drawback</span>
+          <span [ngClass]="getDrawdownColorClass(stats.maxDrawdown, stats.profit)">{{ stats.maxDrawdown | number: '1.2-2' }}</span>
+          <span>$ max drawdown</span>
         </div>
         <div>
           <span>{{ stats.numberOfTrades }} trades</span>

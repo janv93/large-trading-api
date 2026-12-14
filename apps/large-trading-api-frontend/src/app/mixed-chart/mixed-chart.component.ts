@@ -145,9 +145,9 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
     return 'grey';
   }
 
-  public getDrawbackColorClass(maxDrawback: number, profit: number): string {
-    if (maxDrawback === 0 && profit === 0) return 'grey';
-    return maxDrawback < profit ? 'green' : 'red';
+  public getDrawdownColorClass(maxDrawdown: number, profit: number): string {
+    if (maxDrawdown === 0 && profit === 0) return 'grey';
+    return maxDrawdown < profit ? 'green' : 'red';
   }
 
   private applyDisplayOptions(): void {
