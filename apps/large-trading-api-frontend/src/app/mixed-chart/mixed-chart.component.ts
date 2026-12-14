@@ -32,7 +32,7 @@ import {
   UTCTimestamp,
 } from 'lightweight-charts';
 import { isMultiConfig } from '../chart-config/chart-config';
-import { ChartBacktestStats, ChartConfig } from '@interfaces';
+import { ChartBacktestStats, ChartConfig, ChartStatsCharts } from '@interfaces';
 import { drawChangedPoints } from './draw-changed-points';
 import { CompactCirclePrimitive } from './primitives/compact-circle-primitive';
 import { TrendLinesPrimitive } from './primitives/trend-lines-primitive';
@@ -40,6 +40,7 @@ import { WatermarkPrimitive } from './primitives/watermark-primitive';
 import { IndicatorSeriesService } from './services/indicator-series.service';
 import { MarkersChartingService } from './services/markers-charting.service';
 import { StatsService } from './services/stats.service';
+import { createStatsCharts } from './stats-charts';
 
 @Component({
   selector: 'mixed-chart',
@@ -59,12 +60,14 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
 
   public readonly chartHovered = signal(false);
   public readonly currentOhlc = signal<CandlestickData | undefined>(undefined);
-  public readonly currentProfit = signal<number[]>([]);
+  public readonly currentProfit = signal<number>(0);
   public readonly currentIndex = signal<number | undefined>(undefined);
   public readonly openPositionSize = signal<number | undefined>(undefined);
   public readonly currentIndicatorValues = signal<{ label: string; value: string }[]>([]);
   public readonly crosshairPrice = signal<{ text: string; top: number } | undefined>(undefined);
+  public readonly priceScaleWidths = signal<{ left: number; right: number }>({ left: 0, right: 0 });
   public stats: ChartBacktestStats;
+  public statsCharts: ChartStatsCharts;
 
   private chart: IChartApi;
   private candlestickSeries: ISeriesApi<'Candlestick'>;
@@ -79,6 +82,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
   private drawnBars: Bar[] = [];
   private crosshairMoveHandler: ((param: MouseEventParams<Time>) => void) | undefined;
   private visibleRangeChangeHandler: (() => void) | undefined;
+  private sizeChangeHandler: (() => void) | undefined;
   private lastVisibleRangeSize: number | undefined;
   private resizeUnlisten: (() => void) | undefined;
 
@@ -130,6 +134,10 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
       this.chart.timeScale().unsubscribeVisibleLogicalRangeChange(this.visibleRangeChangeHandler);
     }
 
+    if (this.sizeChangeHandler && this.chart) {
+      this.chart.timeScale().unsubscribeSizeChange(this.sizeChangeHandler);
+    }
+
     if (this.chart) {
       this.chart.remove();
       this.chart = undefined as any;
@@ -177,7 +185,16 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
     this.applyDisplayOptions();
     this.subscribeCrosshairMove();
     this.subscribeVisibleRangeChange();
+    this.subscribeSizeChange();
     this.chart.timeScale().fitContent();
+  }
+
+  private subscribeSizeChange(): void {
+    this.sizeChangeHandler = () => {
+      this.priceScaleWidths.set({ left: this.chart.priceScale('left').width(), right: this.chart.priceScale('right').width() });
+    };
+
+    this.chart.timeScale().subscribeSizeChange(this.sizeChangeHandler);
   }
 
   private handleResize(): void {
@@ -387,6 +404,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
 
   private updateStats(): void {
     this.stats = this.statsService.calcStats(this.bars, this.finalProfit[0], this.includeTradingCosts);
+    this.statsCharts = createStatsCharts(this.stats);
   }
 
   private setFinalProfits(): void {
@@ -458,12 +476,8 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
     this.currentOhlc.set(ohlc);
     this.currentIndex.set(index);
 
-    this.currentProfit.set([
-      (() => {
-        const data: LineData = param.seriesData.get(this.profitSeries!) as LineData;
-        return data ? Number(data.value.toFixed(2)) : 0;
-      })(),
-    ]);
+    const profitData: LineData = param.seriesData.get(this.profitSeries!) as LineData;
+    this.currentProfit.set(profitData ? Number(profitData.value.toFixed(2)) : 0);
 
     if (this.openPositionSizeSeries) {
       const openPositionSize: BaselineData = param.seriesData.get(this.openPositionSizeSeries) as BaselineData;

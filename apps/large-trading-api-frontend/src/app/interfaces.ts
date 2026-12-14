@@ -53,6 +53,29 @@ export interface ChartBacktestStats {
   numberOfTrades: number;
   averageTradeProfitPercent: number;
   maxDrawdown: number;
+  profitHistory: number[];
+  drawdownHistory: number[];
+  tradesHistory: number[];
+  averageTradeProfitPercentHistory: number[];
+}
+
+export interface ChartStatsCharts {
+  profitLine: ChartSparkline;
+  drawdownArea: string;
+  tradesBars: ChartSparkBar[];
+  averageTradeProfitLine: ChartSparkline;
+}
+
+export interface ChartSparkline {
+  points: string;
+  zeroY: number;
+}
+
+export interface ChartSparkBar {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface ChartIndicatorPresence {
