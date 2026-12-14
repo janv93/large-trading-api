@@ -108,6 +108,7 @@ input[type='number']::-webkit-outer-spin-button {
 }
 
 .symbols-popover {
+  overflow: visible;
   padding: 0.75rem;
   border: 1px solid #555;
   border-radius: 4px;
@@ -132,6 +133,44 @@ input[type='number']::-webkit-outer-spin-button {
   grid-template-columns: 110px 180px 52px 26px;
   gap: 0.4rem;
   margin-bottom: 0.4rem;
+}
+
+.symbol-field {
+  position: relative;
+}
+
+.symbol-field input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.symbol-suggestions {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  margin: 0;
+  padding: 0.2rem 0;
+  border: 1px solid #4a4a4a;
+  border-radius: 3px;
+  background: #202020;
+  box-shadow: 0 8px 30px #000a;
+  list-style: none;
+}
+
+.symbol-suggestions li {
+  padding: 0.25rem 0.35rem;
+  color: #eee;
+  cursor: pointer;
+}
+
+.symbol-suggestions li:hover {
+  background: #2c2c2c;
+}
+
+.symbol-suggestions li.highlighted {
+  background: #176b63;
 }
 
 .symbol-feed {

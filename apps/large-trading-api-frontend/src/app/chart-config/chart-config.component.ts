@@ -17,6 +17,8 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly runRequested = output<ChartConfig>();
   public readonly stopRequested = output<void>();
   public config: ChartConfig;
+  public suggestionsItem?: ExchangeSymbol;
+  public highlightedSuggestionIndex = -1;
 
   public readonly strategies = Object.values(Strategy).sort((a, b) => a.localeCompare(b));
   public readonly exchanges = Object.values(Exchange).sort((a, b) => a.localeCompare(b));
@@ -25,7 +27,6 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;
   private runOriginControl?: HTMLInputElement | HTMLSelectElement;
   private symbolsByExchange = new Map<Exchange, string[]>();
-  private itemWithPickedSuggestion?: ExchangeSymbol;
 
   constructor(private httpService: HttpService) {}
 
@@ -80,12 +81,12 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   public getSymbolSuggestions(item: ExchangeSymbol): string[] {
     const query: string = item.symbol.trim();
-    if (!query || item === this.itemWithPickedSuggestion) return [];
+    if (!query) return [];
     const exchangeSymbols: string[] = this.symbolsByExchange.get(item.exchange) ?? [];
     const matchingSymbols: string[] = exchangeSymbols.filter((symbol: string) => symbol.includes(query));
     const prefixSymbols: string[] = matchingSymbols.filter((symbol: string) => symbol.startsWith(query));
     const otherSymbols: string[] = matchingSymbols.filter((symbol: string) => !symbol.startsWith(query));
-    return [...prefixSymbols, ...otherSymbols].slice(0, 20);
+    return [...prefixSymbols, ...otherSymbols].slice(0, 10);
   }
 
   public addSymbol(): void {
@@ -122,8 +123,32 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     item.symbol = input.value;
   }
 
-  public updatePickedSuggestion(item: ExchangeSymbol, event: Event): void {
-    this.itemWithPickedSuggestion = event instanceof InputEvent ? undefined : item;
+  public openSuggestions(item: ExchangeSymbol): void {
+    this.suggestionsItem = item;
+    this.highlightedSuggestionIndex = -1;
+  }
+
+  public closeSuggestions(): void {
+    this.suggestionsItem = undefined;
+  }
+
+  public moveSuggestionHighlight(item: ExchangeSymbol, step: number, event: Event): void {
+    const suggestionCount: number = this.getSymbolSuggestions(item).length;
+    if (item !== this.suggestionsItem || !suggestionCount) return;
+    event.preventDefault();
+    this.highlightedSuggestionIndex = Math.min(Math.max(this.highlightedSuggestionIndex + step, 0), suggestionCount - 1);
+  }
+
+  public pickHighlightedSuggestion(item: ExchangeSymbol, event: Event): void {
+    if (item !== this.suggestionsItem || this.highlightedSuggestionIndex < 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.pickSuggestion(item, this.getSymbolSuggestions(item)[this.highlightedSuggestionIndex]);
+  }
+
+  public pickSuggestion(item: ExchangeSymbol, symbol: string): void {
+    item.symbol = symbol;
+    this.closeSuggestions();
   }
 
   public trimSymbol(item: ExchangeSymbol): void {

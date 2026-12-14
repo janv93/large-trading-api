@@ -55,24 +55,38 @@
               <option [ngValue]="exchange">{{ exchange | titlecase }}</option>
             }
           </select>
-          <input
-            #symbolInput
-            autocomplete="off"
-            type="text"
-            [ngModel]="item.symbol"
-            (input)="setSymbol(item, symbolInput); updatePickedSuggestion(item, $event)"
-            (focus)="symbolInput.select()"
-            (blur)="trimSymbol(item)"
-            [class.invalid]="!isValidSymbol(item)"
-            [attr.list]="'symbol-options-' + index"
-            aria-label="Symbol"
-            placeholder="Symbol"
-          />
-          <datalist [id]="'symbol-options-' + index">
-            @for (symbol of getSymbolSuggestions(item); track symbol) {
-              <option [value]="symbol"></option>
+          <div class="symbol-field">
+            <input
+              #symbolInput
+              autocomplete="off"
+              type="text"
+              [ngModel]="item.symbol"
+              (input)="setSymbol(item, symbolInput); openSuggestions(item)"
+              (focus)="symbolInput.select()"
+              (blur)="trimSymbol(item); closeSuggestions()"
+              (keydown.arrowdown)="moveSuggestionHighlight(item, 1, $event)"
+              (keydown.arrowup)="moveSuggestionHighlight(item, -1, $event)"
+              (keydown.enter)="pickHighlightedSuggestion(item, $event)"
+              [class.invalid]="!isValidSymbol(item)"
+              aria-label="Symbol"
+              placeholder="Symbol"
+            />
+            @if (item === suggestionsItem) {
+              @let suggestions = getSymbolSuggestions(item);
+              @if (suggestions.length) {
+                <ul class="symbol-suggestions">
+                  @for (symbol of suggestions; track symbol; let suggestionIndex = $index) {
+                    <li
+                      [class.highlighted]="suggestionIndex === highlightedSuggestionIndex"
+                      (mousedown)="$event.preventDefault(); pickSuggestion(item, symbol)"
+                    >
+                      {{ symbol }}
+                    </li>
+                  }
+                </ul>
+              }
             }
-          </datalist>
+          </div>
           @if (item.exchange === 'ALPACA' && !config.live) {
             <label class="symbol-feed">
               <input type="checkbox" [ngModel]="item.feed === 'iex'" (ngModelChange)="setIexFeed(item, $event)" />
