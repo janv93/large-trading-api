@@ -86,7 +86,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
   private markersChartingService: MarkersChartingService = new MarkersChartingService();
 
   constructor(
-    public statsService: StatsService,
+    private statsService: StatsService,
     @Inject(Renderer2) private renderer: Renderer2,
   ) {}
 
@@ -137,6 +137,17 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
 
   public formatBarTime(time: Time): string {
     return this.formatTimeByTimeframe(time as UTCTimestamp);
+  }
+
+  public getProfitColorClass(profit: number): string {
+    if (profit > 0) return 'green';
+    if (profit < 0) return 'red';
+    return 'grey';
+  }
+
+  public getDrawbackColorClass(maxDrawback: number, profit: number): string {
+    if (maxDrawback === 0 && profit === 0) return 'grey';
+    return maxDrawback < profit ? 'green' : 'red';
   }
 
   private applyDisplayOptions(): void {

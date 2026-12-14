@@ -15,11 +15,11 @@
         <span [ngClass]="ohlc.open < ohlc.close ? 'green' : 'red'">{{ ohlc.low }}</span>
         <span> C</span>
         <span [ngClass]="ohlc.open < ohlc.close ? 'green' : 'red'">{{ ohlc.close }}</span>
-        <span [ngClass]="currentProfit()[0] > 0 ? 'green' : 'red'"> {{ currentProfit()[0] | number: '1.2-2' }}</span>
+        <span [ngClass]="getProfitColorClass(currentProfit()[0])"> {{ currentProfit()[0] | number: '1.2-2' }}</span>
         <span>$</span>
         @if (currentProfit()[1] !== undefined) {
           <span> / </span>
-          <span [ngClass]="currentProfit()[1] > 0 ? 'green' : 'red'">{{ currentProfit()[1] | number: '1.2-2' }}</span>
+          <span [ngClass]="getProfitColorClass(currentProfit()[1])">{{ currentProfit()[1] | number: '1.2-2' }}</span>
           <span>$</span>
         }
         @if (openPositionSize(); as positionSize) {
@@ -41,11 +41,11 @@
     @if (stats) {
       <div class="text-end stats">
         <div>
-          <span [ngClass]="{ green: stats.profit > 0, red: stats.profit < 0 }">{{ stats.profit | number: '1.2-2' }}</span>
+          <span [ngClass]="getProfitColorClass(stats.profit)">{{ stats.profit | number: '1.2-2' }}</span>
           <span>$ profit</span>
         </div>
         <div>
-          <span [style.color]="statsService.getDrawbackColor(stats.maxDrawback, 0, 1)">{{ stats.maxDrawback | number: '1.2-2' }}</span>
+          <span [ngClass]="getDrawbackColorClass(stats.maxDrawback, stats.profit)">{{ stats.maxDrawback | number: '1.2-2' }}</span>
           <span>$ max drawback</span>
         </div>
         <div>
