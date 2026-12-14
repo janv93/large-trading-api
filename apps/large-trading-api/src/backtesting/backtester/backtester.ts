@@ -247,7 +247,7 @@ export default class Backtester extends Base {
         if (percentOfProfit != null) {
           const absoluteProfit = position.entryPrice - position.lowestPrice!;
           const profitToKeep = absoluteProfit * percentOfProfit;
-          const percentOfProfitSLPrice = position.lowestPrice! + profitToKeep;
+          const percentOfProfitSLPrice = position.entryPrice - profitToKeep;
           newStopLossPrice = Math.max(baseSLPrice, percentOfProfitSLPrice);
         }
 

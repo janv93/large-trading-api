@@ -694,6 +694,35 @@ describe('Backtester', () => {
       expect(backtestsShortTslPercentOfProfit[4].signals[0].signal).toBe(Signal.StopLoss);
     });
 
+    it('short triggered by percentOfProfit other than 0.5', () => {
+      const barsShortTslWithPercentOfProfit: Bar[] = [
+        {
+          ...baseBar,
+          prices: { ...basePrices, close: 100, high: 100, low: 100 },
+          backtest: {
+            signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.05, percentOfProfit: 0.8 } } }],
+          },
+        },
+        {
+          ...baseBar,
+          prices: { ...basePrices, close: 50, high: 100, low: 50 },
+          backtest: { signals: [] },
+        },
+        {
+          ...baseBar,
+          prices: { ...basePrices, close: 62, high: 65, low: 50 },
+          backtest: { signals: [] },
+        },
+      ];
+
+      runStep(barsShortTslWithPercentOfProfit, 0);
+      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((k) => k.backtest);
+
+      expect(backtestsShortTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.5);
+      expect(backtestsShortTslPercentOfProfit[2].profitWithCosts).toBeCloseTo(0.4);
+      expect(backtestsShortTslPercentOfProfit[2].signals[0].signal).toBe(Signal.StopLoss);
+    });
+
     it('long triggered by stop loss', () => {
       // long triggered by stopLoss
       const barsLongTslStopLossTriggersFirst: Bar[] = [
