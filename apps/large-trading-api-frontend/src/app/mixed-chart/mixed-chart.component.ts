@@ -225,7 +225,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private getProfitData(bar: Bar): LineData {
-    const currentProfit: number = getBarProfit(bar, this.includeTradingCosts) * 100;
+    const currentProfit: number = getBarProfit(bar, this.includeTradingCosts);
     const color: string = currentProfit === 0 ? 'rgba(255,255,255,0.3)' : currentProfit > 0 ? 'rgba(0,255,0,0.3)' : 'rgba(255,77,77,0.3)';
     return { time: (bar.times.open / 1000) as Time, value: currentProfit, color };
   }
@@ -374,7 +374,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
 
   private setFinalProfits(): void {
     const finalBar = this.bars.at(-1)!;
-    this.finalProfit = [getBarProfit(finalBar, this.includeTradingCosts) * 100];
+    this.finalProfit = [getBarProfit(finalBar, this.includeTradingCosts)];
   }
 
   private subscribeVisibleRangeChange(): void {

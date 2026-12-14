@@ -49,7 +49,7 @@ export interface ChartRenderedLine {
 }
 
 export interface ChartBacktestStats {
-  profit: number; // 1 = 100%
+  profit: number; // 1 = 1$
   numberOfTrades: number;
   maxDrawback: number;
 }

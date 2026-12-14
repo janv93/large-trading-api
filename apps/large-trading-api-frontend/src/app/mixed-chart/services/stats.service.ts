@@ -37,7 +37,7 @@ export class StatsService {
     let maxDrawback: number = 0;
 
     bars.forEach((bar: Bar) => {
-      const profit: number = getBarProfit(bar, includeTradingCosts) * 100;
+      const profit: number = getBarProfit(bar, includeTradingCosts);
       high = Math.max(high, profit);
       maxDrawback = Math.max(maxDrawback, high - profit);
     });
