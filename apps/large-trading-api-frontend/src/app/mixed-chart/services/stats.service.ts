@@ -5,14 +5,16 @@ import { ChartBacktestStats } from '@interfaces';
 @Injectable({ providedIn: 'root' })
 export class StatsService {
   public calcStats(bars: Bar[], finalProfit: number, includeTradingCosts: boolean): ChartBacktestStats {
-    const tradesCount: number = bars.reduce((acc: number, bar: Bar) => {
-      const backtestSignals: BacktestSignal[] = bar.backtest.signals;
-      return acc + backtestSignals.filter((s: BacktestSignal) => !isCloseSignal(s.signal)).length;
-    }, 0);
+    const openSignals: BacktestSignal[] = bars.flatMap((bar: Bar) =>
+      bar.backtest.signals.filter((s: BacktestSignal) => !isCloseSignal(s.signal)),
+    );
+    const investedAmount: number = openSignals.reduce((sum: number, s: BacktestSignal) => sum + s.size!, 0);
+    const averageTradeProfitPercent: number = investedAmount > 0 ? (finalProfit / investedAmount) * 100 : 0;
 
     return {
       profit: Number(finalProfit.toFixed(2)),
-      numberOfTrades: tradesCount,
+      numberOfTrades: openSignals.length,
+      averageTradeProfitPercent: Number(averageTradeProfitPercent.toFixed(2)),
       maxDrawback: Number(this.calcMaxDrawback(bars, includeTradingCosts).toFixed(2)),
     };
   }

@@ -51,6 +51,7 @@ export interface ChartRenderedLine {
 export interface ChartBacktestStats {
   profit: number; // 1 = 1$
   numberOfTrades: number;
+  averageTradeProfitPercent: number;
   maxDrawback: number;
 }
 

@@ -51,6 +51,12 @@
         <div>
           <span>{{ stats.numberOfTrades }} trades</span>
         </div>
+        <div>
+          <span [ngClass]="getProfitColorClass(stats.averageTradeProfitPercent)">{{
+            stats.averageTradeProfitPercent | number: '1.2-2'
+          }}</span>
+          <span>% avg per trade</span>
+        </div>
       </div>
     }
   </div>
