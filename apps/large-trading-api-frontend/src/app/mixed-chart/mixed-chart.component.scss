@@ -35,6 +35,7 @@
 
   .legend-left {
     top: 20px;
+    left: 100px;
     z-index: 10;
     user-select: none;
     pointer-events: none;
@@ -42,6 +43,7 @@
 
   .legend-right {
     top: 20px;
+    right: 100px;
     z-index: 10;
 
     input {
@@ -53,6 +55,53 @@
     .stats {
       user-select: none;
       pointer-events: none;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+  }
+
+  .legend-left,
+  .legend-right .stats {
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .crosshair-price {
+    right: 0;
+    z-index: 20;
+    padding: 0 6px;
+    transform: translateY(-50%);
+    background: #303030;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif;
+    font-size: 12px;
+    line-height: 20px;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  &.multi {
+    .legend-left,
+    .legend-right {
+      top: 0;
+    }
+
+    .legend-left {
+      left: 0;
+      border-radius: 0 0 6px 0;
+    }
+
+    .legend-right {
+      right: 0;
+
+      .stats {
+        border-radius: 0 0 0 6px;
+      }
     }
   }
 }

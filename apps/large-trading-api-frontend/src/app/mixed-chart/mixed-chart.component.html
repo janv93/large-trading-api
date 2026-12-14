@@ -1,12 +1,13 @@
 <div
   #container
   class="w-100 position-relative chart-container"
+  [class.multi]="isMulti"
   (mouseenter)="chartHovered.set(true)"
   (mouseleave)="chartHovered.set(false)"
 >
   @if (chartHovered()) {
     @if (currentOhlc(); as ohlc) {
-      <div #legend class="position-absolute legend-left" [ngStyle]="{ left: isMulti ? '20px' : '100px' }">
+      <div #legend class="position-absolute legend-left">
         <span>O</span>
         <span [ngClass]="ohlc.open < ohlc.close ? 'green' : 'red'">{{ ohlc.open }}</span>
         <span> H</span>
@@ -36,26 +37,39 @@
         }
       </div>
     }
+    @if (crosshairPrice(); as priceLabel) {
+      <div class="position-absolute crosshair-price" [style.top.px]="priceLabel.top">{{ priceLabel.text }}</div>
+    }
   }
-  <div class="position-absolute legend-right" [ngStyle]="{ right: isMulti ? '20px' : '100px' }">
+  <div class="position-absolute legend-right">
     @if (stats) {
-      <div class="text-end stats">
-        <div>
-          <span [ngClass]="getProfitColorClass(stats.profit)">{{ stats.profit | number: '1.2-2' }}</span>
-          <span>$ profit</span>
+      <div class="stats">
+        <div class="stat-row">
+          <span>profit</span>
+          <span>
+            <span [ngClass]="getProfitColorClass(stats.profit)">{{ stats.profit | number: '1.2-2' }}</span>
+            <span>$</span>
+          </span>
         </div>
-        <div>
-          <span [ngClass]="getDrawdownColorClass(stats.maxDrawdown, stats.profit)">{{ stats.maxDrawdown | number: '1.2-2' }}</span>
-          <span>$ max drawdown</span>
+        <div class="stat-row">
+          <span>max drawdown</span>
+          <span>
+            <span [ngClass]="getDrawdownColorClass(stats.maxDrawdown, stats.profit)">{{ stats.maxDrawdown | number: '1.2-2' }}</span>
+            <span>$</span>
+          </span>
         </div>
-        <div>
-          <span>{{ stats.numberOfTrades }} trades</span>
+        <div class="stat-row">
+          <span>trades</span>
+          <span>{{ stats.numberOfTrades }}</span>
         </div>
-        <div>
-          <span [ngClass]="getProfitColorClass(stats.averageTradeProfitPercent)">{{
-            stats.averageTradeProfitPercent | number: '1.2-2'
-          }}</span>
-          <span>% avg per trade</span>
+        <div class="stat-row">
+          <span>avg per trade</span>
+          <span>
+            <span [ngClass]="getProfitColorClass(stats.averageTradeProfitPercent)">{{
+              stats.averageTradeProfitPercent | number: '1.2-2'
+            }}</span>
+            <span>%</span>
+          </span>
         </div>
       </div>
     }

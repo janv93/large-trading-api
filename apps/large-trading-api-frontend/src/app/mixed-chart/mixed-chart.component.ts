@@ -63,6 +63,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
   public readonly currentIndex = signal<number | undefined>(undefined);
   public readonly openPositionSize = signal<number | undefined>(undefined);
   public readonly currentIndicatorValues = signal<{ label: string; value: string }[]>([]);
+  public readonly crosshairPrice = signal<{ text: string; top: number } | undefined>(undefined);
   public stats: ChartBacktestStats;
 
   private chart: IChartApi;
@@ -327,20 +328,22 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
   private formatTimeByTimeframe(time: UTCTimestamp): string {
     const unit = this.config.timeframe.slice(-1);
     const date = new Date(time * 1000);
+    const weekday = date.toLocaleDateString('en-US', { weekday: 'short' });
     const day = date.getDate().toString().padStart(2, '0');
     const month = this.months[date.getMonth()];
-    const year = date.getFullYear();
+    const shortYear = date.getFullYear().toString().slice(-2);
+    const dateText = `${weekday} ${day} ${month} '${shortYear}`;
 
     if (unit === 'm') {
       const h = date.getHours().toString().padStart(2, '0');
       const m = date.getMinutes().toString().padStart(2, '0');
-      return `${day} ${month} ${year} ${h}:${m}`;
+      return `${dateText}   ${h}:${m}`;
     } else if (unit === 'h') {
       const h = date.getHours().toString().padStart(2, '0');
-      return `${day} ${month} ${year} ${h}:00`;
+      return `${dateText}   ${h}:00`;
     }
 
-    return `${day} ${month} ${year}`;
+    return dateText;
   }
 
   private applyDarkTheme(chart: IChartApi): void {
@@ -351,17 +354,13 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
         horzLines: { color: 'rgba(255, 255, 255, 0.0)' },
       },
       crosshair: {
-        vertLine: { color: '#FFFFFF' },
-        horzLine: { color: '#FFFFFF' },
+        vertLine: { color: '#FFFFFF', labelBackgroundColor: '#303030' },
+        horzLine: { color: '#FFFFFF', labelBackgroundColor: '#303030' },
         mode: CrosshairMode.Normal,
       },
       localization: {
         timeFormatter: (time: UTCTimestamp) => this.formatTimeByTimeframe(time),
-        priceFormatter: (price: number) => {
-          if (price >= 1000 && price % 1000 === 0) return price / 1000 + 'k';
-          if (price % 1 === 0) return price.toFixed(0);
-          return price.toFixed(2);
-        },
+        priceFormatter: (price: number) => this.formatPrice(price),
       },
       timeScale: {
         tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) => {
@@ -377,6 +376,13 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
         },
       },
     });
+  }
+
+  private formatPrice(price: number): string {
+    if (price >= 1000 && price % 1000 === 0) return price / 1000 + 'k';
+    if (Math.abs(price) >= 1000) return Math.round(price).toLocaleString('en-US');
+    if (price % 1 === 0) return price.toFixed(0);
+    return price.toFixed(2);
   }
 
   private updateStats(): void {
@@ -412,6 +418,7 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
       const bar: Bar = this.bars[index];
       this.indicatorSeriesService.setRsiHover(param.hoveredSeries === this.indicatorSeriesService.getRsiSeries());
       this.updateLegend(param, index);
+      if (this.isMulti) this.updateCrosshairPrice(param);
 
       if (bar && this.showCharting) {
         this.markersChartingService.highlightOpenSignals(
@@ -430,6 +437,11 @@ export class MixedChartComponent implements OnInit, OnChanges, OnDestroy {
     };
 
     this.chart.subscribeCrosshairMove(this.crosshairMoveHandler);
+  }
+
+  private updateCrosshairPrice(param: MouseEventParams<Time>): void {
+    const price: number | null = param.point ? this.candlestickSeries.coordinateToPrice(param.point.y) : null;
+    this.crosshairPrice.set(price === null ? undefined : { text: this.formatPrice(price), top: param.point!.y });
   }
 
   private updateLegend(param: MouseEventParams<Time>, index: number): void {
