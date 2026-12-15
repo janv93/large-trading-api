@@ -121,7 +121,7 @@ export default class AutoParams extends Base {
   }
 
   private startWorker(workerArgs: string[], execArgv: string[]): ChildProcess {
-    return fork(path.join(__dirname, 'worker.js'), workerArgs, { execArgv });
+    return fork(path.join(__dirname, 'worker.js'), workerArgs, { execArgv, serialization: 'advanced' });
   }
 
   private async evaluateRemainingCombos(
@@ -158,6 +158,11 @@ export default class AutoParams extends Base {
 
       const onMessage = (message: any) => {
         if (message.steps) onProgress(message.steps);
+
+        if ('error' in message) {
+          removeListeners();
+          reject(message.error);
+        }
 
         if (message.result) {
           removeListeners();

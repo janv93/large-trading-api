@@ -13,7 +13,13 @@ const tickers: Bar[][] = JSON.parse(readFileSync(tickersPath, 'utf-8'));
 // processing, so GC has not had a chance to deflate the value yet.
 let peakMemory: number = getWorkerMemory();
 
-process.on('message', evaluateCombo);
+process.on('message', async (combo: Record<string, number>) => {
+  try {
+    await evaluateCombo(combo);
+  } catch (err) {
+    process.send!({ error: err });
+  }
+});
 
 async function evaluateCombo(combo: Record<string, number>): Promise<void> {
   let steps = 0;
