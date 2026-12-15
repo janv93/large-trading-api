@@ -2,6 +2,7 @@
 
 - The app is completely free and will always stay free. Never use or plan for anything paid, such as a paid API plan, service or library. Every feature has to work with free plans only, for example Alpaca's free plan.
 - The app evaluates trading strategies, not accounts, and will never have a starting capital, account balance or portfolio. Each trade puts in its size in dollars, and the profit is what all trades together gained or lost, in dollars. A starting capital only matters when trades are sized as a share of an account and gains are reinvested, which the app does not do, so results are never expressed as a return on capital.
+- Every symbol is expected to work. A symbol that cannot be loaded, for example because its download fails or it has no bars, stops the whole backtest or live run with an error that names the symbol, so the cause can be inspected. It is never skipped to let the other symbols run.
 - Write the complete answer to the user as the very last message, after every tool call, including the call that marks the task as complete. The chat only shows text written after the last tool call, so anything written earlier is never seen.
 - Always clarify a change with the user before making it, unless it is clear that the user wants it implemented and a double check seems unnecessary.
 - Always read and follow [agent-docs/STYLE_GUIDE.md](agent-docs/STYLE_GUIDE.md) before writing or modifying code.
