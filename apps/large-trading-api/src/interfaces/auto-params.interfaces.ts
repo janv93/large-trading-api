@@ -4,14 +4,14 @@ export interface AutoParamsParamRange {
 }
 
 export interface AutoParamsWorkerResult {
-  result: MultiBenchmark;
+  result: AutoParamsBenchmark;
   peakMemory: number;
 }
 
-export interface MultiBenchmark {
+export interface AutoParamsBenchmark {
   score: number;
-  params: MultiBenchmarkParams;
+  params: AutoParamsBenchmarkParams;
 }
 
 // custom params for each strategy
-export type MultiBenchmarkParams = Record<string, number>;
+export type AutoParamsBenchmarkParams = Record<string, number>;

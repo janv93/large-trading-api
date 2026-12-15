@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, BarPrices, Exchange, Timeframe, clone } from '@shared';
+import { Bar, BarPrices, Exchange, Timeframe } from '@shared';
 import { LiveLatestPrice } from '@interfaces';
 
 function createBar(openTime: number, price: number): Bar {
@@ -44,7 +44,7 @@ async function startWorker(getFundingRate: (openTime: number) => number | null) 
 
   const strategy = {
     stepSetSignals: jest.fn((bars: Bar[]) => {
-      strategyPrices.push(clone(bars.at(-1)!.prices));
+      strategyPrices.push(structuredClone(bars.at(-1)!.prices));
     }),
   };
 
@@ -72,7 +72,7 @@ async function startWorker(getFundingRate: (openTime: number) => number | null) 
         pushPrice = callback;
         listening();
       },
-      postMessage: (message: Bar[]) => published.push(clone(message)),
+      postMessage: (message: Bar[]) => published.push(structuredClone(message)),
     },
   }));
 
@@ -82,7 +82,7 @@ async function startWorker(getFundingRate: (openTime: number) => number | null) 
     __esModule: true,
     default: jest.fn(() => ({
       stepCalcBacktestPerformance: (bars: Bar[]) => {
-        backtesterPrices.push(clone(bars.at(-1)!.prices));
+        backtesterPrices.push(structuredClone(bars.at(-1)!.prices));
       },
     })),
   }));

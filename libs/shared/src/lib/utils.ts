@@ -1,5 +1,4 @@
-﻿import { cloneDeep } from 'lodash';
-import { Bar, Exchange, PeriodValue, Signal, TickerMetrics, Timeframe } from './interfaces';
+﻿import { Bar, Exchange, PeriodValue, Signal, TickerMetrics, Timeframe } from './interfaces';
 
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -179,8 +178,11 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       resolve();
     }, ms);
 
-    if (signal?.aborted) onAbort();
-    else signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) {
+      onAbort();
+    } else {
+      signal?.addEventListener('abort', onAbort, { once: true });
+    }
   });
 }
 
@@ -211,8 +213,12 @@ export function findBarIndex(bars: Bar[], openTime: number): number {
     const middle: number = Math.floor((low + high) / 2);
     const middleOpenTime: number = bars[middle].times.open;
     if (middleOpenTime === openTime) return middle;
-    if (middleOpenTime < openTime) low = middle + 1;
-    else high = middle - 1;
+
+    if (middleOpenTime < openTime) {
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
   }
 
   return -1;
@@ -278,10 +284,6 @@ export function countBars(tickers: Bar[][]): number {
 
 export function getPeriodValue(periodValues: PeriodValue[] | undefined, period: number): number | undefined {
   return periodValues?.find((periodValue: PeriodValue) => periodValue.period === period)?.value;
-}
-
-export function clone<T>(original: T): T {
-  return cloneDeep(original);
 }
 
 export function calcAverage(numbers: number[]): number {

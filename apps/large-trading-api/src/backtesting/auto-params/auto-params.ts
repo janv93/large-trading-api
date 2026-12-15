@@ -1,5 +1,5 @@
 import { Bar, StrategyConfigMulti, countBars } from '@shared';
-import { AutoParamsParamRange, AutoParamsWorkerResult, MultiBenchmark } from '@interfaces';
+import { AutoParamsParamRange, AutoParamsWorkerResult, AutoParamsBenchmark } from '@interfaces';
 import { ChildProcess, fork } from 'child_process';
 import deepmerge from 'deepmerge';
 import * as fs from 'fs';
@@ -27,9 +27,9 @@ export default class AutoParams extends Base {
     onProgress: (steps: number) => void,
   ): Promise<Bar[][]> {
     const ranges: AutoParamsParamRange[] = this.buildRanges(config);
-    const benchmarks: MultiBenchmark[] = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
+    const benchmarks: AutoParamsBenchmark[] = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
 
-    const bestBenchmark: MultiBenchmark = benchmarks.reduce((best: MultiBenchmark, benchmark: MultiBenchmark) =>
+    const bestBenchmark: AutoParamsBenchmark = benchmarks.reduce((best: AutoParamsBenchmark, benchmark: AutoParamsBenchmark) =>
       benchmark.score > best.score ? benchmark : best,
     );
 
@@ -38,14 +38,14 @@ export default class AutoParams extends Base {
     return bestTickers;
   }
 
-  private logTopBenchmarks(benchmarks: MultiBenchmark[]): void {
-    const topBenchmarks: MultiBenchmark[] = [...benchmarks]
-      .sort((left: MultiBenchmark, right: MultiBenchmark) => left.score - right.score)
+  private logTopBenchmarks(benchmarks: AutoParamsBenchmark[]): void {
+    const topBenchmarks: AutoParamsBenchmark[] = [...benchmarks]
+      .sort((left: AutoParamsBenchmark, right: AutoParamsBenchmark) => left.score - right.score)
       .slice(-10);
 
     this.log();
 
-    topBenchmarks.forEach((benchmark: MultiBenchmark) => {
+    topBenchmarks.forEach((benchmark: AutoParamsBenchmark) => {
       const paramsText: string = Object.entries(benchmark.params)
         .map(([key, value]) => `${key}=${value}`)
         .join(' ');
@@ -61,7 +61,7 @@ export default class AutoParams extends Base {
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
-  ): Promise<MultiBenchmark[]> {
+  ): Promise<AutoParamsBenchmark[]> {
     const tickersDir: string = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'auto-params-'));
     const tickersPath: string = path.join(tickersDir, 'tickers.json');
 
@@ -77,7 +77,7 @@ export default class AutoParams extends Base {
     ranges: AutoParamsParamRange[],
     workerArgs: string[],
     onProgress: (steps: number) => void,
-  ): Promise<MultiBenchmark[]> {
+  ): Promise<AutoParamsBenchmark[]> {
     const combinations = this.generateCombinations(ranges);
     const firstCombo = combinations.next();
     if (firstCombo.done) return [];
@@ -105,7 +105,7 @@ export default class AutoParams extends Base {
     const workers: ChildProcess[] = Array.from({ length: workerCount }, () => this.startWorker(workerArgs, heapLimitFlags));
 
     try {
-      const workerBenchmarks: MultiBenchmark[][] = await Promise.all(
+      const workerBenchmarks: AutoParamsBenchmark[][] = await Promise.all(
         workers.map((worker: ChildProcess) => this.evaluateRemainingCombos(worker, combinations, onProgress)),
       );
 
@@ -128,8 +128,8 @@ export default class AutoParams extends Base {
     worker: ChildProcess,
     combinations: Generator<Record<string, number>>,
     onProgress: (steps: number) => void,
-  ): Promise<MultiBenchmark[]> {
-    const benchmarks: MultiBenchmark[] = [];
+  ): Promise<AutoParamsBenchmark[]> {
+    const benchmarks: AutoParamsBenchmark[] = [];
 
     for (let combo = combinations.next(); !combo.done; combo = combinations.next()) {
       const workerResult: AutoParamsWorkerResult = await this.evaluateCombo(worker, combo.value, onProgress);

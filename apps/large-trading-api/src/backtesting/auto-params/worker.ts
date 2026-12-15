@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { Bar, calcScore } from '@shared';
-import { MultiBenchmark } from '@interfaces';
+import { AutoParamsBenchmark } from '@interfaces';
 import Backtester from '../backtester/backtester';
 
 const [tickersPath, strategyModulePath, commissionText] = process.argv.slice(2);
@@ -58,7 +58,7 @@ async function evaluateCombo(combo: Record<string, number>): Promise<void> {
   }
 
   const score: number = calcScore(tickers);
-  const result: MultiBenchmark = { score, params: combo };
+  const result: AutoParamsBenchmark = { score, params: combo };
 
   process.send!({ steps: steps % 1000, result, peakMemory });
 }
