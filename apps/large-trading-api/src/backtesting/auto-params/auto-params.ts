@@ -9,8 +9,6 @@ import Base from '../../base';
 import clientDisconnect from '../../client-disconnect';
 
 export default class AutoParams extends Base {
-  private readonly maxParallelWorkers = Math.max(1, os.cpus().length - 2); // reserve 2 cores for MongoDB/OS
-
   /** every combo walks all bars twice, once for the signals and once for the backtest, plus a final signal pass with the best params */
   public countSteps(tickers: Bar[][], config: Record<string, StrategyConfigMulti>): number {
     const combos: number = this.countCombinations(this.buildRanges(config));
@@ -98,7 +96,7 @@ export default class AutoParams extends Base {
     // V8 lets a heap grow up to its limit before it collects garbage, so each worker gets a limit and the budget is split by it.
     // Derive concurrency from free memory before any worker ran — reserve 2 cores for MongoDB/OS.
     const workersInMemory: number = Math.floor(workerMemoryBudget / (probe.peakMemory * 1.5));
-    const workerCount: number = Math.min(this.maxParallelWorkers, Math.max(1, workersInMemory), remainingCombos);
+    const workerCount: number = Math.min(Math.max(1, os.cpus().length - 2), Math.max(1, workersInMemory), remainingCombos);
     const heapLimitMb: number = Math.floor(workerMemoryBudget / workerCount / 2 ** 20);
     const heapLimitFlags: string[] = this.getHeapLimitFlags(heapLimitMb);
     const workers: ChildProcess[] = Array.from({ length: workerCount }, () => this.startWorker(workerArgs, heapLimitFlags));
