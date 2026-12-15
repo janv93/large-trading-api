@@ -83,14 +83,13 @@ class App extends Base {
       try {
         await clientDisconnect.run(clientDisconnected.signal, () => fn(req, res));
       } catch (err) {
-        if (clientDisconnected.signal.aborted) {
-          this.log(`Stopped ${req.originalUrl}`);
-        } else {
+        if (!clientDisconnected.signal.aborted) {
           const origin = err instanceof Error ? err.stack?.split('\n')[1]?.trim() : undefined;
           this.log(`Error on ${req.originalUrl}: ${err}${origin ? ` (${origin})` : ''}`);
           res.write(JSON.stringify({ error: this.getErrorMessage(err) }) + '\n');
         }
       } finally {
+        if (clientDisconnected.signal.aborted && !res.writableEnded) this.log(`Stopped ${req.originalUrl}`);
         res.end();
       }
     };
