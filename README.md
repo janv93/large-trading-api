@@ -2,10 +2,9 @@
 
 Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides an infrastructure for backtesting. You may add your own custom strategies.
 
-<p>
-  <img src="libs/shared/github-content/single.png" width="49%">
-  <img src="libs/shared/github-content/multi.png" width="49%">
-</p>
+| Single                                                 | Multi                                                |
+| ------------------------------------------------------ | ---------------------------------------------------- |
+| ![Single chart](libs/shared/github-content/single.png) | ![Multi chart](libs/shared/github-content/multi.png) |
 
 ## Projects
 
