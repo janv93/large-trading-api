@@ -45,13 +45,6 @@ Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides
 2. Add strategy to the Strategy enum in `libs/shared/src/lib/interfaces.ts` and make sure the value is the exact same name as your strategy class. Your strategy class will then be instantiated automatically.
 3. Add strategy to `apps/large-trading-api-frontend/src/app/strategy-configs.ts` which contains the variable parameters sent over the API
 
-## Todos
-
-- [ ] Find smart strategy for closing positions (currently static tp/sl etc.)
-- [ ] Enhance trend line strategy with >2 line touches and retests
-- [ ] Consider more data like pausing positions during FOMC
-- [ ] Screener (?)
-
 ## Notes
 
 - This repo has merged into a monorepo with the frontend
