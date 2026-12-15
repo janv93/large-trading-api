@@ -1,64 +1,76 @@
-﻿<chart-config [initialConfig]="activeConfig()" [disabled]="backtestRunning()"
-  (runRequested)="runBacktest($event)"></chart-config>
+<chart-config
+  [initialConfig]="activeConfig()"
+  [disabled]="isRunning()"
+  (runRequested)="run($event)"
+  (stopRequested)="stop()"
+></chart-config>
 <div class="app-content">
-  @if (loadingService.loading()) {
-  <div class="h-100 d-flex flex-column align-items-center justify-content-center">
-    <loader></loader>
-    <div class="d-flex mt-5 mb-5">
-      <h2 class="d-inline-block">{{ loadingService.loadingText() }}</h2>
-      <code class="d-inline-block ms-5 fs-3"
-        [class.error-text]="loadingService.isError()">{{ loadingService.loadingTextInfo() }}</code>
+  @if (loadingService.status(); as status) {
+    <div class="h-100 d-flex flex-column align-items-center justify-content-center">
+      @if (!status.isError) {
+        <loader></loader>
+      }
+      <div class="d-flex mt-5 mb-5">
+        <h2 class="d-inline-block">{{ status.text }}</h2>
+        <code class="d-inline-block ms-5 fs-3" [class.error-text]="status.isError">{{ status.info }}</code>
+      </div>
     </div>
-  </div>
+  } @else if (!isRunning() && !tickers().length) {
+    <div class="empty-hint">Choose settings and press Run</div>
   }
   @if (tickers().length) {
-  <div class="chart-results-wrapper">
-    <div class="status-bar">
-      <label>
-        commission
-        <input type="checkbox" [checked]="commissionChecked()"
-          (change)="commissionChecked.set($any($event.target).checked)">
-      </label>
-      @if (!isMulti()) {
-      <label>
-        position size
-        <input type="checkbox" [checked]="positionSizeChecked()"
-          (change)="positionSizeChecked.set($any($event.target).checked)">
-      </label>
-      <label>
-        charting
-        <input type="checkbox" [checked]="chartingChecked()"
-          (change)="chartingChecked.set($any($event.target).checked)">
-      </label>
-      <label>
-        indicators
-        <input type="checkbox" [checked]="indicatorsChecked()"
-          (change)="indicatorsChecked.set($any($event.target).checked)">
-      </label>
-      }
-    </div>
-    @if (!isMulti()) {
-    <mixed-chart class="mixed-chart" [runs]="tickers()[0]" [hasCommission]="commissionChecked()"
-      [showPositionSize]="positionSizeChecked()" [showCharting]="chartingChecked()"
-      [showIndicators]="indicatorsChecked()" [config]="activeConfig()"></mixed-chart>
-    }
-    @if (isMulti()) {
-    <div class="mixed-chart-multi-wrapper">
-      <div class="mixed-chart-multi-container">
-        @for (ticker of pagedTickers(); track ticker) {
-        <mixed-chart class="mixed-chart-multi" [runs]="ticker" [hasCommission]="commissionChecked()"
-          [config]="activeConfig()"></mixed-chart>
+    <div class="chart-results-wrapper">
+      <div class="status-bar">
+        <label>
+          trading costs
+          <input type="checkbox" [(ngModel)]="tradingCostsChecked" />
+        </label>
+        @if (!isMulti()) {
+          <label>
+            position size
+            <input type="checkbox" [(ngModel)]="positionSizeChecked" />
+          </label>
+          <label>
+            charting
+            <input type="checkbox" [(ngModel)]="chartingChecked" />
+          </label>
+          <label>
+            indicators
+            <input type="checkbox" [(ngModel)]="indicatorsChecked" />
+          </label>
         }
       </div>
-      @if (totalPages() > 1) {
-      <div class="pagination-bar">
-        <button (click)="prevPage()" [disabled]="currentPage() === 0">&#8592; Prev</button>
-        <span>{{ currentPage() + 1 }} / {{ totalPages() }} &nbsp;({{ tickers().length }} tickers)</span>
-        <button (click)="nextPage()" [disabled]="currentPage() === totalPages() - 1">Next &#8594;</button>
-      </div>
+      @if (isMulti()) {
+        <div class="mixed-chart-multi-wrapper">
+          <div class="mixed-chart-multi-container">
+            @for (ticker of pagedTickers(); track getTickerKey(ticker[0])) {
+              <mixed-chart
+                class="mixed-chart-multi"
+                [bars]="ticker"
+                [includeTradingCosts]="tradingCostsChecked()"
+                [config]="activeConfig()"
+              ></mixed-chart>
+            }
+          </div>
+          @if (totalPages() > 1) {
+            <div class="pagination-bar">
+              <button (click)="prevPage()" [disabled]="currentPage() === 0">&#8592; Prev</button>
+              <span>{{ currentPage() + 1 }} / {{ totalPages() }} &nbsp;({{ tickers().length }} tickers)</span>
+              <button (click)="nextPage()" [disabled]="currentPage() === totalPages() - 1">Next &#8594;</button>
+            </div>
+          }
+        </div>
+      } @else {
+        <mixed-chart
+          class="mixed-chart"
+          [bars]="tickers()[0]"
+          [includeTradingCosts]="tradingCostsChecked()"
+          [showPositionSize]="positionSizeChecked()"
+          [showCharting]="chartingChecked()"
+          [showIndicators]="indicatorsChecked()"
+          [config]="activeConfig()"
+        ></mixed-chart>
       }
     </div>
-    }
-  </div>
   }
 </div>

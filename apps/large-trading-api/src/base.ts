@@ -1,22 +1,25 @@
-import Logger from './logger';
+import clientDisconnect from './client-disconnect';
+import logger from './logger';
 
 export default class Base {
-  private logger = new Logger();
+  public silent = false;
   private stepsDone = 0;
   private stepsTotal = 0;
-  public silent = false;
 
   protected log(...args: any[]): void {
-    this.logger.log(...args, this.constructor.name);
+    logger.log(...args, this.constructor.name);
+  }
+
+  protected logWarn(...args: any[]): void {
+    logger.logWarn(...args, this.constructor.name);
   }
 
   protected logErr(...args: any[]): void {
-    this.logger.logErr(...args, this.constructor.name);
+    if (!clientDisconnect.signal.aborted) logger.logErr(...args, this.constructor.name);
   }
 
   protected logProgress(percent: number): void {
-    if (this.silent) return;
-    this.logger.logProgress(percent, this.constructor.name);
+    if (!this.silent) logger.logProgress(percent, this.constructor.name);
   }
 
   /** every phase counts one step per bar it walks, so no phase needs a weight of its own */
@@ -29,7 +32,7 @@ export default class Base {
   protected addProgress(steps: number): void {
     if (!this.stepsTotal) return;
     this.stepsDone += steps;
-    this.logProgress(Math.min(99, this.stepsDone / this.stepsTotal * 100)); // only endProgress may reach 100, which clears the bar
+    this.logProgress(Math.min(99, (this.stepsDone / this.stepsTotal) * 100)); // only endProgress may reach 100, which clears the bar
   }
 
   protected endProgress(): void {
@@ -37,15 +40,9 @@ export default class Base {
     this.logProgress(100);
   }
 
-  protected handleError(err: any, symbol?: string): void {
-    if (symbol) {
-      this.logErr('Error received for symbol ' + symbol + ':');
-    }
-
-    if (err.response && err.response.data) {
-      this.logErr(err.response.data);
-    } else {
-      this.logErr(err);
-    }
+  protected getErrorMessage(err: any): string {
+    const data: any = err.response?.data;
+    if (data) return data.msg ?? data.message ?? JSON.stringify(data);
+    return err instanceof Error ? err.message : String(err);
   }
 }

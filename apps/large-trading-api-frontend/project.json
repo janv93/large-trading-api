@@ -16,23 +16,21 @@
         "index": "apps/large-trading-api-frontend/src/main/index.html",
         "browser": "apps/large-trading-api-frontend/src/main/main.ts",
         "polyfills": [
-          "apps/large-trading-api-frontend/src/main/polyfills.ts"
+          "zone.js"
         ],
         "tsConfig": "apps/large-trading-api-frontend/tsconfig.app.json",
         "inlineStyleLanguage": "scss",
         "assets": [
-          "apps/large-trading-api-frontend/src/assets"
+          "apps/large-trading-api-frontend/src/assets",
+          {
+            "glob": "favicon.ico",
+            "input": "apps/large-trading-api-frontend/src/main",
+            "output": "/"
+          }
         ],
         "styles": [
           "node_modules/bootstrap/dist/css/bootstrap.min.css",
           "apps/large-trading-api-frontend/src/main/styles.scss"
-        ],
-        "scripts": [
-          "node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"
-        ],
-        "allowedCommonJsDependencies": [
-          "apexcharts",
-          "deepmerge"
         ]
       },
       "configurations": {

@@ -1,14 +1,9 @@
-﻿import { LinearFunction } from './linear-function';
+import { LinearFunction } from './linear-function';
 
 export enum Exchange {
   Binance = 'BINANCE',
   Kucoin = 'KUCOIN',
   Alpaca = 'ALPACA',
-  BTSE = 'BTSE'
-}
-
-export enum AlpacaFeed {
-  Iex = 'iex'
 }
 
 export enum Timeframe {
@@ -27,11 +22,22 @@ export enum Timeframe {
   _1Week = '1w',
   _1Month = '1M',
   _3Months = '3M',
-  _6Months = '6M'
+  _6Months = '6M',
+}
+
+export enum Signal {
+  // these are set in the backtests
+  Buy = 'BUY',
+  Sell = 'SELL',
+  Close = 'CLOSE', // close a specific position
+  CloseAll = 'CLOSEALL', // close all open positions
+  // these are only set by the backtester
+  Liquidation = 'LIQUIDATION',
+  TakeProfit = 'TAKEPROFIT',
+  StopLoss = 'STOPLOSS',
 }
 
 export enum Strategy {
-  Momentum = 'momentum',
   Macd = 'macd',
   Rsi = 'rsi',
   Ema = 'ema',
@@ -42,108 +48,44 @@ export enum Strategy {
   MarketStructure = 'marketStructure',
   RsiDivergence = 'rsiDivergence',
   Example = 'example',
-  CandlestickPatterns = 'candlestickPatterns'
+  CandlestickPatterns = 'candlestickPatterns',
 }
 
-export enum PivotPointSide {
-  High = 'HIGH',
-  Low = 'LOW'
-}
-
-export enum Signal {
-  // these are set in the backtests
-  Buy = 'BUY',
-  Sell = 'SELL',
-  Close = 'CLOSE',  // close a specific position
-  CloseAll = 'CLOSEALL',  // close all open positions
-  // these are only set by the backtester
-  Liquidation = 'LIQUIDATION',
-  TakeProfit = 'TAKEPROFIT',
-  StopLoss = 'STOPLOSS'
-}
-
-export enum CloseType {
-  Close = 'CLOSE',
-  StopLoss = 'STOPLOSS',
-  TakeProfit = 'TAKEPROFIT',
-  Liquidation = 'LIQUIDATION'
+export enum AlpacaFeed {
+  Iex = 'iex',
 }
 
 export enum Slope {
   Ascending = 'ASC',
-  Descending = 'DESC'
+  Descending = 'DESC',
 }
 
-export enum TrendLinePosition {
-  Above = 'ABOVE',
-  Below = 'BELOW'
+export enum Direction {
+  Up = 'UP',
+  Down = 'DOWN',
 }
 
-export enum LogLevel {
-  Default = 'DEFAULT',
-  NoDb = 'NODB'
-}
-
-export interface ExchangeSymbol {
-  exchange: Exchange;
-  symbol: string;
-  feed?: AlpacaFeed;
-}
-
-export interface StrategySelection {
-  strategy: Strategy;
-  autoParams: boolean;
-}
-
-export interface ChartConfig {
-  timeframe: Timeframe;
-  times: number;
-  commission: number;
-  mainStrategy: StrategySelection;
-  comparisonStrategy: StrategySelection | null;
-  symbols: ExchangeSymbol[];
-  autoSymbols: boolean;
-  rank: number;
-}
-
-export interface StrategyConfig {
-  default: Record<string, any>;
-  autoParams?: Record<string, StrategyConfigMulti>;
-}
-
-export interface StrategyConfigMulti {
-  min: number;
-  max: number;
-  step?: number;
+export enum PivotPointSide {
+  High = 'HIGH',
+  Low = 'LOW',
 }
 
 export enum MarketStructureType {
   HH = 'HH',
   HL = 'HL',
   LH = 'LH',
-  LL = 'LL'
+  LL = 'LL',
 }
 
-export enum Direction {
-  Up = 'UP',
-  Down = 'DOWN'
+export enum TrendLinePosition {
+  Above = 'ABOVE',
+  Below = 'BELOW',
 }
 
-export enum RsiDivergenceType {
-  Bullish = 'BULLISH',             // price LL, RSI higher low → potential reversal up
-  Bearish = 'BEARISH',             // price HH, RSI lower high → potential reversal down
-  HiddenBullish = 'HIDDEN_BULLISH', // price HL, RSI lower low → trend continuation up
-  HiddenBearish = 'HIDDEN_BEARISH'  // price LH, RSI higher high → trend continuation down
-}
-
-export interface AppConfig {
-  lastOutdatedBarRemoval: Date;
-  hadStockSplitCleanup?: boolean;
-}
-
-export interface BarWithIndex {
-  bar: Bar;
-  index: number;
+export interface ExchangeSymbol {
+  exchange: Exchange;
+  symbol: string;
+  feed?: AlpacaFeed;
 }
 
 export interface Bar {
@@ -154,9 +96,9 @@ export interface Bar {
   times: BarTimes;
   prices: BarPrices;
   volume: number;
-  backtests: Partial<Record<Strategy, BacktestData>>;
+  backtest: BacktestData;
   numberOfTrades?: number;
-  tweets?: Tweet[];
+  fundingRate: number;
   chart?: BarChart;
   indicators?: BarIndicators;
   candlestickPatterns?: BarCandlestickPatterns;
@@ -164,7 +106,6 @@ export interface Bar {
 
 export interface BarTimes {
   open: number;
-  close?: number;
 }
 
 export interface BarPrices {
@@ -178,7 +119,51 @@ export interface BarChart {
   pivotPoint?: PivotPoint;
   marketStructure?: MarketStructureStats;
   trendLines?: TrendLine[]; // trend lines that start from this bar
-  trendLineBreakthroughs?: TrendLine[];  // trend lines that break through this bar
+  trendLineBreakthroughs?: TrendLine[]; // trend lines that break through this bar
+}
+
+// information for backtest and calculated backtest data
+export interface BacktestData {
+  signals: BacktestSignal[]; // allow multiple independent signals for multiple independent positions
+  profitWithCosts?: number; // calculated profit at current bar
+  profitWithoutCosts?: number;
+  openPositionSize?: number; // calculated position size open at current bar
+}
+
+export interface BacktestSignal {
+  uniqueIdentifier?: string; // only needed for live mode, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
+  signal: Signal;
+  price: number;
+  size?: number; // not required if close
+  positionCloseTrigger?: PositionCloseTrigger;
+  openSignalReferences?: SignalReference[]; // only for closes to refer to the position which is closed
+}
+
+export interface SignalReference {
+  barIndex: number;
+  signalIndex: number; // index of the signal in the bar's backtest signals array in case there are multiple signals in the same bar
+}
+
+export interface PositionCloseTrigger {
+  tpSl?: TakeProfitStopLoss;
+  tSl?: TrailingStopLoss;
+}
+
+export interface TakeProfitStopLoss {
+  takeProfit: number;
+  stopLoss: number;
+  asVolatilityFactor?: boolean; // if true, tp/sl are multiplied by (ATR / price) of the completed bars before entry
+}
+
+export interface TrailingStopLoss {
+  stopLoss: number; // if percentOfProfit is set, this serves as minimum stopLoss
+  percentOfProfit?: number; // use percent of peak profit as stop loss
+}
+
+export interface StrategyConfigMulti {
+  min: number;
+  max: number;
+  step?: number;
 }
 
 export interface PivotPoint {
@@ -188,84 +173,58 @@ export interface PivotPoint {
 }
 
 export interface MarketStructureStats {
-  streak: number; // # higher or lower in a row
   direction: Direction;
-}
-
-export interface RsiDivergenceData {
-  regular?: RsiDivergenceTypeWithStrength;
-  hidden?: RsiDivergenceTypeWithStrength;
-}
-
-export interface RsiDivergenceTypeWithStrength {
-  type: RsiDivergenceType;
-  strength: number;
+  streak: number;
 }
 
 export interface BarIndicators {
-  ema?: Record<number, number>;   // keyed by period, e.g. ema[20] = value
-  sma?: Record<number, number>;   // keyed by period, e.g. sma[50] = value
+  ema?: PeriodValue[]; // one entry per period, e.g. { period: 20, value }
+  sma?: PeriodValue[]; // one entry per period, e.g. { period: 50, value }
   macd?: MacdValues;
-  rsi?: number;
+  rsi?: RsiValues;
   bb?: BollingerBands;
   atr?: number;
   rsiDivergence?: RsiDivergenceData;
 }
 
-export interface RsiState {
-  avgGain?: number;
-  avgLoss?: number;
+export interface PeriodValue {
+  period: number;
+  value: number;
 }
 
-export interface EmaState {
-  currentEma?: number;
+export interface MacdValues {
+  macdLine: number;
+  signal: number;
+  histogram: number;
 }
 
-export interface AtrState {
-  currentAtr?: number;
+export interface RsiValues {
+  value: number;
+  avgGain: number;
+  avgLoss: number;
 }
 
-export interface MacdStepState {
-  fastEma?: EmaState;
-  slowEma?: EmaState;
-  signalEma?: EmaState;
-  closesBuffer?: number[];
-  macdLineBuffer?: number[];
+export interface BollingerBands {
+  upper: number;
+  middle: number;
+  lower: number;
 }
 
-export interface MarketStructureCandidate {
-  bar: Bar;
-  index: number;
-  pivotPoint: PivotPoint;
+export interface RsiDivergenceData {
+  regular?: number;
+  hidden?: number;
+  originTrendLines: TrendLine[];
 }
 
-export interface MarketStructureState {
-  barsWithPivotPoints?: BarWithIndex[];
-  candidate?: MarketStructureCandidate;
-}
-
-export interface TrendLineStartEntry {
+export interface TrendLine {
+  function: LinearFunction;
   startIndex: number;
-  minSlopeBelow: number;
-  maxSlopeAbove: number;
-}
-
-export interface TrendLineStepState {
-  candidateTrendLines?: TrendLineStartEntry[];
-  confirmedTrendLines?: TrendLine[];
-  pendingTrendLines?: TrendLine[];
-}
-
-export interface TrendLinesFromPivotPointsStartEntry {
-  startIndex: number;
-  side: PivotPointSide;
-  extremeSlope: number;
-}
-
-export interface TrendLinesFromPivotPointsStepState {
-  candidateTrendLines?: TrendLinesFromPivotPointsStartEntry[];
-  confirmedTrendLines?: TrendLine[];
-  pendingTrendLines?: TrendLine[];
+  endIndex: number;
+  breakThroughIndex?: number;
+  length: number;
+  slope: Slope;
+  position: TrendLinePosition;
+  againstTrend?: boolean;
 }
 
 export interface BarCandlestickPatterns {
@@ -292,152 +251,4 @@ export interface BarCandlestickPatterns {
   eveningStar?: boolean;
   threeWhiteSoldiers?: boolean;
   threeBlackCrows?: boolean;
-}
-
-export interface BollingerBands {
-  upper: number;
-  middle: number;
-  lower: number;
-}
-
-export interface MacdValues {
-  macdLine: number;
-  signal: number;
-  histogram: number;
-}
-
-export interface TrendLine {
-  function: LinearFunction;
-  startIndex: number;
-  endIndex: number;
-  breakThroughIndex?: number;
-  length: number;
-  slope: Slope;
-  position: TrendLinePosition;
-  againstTrend?: boolean;
-}
-
-// information for backtest and calculated backtest data
-export interface BacktestData {
-  signals: BacktestSignal[];  // allow multiple independent signals for multiple independent positions
-  profit?: number; // calculated profit at current bar
-  openPositionSize?: number;  // calculated position size open at current bar
-}
-
-export interface BacktestSignal {
-  signal: Signal;
-  price: number;
-  size?: number;  // not required if close
-  positionCloseTrigger?: PositionCloseTrigger;
-  openSignalReferences?: SignalReference[];  // only for closes to refer to the position which is closed
-}
-
-export interface SignalReference {
-  barIndex: number;
-  signalIndex: number;
-}
-
-export interface PositionCloseTrigger {
-  tpSl?: TakeProfitStopLoss;
-  tSl?: TrailingStopLoss;
-}
-
-export interface TakeProfitStopLoss {
-  takeProfit: number;
-  stopLoss: number;
-  asVolatilityFactor?: boolean;  // if true, tp/sl are multiplied by (ATR / price) at entry — requires ATR indicator to be calculated
-}
-
-export interface TrailingStopLoss {
-  stopLoss: number; // if percentOfProfit is set, this serves as minimum stopLoss
-  percentOfProfit?: number; // use percent of peak profit as stop loss
-}
-
-export interface MultiBenchmark {
-  score: number;
-  params?: MultiBenchmarkParams;
-}
-
-// custom params for each strategy
-export type MultiBenchmarkParams = Record<string, number>;
-
-export interface AlpacaResponse {
-  nextPageToken: string;
-  bars: Bar[];
-}
-
-export interface Tweet {
-  time: number;
-  id: number;
-  text: string;
-  symbols: TweetSymbol[];
-}
-
-export interface TweetSymbol {
-  symbol: string;
-  originalSymbol: string;
-  price?: number; // price at time of tweet
-  sentiment?: number;
-}
-
-export interface TwitterUser {
-  name: string;
-  id: string;
-  followers: number;
-  following: number;
-}
-
-export interface TwitterTimeline {
-  id: string;
-  tweets: Tweet[];
-}
-
-export interface TweetSentiment {
-  id: number;
-  symbol: string;
-  model: string;
-  sentiment: number;
-}
-
-export interface StockInfo {
-  symbol: string;
-  country: string;
-  sector: string;
-  cap: number;
-}
-
-export interface Position {
-  size: number; // current size, changing - positive means long, negative short
-  entrySize: number; // size at entry, does not change
-  price: number;
-  entryPrice: number;
-  highestPrice?: number; // optional because we can't evaluate intra bar if the high was reached after the entryPrice
-  lowestPrice?: number; // as above
-  liquidationPrice: number;
-  takeProfitPrice?: number;
-  stopLossPrice?: number;
-  openSignalReference: SignalReference;
-}
-
-export interface BacktesterState {
-  positions?: Array<Position | undefined>;
-  profit?: number;
-  volatility?: number;
-}
-
-export interface Run {
-  bars: Bar[];
-  commission: number;
-}
-
-export interface BacktestStats {
-  profit: number; // 1 = 100%
-  numberOfTrades: number;
-  maxDrawback: number;
-}
-
-export interface TickerMetrics {
-  sqrtProfit: number;
-  maxDrawdownRatio: number;
-  signalCount: number;
 }

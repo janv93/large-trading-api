@@ -9,15 +9,23 @@
   gap: 0.75rem;
   width: 100%;
   min-height: 42px;
-  margin: 0;
   padding: 0.3rem 0.75rem;
   overflow-x: auto;
   white-space: nowrap;
   background: #111;
-  border: 0;
   border-bottom: 1px solid #3b3b3b;
   color: #bbb;
   font-size: 0.78rem;
+}
+
+.config-fields {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 label {
@@ -28,8 +36,8 @@ label {
 }
 
 select,
-input[type="number"],
-input[type="text"] {
+input[type='number'],
+input[type='text'] {
   height: 26px;
   padding: 0 0.35rem;
   border: 1px solid #4a4a4a;
@@ -39,12 +47,21 @@ input[type="text"] {
   font: inherit;
 }
 
-:is(select, input).run-origin:disabled {
-  border-color: #26a89b;
-  outline: 1px solid #26a89b;
+input.invalid {
+  border-color: var(--error-color);
 }
 
-input[type="number"] {
+:is(select, input):disabled {
+  color: #666;
+  cursor: default;
+}
+
+:is(select, input).run-origin:disabled {
+  border-color: var(--accent-color);
+  outline: 1px solid var(--accent-color);
+}
+
+input[type='number'] {
   width: 68px;
   appearance: textfield;
   -moz-appearance: textfield;
@@ -54,8 +71,8 @@ input.times-input {
   width: 3rem;
 }
 
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
   margin: 0;
   appearance: none;
 }
@@ -70,17 +87,28 @@ input[type="number"]::-webkit-outer-spin-button {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #26a89b;
+  color: var(--accent-color);
   font: inherit;
   cursor: pointer;
 }
 
-.symbols-trigger:hover,
-.add-symbol:hover {
+.symbols-trigger.invalid {
+  color: var(--error-color);
+}
+
+.symbols-trigger:disabled,
+.add-symbol:disabled {
+  color: #666;
+  cursor: default;
+}
+
+.symbols-trigger:not(:disabled):hover,
+.add-symbol:not(:disabled):hover {
   text-decoration: underline;
 }
 
 .symbols-popover {
+  overflow: visible;
   padding: 0.75rem;
   border: 1px solid #555;
   border-radius: 4px;
@@ -105,6 +133,44 @@ input[type="number"]::-webkit-outer-spin-button {
   grid-template-columns: 110px 180px 52px 26px;
   gap: 0.4rem;
   margin-bottom: 0.4rem;
+}
+
+.symbol-field {
+  position: relative;
+}
+
+.symbol-field input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.symbol-suggestions {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  margin: 0;
+  padding: 0.2rem 0;
+  border: 1px solid #4a4a4a;
+  border-radius: 3px;
+  background: #202020;
+  box-shadow: 0 8px 30px #000a;
+  list-style: none;
+}
+
+.symbol-suggestions li {
+  padding: 0.25rem 0.35rem;
+  color: #eee;
+  cursor: pointer;
+}
+
+.symbol-suggestions li:hover {
+  background: #2c2c2c;
+}
+
+.symbol-suggestions li.highlighted {
+  background: var(--accent-dark-color);
 }
 
 .symbol-feed {
@@ -133,9 +199,9 @@ input[type="number"]::-webkit-outer-spin-button {
 .run-button {
   height: 27px;
   padding: 0 0.85rem;
-  border: 1px solid #26a89b;
+  border: 1px solid var(--accent-color);
   border-radius: 3px;
-  background: #176b63;
+  background: var(--accent-dark-color);
   color: #fff;
   font: inherit;
   cursor: pointer;

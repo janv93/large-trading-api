@@ -1,12 +1,28 @@
-import { LogLevel } from '@shared';
+import { LogLevel } from '@interfaces';
 
-export default class Logger {
+class Logger {
   private logLevel: LogLevel = LogLevel.Default;
   private progressActive = false;
   private lastLoggedPercent = -1;
   // saving original console log is necessary to prevent recursive overrides
   private originalConsoleLog = console.log;
   private originalConsoleError = console.error;
+
+  private colors = {
+    black: '\x1b[30m',
+    red: '\x1b[31m',
+    green: '\x1b[32m',
+    yellow: '\x1b[33m',
+    blue: '\x1b[34m',
+    magenta: '\x1b[35m',
+    cyan: '\x1b[36m',
+    white: '\x1b[37m',
+    orange: '\x1b[38;5;208m',
+    purple: '\x1b[38;5;141m',
+    lightBlue: '\x1b[38;5;39m',
+    teal: '\x1b[38;5;36m',
+    reset: '\x1b[0m',
+  };
 
   constructor() {
     console.log = (...args: any[]) => {
@@ -20,24 +36,19 @@ export default class Logger {
     };
   }
 
-  private colors = {
-    black: '\x1b[30m',
-    red: '\x1b[31m',
-    green: '\x1b[32m',
-    yellow: '\x1b[33m',
-    blue: '\x1b[34m',
-    magenta: '\x1b[35m',
-    cyan: '\x1b[36m',
-    white: '\x1b[37m',
-    orange: '\x1b[38;5;208m',
-    reset: '\x1b[0m'
-  };
-
   public log(...args: any[]): void {
     const caller = args.pop();
 
     if (this.passesLogLevelCheck(caller)) {
       console.log(this.getParentLog(caller), ...args);
+    }
+  }
+
+  public logWarn(...args: any[]): void {
+    const caller = args.pop();
+
+    if (this.passesLogLevelCheck(caller)) {
+      console.log(`${this.getParentLog(caller)} ${this.colors.yellow}WARN${this.colors.reset}`, ...args);
     }
   }
 
@@ -63,7 +74,7 @@ export default class Logger {
       } else if (rounded !== this.lastLoggedPercent) {
         this.progressActive = true;
         this.lastLoggedPercent = rounded;
-        process.stdout.write(`\x1b[?25l\x1b[2K\r${this.getParentLog(caller)} ${bar} ${rounded}%`);
+        process.stdout.write(`\x1b[?25l\x1b[?7l\x1b[2K\r${this.getParentLog(caller)} ${bar} ${rounded}%\x1b[?7h`);
       }
     }
   }
@@ -73,20 +84,39 @@ export default class Logger {
     let color: string;
 
     switch (caller) {
-      case 'App': color = this.colors.blue; break;
-      case 'Routes': color = this.colors.magenta; break;
-      case 'Database': color = this.colors.green; break;
-      case 'Alpaca': color = this.colors.orange; break;
-      case 'Backtester': color = this.colors.cyan; break;
-      // crypto
+      case 'App':
+        color = this.colors.blue;
+        break;
+      case 'Routes':
+        color = this.colors.magenta;
+        break;
+      case 'Database':
+        color = this.colors.green;
+        break;
+      case 'Alpaca':
+        color = this.colors.purple;
+        break;
+      case 'Backtester':
+        color = this.colors.cyan;
+        break;
       case 'Binance':
+        color = this.colors.lightBlue;
+        break;
       case 'Kucoin':
-      case 'Btse':
-      case 'Coinmarketcap': color = this.colors.yellow; break;
-      default: color = this.colors.white; break;
+        color = this.colors.teal;
+        break;
+      case 'Coinmarketcap':
+        color = this.colors.yellow;
+        break;
+      default:
+        color = this.colors.white;
+        break;
     }
 
-    const paddedName = caller.toUpperCase().slice(0, maxLength - 2).padEnd(maxLength);
+    const paddedName = caller
+      .toUpperCase()
+      .slice(0, maxLength - 2)
+      .padEnd(maxLength);
     return `${color}${paddedName}|${this.colors.reset}`;
   }
 
@@ -104,3 +134,5 @@ export default class Logger {
     } else return true;
   }
 }
+
+export default new Logger(); // singleton

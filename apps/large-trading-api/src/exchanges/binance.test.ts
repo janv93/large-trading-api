@@ -1,0 +1,250 @@
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { Bar, Exchange, Timeframe } from '@shared';
+import { FundingPayment } from '@interfaces';
+
+const monthOpenTimes: number[] = [
+  Date.UTC(2025, 10, 1),
+  Date.UTC(2025, 11, 1),
+  Date.UTC(2026, 0, 1),
+  Date.UTC(2026, 1, 1),
+  Date.UTC(2026, 2, 1),
+];
+
+let klineOpenTimes: number[] = monthOpenTimes;
+
+const eightHourFundingEntries = Array.from({ length: 91 * 3 }, (_, index) => ({
+  fundingTime: Date.UTC(2025, 11, 1) + index * 8 * 60 * 60_000,
+  fundingRate: '1',
+}));
+
+let fundingEntries = eightHourFundingEntries;
+
+let fundingPublishDelayMs = 0;
+let isFundingUnavailable = false;
+let isBarsUnavailable = false;
+
+const exchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
+
+const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
+  if (url.includes('/exchangeInfo')) return { data: exchangeInfo, headers: {} };
+
+  if (config) {
+    if (isFundingUnavailable) throw new Error('funding download failed');
+    const { startTime, endTime } = config.params;
+    const publishedEntries = fundingEntries.filter((entry) => entry.fundingTime + fundingPublishDelayMs <= Date.now());
+    return { data: publishedEntries.filter((entry) => entry.fundingTime >= startTime && entry.fundingTime <= endTime), headers: {} };
+  }
+
+  if (isBarsUnavailable) throw new Error('bar download failed');
+  const searchParams: URLSearchParams = new URL(url).searchParams;
+  const startTime = Number(searchParams.get('startTime'));
+  const openedBars: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= Date.now());
+  const page: number[] = openedBars.slice(0, Number(searchParams.get('limit')));
+  return { data: page.map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]), headers: {} };
+});
+
+function getFundingRequestRanges(): number[][] {
+  const fundingRequestConfigs: any[] = get.mock.calls.map(([, config]) => config).filter((config) => config);
+  return fundingRequestConfigs.map((config) => [config.params.startTime, config.params.endTime]);
+}
+
+function createFundingDatabase(): any {
+  const storedPayments: FundingPayment[] = [];
+
+  return {
+    readFundingPayments: async (_exchange: Exchange, _symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> =>
+      storedPayments.filter((payment: FundingPayment) => payment.time >= startTime && payment.time <= endTime),
+    readLatestFundingPaymentTime: async (_exchange: Exchange, _symbol: string): Promise<number | undefined> => storedPayments.at(-1)?.time,
+    writeFundingPayments: async (_exchange: Exchange, _symbol: string, payments: FundingPayment[]): Promise<void> => {
+      storedPayments.push(...payments);
+    },
+    readBinanceRateLimit: async (): Promise<any> => null,
+    updateBinanceRateLimit: async (_rateLimit: any): Promise<void> => undefined,
+  };
+}
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+  jest.dontMock('axios');
+  jest.dontMock('../data/database');
+});
+
+describe('binance bars', () => {
+  let binance: any;
+
+  beforeEach(() => {
+    klineOpenTimes = monthOpenTimes;
+    fundingEntries = eightHourFundingEntries;
+    fundingPublishDelayMs = 0;
+    isFundingUnavailable = false;
+    isBarsUnavailable = false;
+    get.mockClear();
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
+    jest.doMock('../data/database', () => ({ __esModule: true, default: createFundingDatabase() }));
+
+    jest.isolateModules(() => {
+      binance = require('./binance').default;
+    });
+  });
+
+  it('leaves out a 31-day month until it has ended', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 0, 31, 12) });
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', monthOpenTimes[0], Timeframe._1Month);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual([Date.UTC(2025, 10, 1), Date.UTC(2025, 11, 1)]);
+  });
+
+  it('assigns funding to a short month only until the month ends', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 3, 12) });
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month);
+
+    expect(bars.map((bar: Bar) => [bar.times.open, bar.fundingRate])).toEqual([
+      [Date.UTC(2026, 0, 1), 31 * 3],
+      [Date.UTC(2026, 1, 1), 28 * 3],
+    ]);
+  });
+
+  it('downloads the funding history of a symbol only once across timeframes', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 3, 12) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month);
+    await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Day);
+
+    expect(getFundingRequestRanges()).toEqual([
+      [1, Date.UTC(2026, 2, 1) - 1],
+      [Date.UTC(2026, 1, 28, 16) + 1, Date.UTC(2026, 2, 2) - 1],
+    ]);
+  });
+
+  it('assigns older funding payments when a longer history is loaded later', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 1, 3) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month);
+    jest.setSystemTime(Date.UTC(2026, 2, 3, 12));
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2025, 11, 1), Timeframe._1Month);
+
+    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([31 * 3, 31 * 3, 28 * 3]);
+  });
+
+  it('does not ask for funding payments before the next one is due', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9, 30) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+    jest.setSystemTime(Date.UTC(2026, 2, 1, 9, 45));
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+
+    expect(getFundingRequestRanges()).toHaveLength(1);
+    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1]);
+  });
+
+  it('assigns a funding payment that the exchange published late', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 9)];
+    fundingPublishDelayMs = 2 * 60 * 60_000;
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9, 30) });
+    await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+    jest.setSystemTime(Date.UTC(2026, 2, 1, 10, 30));
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1, 0]);
+  });
+
+  it('asks the exchange once per hour between payments', async () => {
+    const barOpenTimes: number[] = [Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 9), Date.UTC(2026, 2, 1, 9, 1)];
+    const fundingRates: number[] = [];
+
+    for (const barOpenTime of barOpenTimes) {
+      jest.useFakeTimers({ now: barOpenTime + 60_000 });
+      fundingRates.push(await binance.getFundingRate('BTCUSDT', barOpenTime, Timeframe._1Minute));
+    }
+
+    expect(fundingRates).toEqual([1, 0, 0]);
+    expect(getFundingRequestRanges()).toHaveLength(2);
+  });
+
+  it('returns a payment that comes before the next payment of the previous interval', async () => {
+    fundingEntries = [...eightHourFundingEntries, { fundingTime: Date.UTC(2026, 2, 1, 4), fundingRate: '1' }];
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 0, 1) });
+    await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 0), Timeframe._1Minute);
+    jest.setSystemTime(Date.UTC(2026, 2, 1, 4, 1));
+    const paidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 4), Timeframe._1Minute);
+
+    expect(paidRate).toBe(1);
+  });
+
+  it('fails when the funding payments cannot be downloaded', async () => {
+    isFundingUnavailable = true;
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 3, 12) });
+
+    await expect(binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month)).rejects.toThrow(
+      'funding download failed',
+    );
+  });
+
+  it('fails when the bars cannot be downloaded', async () => {
+    isBarsUnavailable = true;
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 3, 12) });
+
+    await expect(binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month)).rejects.toThrow(
+      'bar download failed',
+    );
+  });
+
+  it('fetches a missing February as soon as it has ended', async () => {
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 0, 0, 5) });
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 1, 1), Timeframe._1Month);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual([Date.UTC(2026, 1, 1)]);
+  });
+
+  it('fetches page after page until a page is not full', async () => {
+    klineOpenTimes = Array.from({ length: 2500 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60_000);
+    jest.useFakeTimers({ now: Date.UTC(2026, 0, 1) + 2500 * 60_000 });
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Minute);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
+  });
+});
+
+describe('binance pairs', () => {
+  it('lists only perpetual futures that are trading and quoted in a dollar stablecoin', async () => {
+    const futures = [
+      { symbol: 'ETHUSDT', contractType: 'PERPETUAL', status: 'TRADING', quoteAsset: 'USDT' },
+      { symbol: 'BTCUSDC', contractType: 'PERPETUAL', status: 'TRADING', quoteAsset: 'USDC' },
+      { symbol: 'BTCUSDT_261225', contractType: 'CURRENT_QUARTER', status: 'TRADING', quoteAsset: 'USDT' },
+      { symbol: 'LUNAUSDT', contractType: 'PERPETUAL', status: 'SETTLING', quoteAsset: 'USDT' },
+      { symbol: 'ETHBTC', contractType: 'PERPETUAL', status: 'TRADING', quoteAsset: 'BTC' },
+      { symbol: 'JUPUSDT', contractType: 'PERPETUAL', status: 'TRADING', quoteAsset: 'USDT' },
+    ];
+
+    const exchangeInfoGet = jest.fn<(url: string) => Promise<{ data: unknown; headers: unknown }>>(async () => ({
+      data: { ...exchangeInfo, symbols: futures },
+      headers: {},
+    }));
+
+    const updateBinanceSymbols = jest.fn<(symbols: string[]) => Promise<void>>(async () => undefined);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.doMock('axios', () => ({ __esModule: true, default: { get: exchangeInfoGet } }));
+
+    jest.doMock('../data/database', () => ({
+      __esModule: true,
+      default: {
+        readBinanceSymbolsIfUpToDate: async () => null,
+        updateBinanceSymbols,
+        readBinanceRateLimit: async () => null,
+        updateBinanceRateLimit: async () => undefined,
+      },
+    }));
+
+    let binance: any;
+
+    jest.isolateModules(() => {
+      binance = require('./binance').default;
+    });
+
+    const pairs: string[] = await binance.getPairs();
+
+    expect(exchangeInfoGet).toHaveBeenCalledWith('https://fapi.binance.com/fapi/v1/exchangeInfo');
+    expect(pairs).toEqual(['BTCUSDC', 'ETHUSDT', 'JUPUSDT']);
+    expect(updateBinanceSymbols).toHaveBeenCalledWith(pairs);
+  });
+});

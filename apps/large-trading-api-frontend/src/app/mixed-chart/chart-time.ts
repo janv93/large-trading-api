@@ -1,0 +1,41 @@
+import { Bar, Timeframe } from '@shared';
+import { TickMarkType, UTCTimestamp } from 'lightweight-charts';
+
+const monthNames: string[] = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function getBarTime(bar: Bar): UTCTimestamp {
+  return (bar.times.open / 1000) as UTCTimestamp;
+}
+
+export function formatBarTime(time: UTCTimestamp, timeframe: Timeframe): string {
+  const date = new Date(time * 1000);
+  const weekday: string = date.toLocaleDateString('en-US', { weekday: 'short' });
+  const shortYear: string = date.getFullYear().toString().slice(-2);
+  const dateText = `${weekday} ${padToTwoDigits(date.getDate())} ${monthNames[date.getMonth()]} '${shortYear}`;
+  return isIntradayTimeframe(timeframe) ? `${dateText}   ${formatClockTime(date, timeframe)}` : dateText;
+}
+
+export function formatTickMark(time: UTCTimestamp, tickMarkType: TickMarkType, timeframe: Timeframe): string {
+  const date = new Date(time * 1000);
+  if (tickMarkType === TickMarkType.Year) return date.getFullYear().toString();
+  if (tickMarkType === TickMarkType.Month) return `${monthNames[date.getMonth()]} ${date.getFullYear()}`;
+  if (tickMarkType === TickMarkType.DayOfMonth) return `${date.getDate()} ${monthNames[date.getMonth()]}`;
+  return formatClockTime(date, timeframe);
+}
+
+function formatClockTime(date: Date, timeframe: Timeframe): string {
+  const minutes: string = getTimeframeUnit(timeframe) === 'm' ? padToTwoDigits(date.getMinutes()) : '00';
+  return `${padToTwoDigits(date.getHours())}:${minutes}`;
+}
+
+function isIntradayTimeframe(timeframe: Timeframe): boolean {
+  return ['m', 'h'].includes(getTimeframeUnit(timeframe));
+}
+
+function getTimeframeUnit(timeframe: Timeframe): string {
+  return timeframe.slice(-1);
+}
+
+function padToTwoDigits(value: number): string {
+  return value.toString().padStart(2, '0');
+}

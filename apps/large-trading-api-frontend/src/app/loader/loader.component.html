@@ -1,9 +1,9 @@
-@if (show()) {
-<div class="loading">
-  @for (bar of [].constructor(7); track $index) {
-  <div class="bar">
-    <div class="delta"></div>
+@if (isShown()) {
+  <div class="loading">
+    @for (barIndex of [0, 1, 2, 3, 4, 5, 6]; track barIndex) {
+      <div class="bar">
+        <div class="delta"></div>
+      </div>
+    }
   </div>
-  }
-</div>
 }

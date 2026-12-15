@@ -1,117 +1,104 @@
 import {
   ISeriesPrimitive,
-  ISeriesApi,
-  IChartApiBase,
   IPrimitivePaneView,
   IPrimitivePaneRenderer,
   PrimitivePaneViewZOrder,
   SeriesAttachedParameter,
   SeriesType,
-  Time
+  Time,
 } from 'lightweight-charts';
 
 class WatermarkPaneRenderer implements IPrimitivePaneRenderer {
   constructor(
-    private readonly _symbol: string,
-    private readonly _image: HTMLImageElement | null,
-    private readonly _isMulti: boolean
-  ) { }
+    private readonly symbol: string,
+    private readonly image: HTMLImageElement | null,
+    private readonly isMulti: boolean,
+  ) {}
 
-  draw(target: any): void {
-    target.useBitmapCoordinateSpace(({ context: ctx, bitmapSize, verticalPixelRatio }: any) => {
-      const cx = bitmapSize.width / 2;
-      const top = 20 * verticalPixelRatio;
-      const fontSize = this._isMulti ? 110 : 200;
+  public draw(target: any): void {
+    target.useBitmapCoordinateSpace(({ context, bitmapSize, verticalPixelRatio }: any) => {
+      const centerX: number = bitmapSize.width / 2;
+      const top: number = 20 * verticalPixelRatio;
+      const fontSize: number = this.isMulti ? 110 : 200;
 
-      ctx.save();
-      ctx.globalAlpha = 0.3;
-      ctx.fillStyle = 'white';
-      ctx.font = `bold ${fontSize}px sans-serif`;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
+      context.save();
+      context.globalAlpha = 0.3;
+      context.fillStyle = 'white';
+      context.font = `bold ${fontSize}px sans-serif`;
+      context.textAlign = 'left';
+      context.textBaseline = 'alphabetic';
 
-      if (this._image && !this._isMulti) {
-        const imgSize = fontSize * 0.8;
-        const gap = fontSize * 0.2;
-        const metrics = ctx.measureText(this._symbol);
-        const textWidth = metrics.width;
-        const totalWidth = imgSize + gap + textWidth;
-        const imgX = cx - totalWidth / 2;
-        ctx.drawImage(this._image, imgX, top, imgSize, imgSize);
-        ctx.fillText(this._symbol, imgX + imgSize + gap, top + metrics.actualBoundingBoxAscent);
+      if (this.image && !this.isMulti) {
+        const imageSize: number = fontSize * 0.8;
+        const gap: number = fontSize * 0.2;
+        const metrics: TextMetrics = context.measureText(this.symbol);
+        const imageX: number = centerX - (imageSize + gap + metrics.width) / 2;
+        context.drawImage(this.image, imageX, top, imageSize, imageSize);
+        context.fillText(this.symbol, imageX + imageSize + gap, top + metrics.actualBoundingBoxAscent);
       } else {
-        ctx.textAlign = 'center';
-        const metrics = ctx.measureText(this._symbol);
-        ctx.fillText(this._symbol, cx, top + metrics.actualBoundingBoxAscent);
+        context.textAlign = 'center';
+        const metrics: TextMetrics = context.measureText(this.symbol);
+        context.fillText(this.symbol, centerX, top + metrics.actualBoundingBoxAscent);
       }
 
-      ctx.restore();
+      context.restore();
     });
   }
 }
 
 class WatermarkPaneView implements IPrimitivePaneView {
-  private _renderer = new WatermarkPaneRenderer('', null, false);
+  private paneRenderer = new WatermarkPaneRenderer('', null, false);
 
-  update(symbol: string, image: HTMLImageElement | null, isMulti: boolean): void {
-    this._renderer = new WatermarkPaneRenderer(symbol, image, isMulti);
+  public update(symbol: string, image: HTMLImageElement | null, isMulti: boolean): void {
+    this.paneRenderer = new WatermarkPaneRenderer(symbol, image, isMulti);
   }
 
-  zOrder(): PrimitivePaneViewZOrder {
+  public zOrder(): PrimitivePaneViewZOrder {
     return 'bottom';
   }
 
-  renderer(): IPrimitivePaneRenderer {
-    return this._renderer;
+  public renderer(): IPrimitivePaneRenderer {
+    return this.paneRenderer;
   }
 }
 
 export class WatermarkPrimitive implements ISeriesPrimitive<Time> {
-  private _chart: IChartApiBase<Time> | null = null;
-  private _series: ISeriesApi<SeriesType, Time> | null = null;
-  private _requestUpdate: (() => void) | null = null;
-  private _paneView = new WatermarkPaneView();
-  private _image: HTMLImageElement | null = null;
-  private _symbol = '';
-  private _isMulti = false;
+  private requestUpdate: (() => void) | null = null;
+  private paneView = new WatermarkPaneView();
+  private image: HTMLImageElement | null = null;
 
-  attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
-    this._chart = param.chart;
-    this._series = param.series;
-    this._requestUpdate = param.requestUpdate;
+  constructor(
+    private readonly symbol: string,
+    exchange: string,
+    private readonly isMulti: boolean,
+  ) {
+    if (!isMulti) this.loadExchangeImage(exchange);
   }
 
-  detached(): void {
-    this._chart = null;
-    this._series = null;
-    this._requestUpdate = null;
+  public attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
+    this.requestUpdate = param.requestUpdate;
   }
 
-  setConfig(symbol: string, exchange: string, isMulti: boolean): void {
-    this._symbol = symbol;
-    this._isMulti = isMulti;
-
-    if (!isMulti) {
-      const img = new Image();
-      img.onload = () => {
-        this._image = img;
-        this._paneView.update(this._symbol, this._image, this._isMulti);
-        this._requestUpdate?.();
-      };
-      img.src = `assets/images/${exchange.toLowerCase()}.png`;
-    } else {
-      this._image = null;
-    }
-
-    this._paneView.update(this._symbol, this._image, this._isMulti);
-    this._requestUpdate?.();
+  public detached(): void {
+    this.requestUpdate = null;
   }
 
-  updateAllViews(): void {
-    this._paneView.update(this._symbol, this._image, this._isMulti);
+  public updateAllViews(): void {
+    this.paneView.update(this.symbol, this.image, this.isMulti);
   }
 
-  paneViews(): readonly IPrimitivePaneView[] {
-    return [this._paneView];
+  public paneViews(): readonly IPrimitivePaneView[] {
+    return [this.paneView];
+  }
+
+  private loadExchangeImage(exchange: string): void {
+    const image = new Image();
+
+    image.onload = () => {
+      this.image = image;
+      this.requestUpdate?.();
+    };
+
+    image.src = `assets/images/${exchange.toLowerCase()}.png`;
   }
 }

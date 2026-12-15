@@ -1,35 +1,23 @@
-﻿import { BacktestSignal, Direction, Bar, MarketStructureStats, Signal, Strategy } from '@shared';
-import PivotPointController from '../patterns/pivot-point';
+import { Bar, Direction, MarketStructureStats, Signal } from '@shared';
 import Base from '../base';
+import MarketStructureController from '../patterns/pivot-point/market-structure';
 
 export default class MarketStructure extends Base {
-  private pivotPointController = new PivotPointController();
+  private readonly controller = new MarketStructureController();
 
-  public stepSetSignals(bars: Bar[], state: any, strategy: Strategy, params: any): void {
-    const space: number = Number(params.space);
+  public stepSetSignals(bars: Bar[], state: any, params: any): void {
     state.marketStructure ??= {};
-    this.pivotPointController.stepMarketStructure(bars, state.marketStructure, space);
+    const reversal: Direction | undefined = this.controller.stepMarketStructure(bars, state.marketStructure, Number(params.space));
+    const previousTrend: MarketStructureStats | undefined = bars.at(-2)?.chart?.marketStructure;
 
-    const bar: Bar = bars[bars.length - 1];
-    const currentMarketStructureStats: MarketStructureStats | undefined = bar.chart?.marketStructure;
-    if (!currentMarketStructureStats) return;
+    if (reversal && previousTrend && previousTrend.streak > 4) {
+      bars.at(-1)!.backtest.signals.push({
+        signal: reversal === Direction.Up ? Signal.Buy : Signal.Sell,
+        size: previousTrend.streak,
+        price: bars.at(-1)!.prices.close,
+      });
 
-    if (!state.lastMarketStructureStats) {
-      state.lastMarketStructureStats = currentMarketStructureStats;
-      return;
+      state.barDone = true;
     }
-
-    if (currentMarketStructureStats.streak === 1 && state.lastMarketStructureStats.streak > 4) {
-      const signals: BacktestSignal[] = bar.backtests[strategy]!.signals;
-      const closePrice: number = bar.prices.close;
-
-      if (currentMarketStructureStats.direction === Direction.Up) {
-        signals.push({ signal: Signal.Buy, size: state.lastMarketStructureStats.streak, price: closePrice });
-      } else if (currentMarketStructureStats.direction === Direction.Down) {
-        signals.push({ signal: Signal.Sell, size: state.lastMarketStructureStats.streak, price: closePrice });
-      }
-    }
-
-    state.lastMarketStructureStats = currentMarketStructureStats;
   }
 }

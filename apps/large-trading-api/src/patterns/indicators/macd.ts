@@ -1,38 +1,45 @@
-import { Bar, EmaState, MacdStepState } from '@shared';
+import { Bar, getPeriodValue } from '@shared';
+import { stepEma } from './ema';
 
-export function stepMacd(bars: Bar[], state: MacdStepState, fast: number, slow: number, signal: number): void {
-  state.fastEma ??= {};
-  state.slowEma ??= {};
-  state.signalEma ??= {};
-  state.closesBuffer ??= [];
-  state.macdLineBuffer ??= [];
+export function stepMacd(bars: Bar[], fast: number, slow: number, signal: number): void {
+  stepEma(bars, fast);
+  stepEma(bars, slow);
 
-  state.closesBuffer.push(bars[bars.length - 1].prices.close);
-  const fastEmaValue: number | undefined = stepEmaFromValues(state.closesBuffer, state.fastEma, fast);
-  const slowEmaValue: number | undefined = stepEmaFromValues(state.closesBuffer, state.slowEma, slow);
+  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
+  if (bars.at(-1)?.indicators?.macd === undefined) calcMacd(bars, fast, slow, signal, bars.length - 2);
+  calcMacd(bars, fast, slow, signal, bars.length - 1);
+}
+
+function calcMacd(bars: Bar[], fast: number, slow: number, signal: number, index: number): void {
+  if (index < Math.max(fast, slow) - 1) return;
+
+  const bar: Bar = bars[index];
+  const fastEmaValue: number | undefined = getPeriodValue(bar.indicators?.ema, fast);
+  const slowEmaValue: number | undefined = getPeriodValue(bar.indicators?.ema, slow);
 
   if (fastEmaValue === undefined || slowEmaValue === undefined) return;
 
   const macdLineValue: number = fastEmaValue - slowEmaValue;
-  state.macdLineBuffer.push(macdLineValue);
-
-  const signalValue: number | undefined = stepEmaFromValues(state.macdLineBuffer, state.signalEma, signal);
+  const signalValue: number | undefined = calcSignal(bars, macdLineValue, fast, slow, signal, index);
   if (signalValue === undefined) return;
 
-  const bar: Bar = bars[bars.length - 1];
   bar.indicators = { ...bar.indicators, macd: { macdLine: macdLineValue, signal: signalValue, histogram: macdLineValue - signalValue } };
 }
 
-function stepEmaFromValues(values: number[], state: EmaState, period: number): number | undefined {
-  const i: number = values.length - 1;
-  if (i < period - 1) return undefined;
+function calcSignal(bars: Bar[], macdLineValue: number, fast: number, slow: number, signal: number, index: number): number | undefined {
+  const previousSignal: number | undefined = bars[index - 1]?.indicators?.macd?.signal;
 
-  if (state.currentEma === undefined) {
-    state.currentEma = values.slice(0, period).reduce((sum, value) => sum + value, 0) / period;
-  } else {
-    const smoothingFactor: number = 2 / (period + 1);
-    state.currentEma = (values[i] - state.currentEma) * smoothingFactor + state.currentEma;
+  if (previousSignal === undefined) {
+    const firstMacdIndex: number = Math.max(fast, slow) - 1;
+    if (index + 1 < firstMacdIndex + signal) return;
+
+    const macdLines: number[] = bars
+      .slice(firstMacdIndex, firstMacdIndex + signal)
+      .map((bar: Bar) => getPeriodValue(bar.indicators!.ema, fast)! - getPeriodValue(bar.indicators!.ema, slow)!);
+
+    return macdLines.reduce((sum, value) => sum + value, 0) / signal;
   }
 
-  return state.currentEma;
+  const smoothingFactor: number = 2 / (signal + 1);
+  return (macdLineValue - previousSignal) * smoothingFactor + previousSignal;
 }

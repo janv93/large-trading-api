@@ -10,11 +10,21 @@
 }
 
 code {
-  color: #26a89b;
+  color: var(--accent-color);
 }
 
 .error-text {
-  color: #f15450;
+  color: var(--error-color);
+}
+
+.empty-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #666;
+  font-size: 1.1rem;
+  letter-spacing: 0.03em;
 }
 
 .chart-results-wrapper {

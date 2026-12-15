@@ -1,420 +1,324 @@
-﻿import { Component, ElementRef, Inject, Input, OnChanges, OnDestroy, OnInit, Renderer2, signal, SimpleChanges, ViewChild } from '@angular/core';
-import { CandlestickData, createChart, IChartApi, ISeriesApi, LineData, MouseEventParams, Time, CrosshairMode, UTCTimestamp, HistogramData, CandlestickSeries, LineSeries, HistogramSeries, createSeriesMarkers, ISeriesMarkersPluginApi, IRange, TickMarkType } from 'lightweight-charts';
-import { TrendLinesPrimitive } from './primitives/trend-lines-primitive';
-import { CompactCirclePrimitive } from './primitives/compact-circle-primitive';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  OnChanges,
+  OnDestroy,
+  signal,
+  SimpleChanges,
+  viewChild,
+} from '@angular/core';
+import { Bar, getBarProfit } from '@shared';
+import {
+  BaselineData,
+  BaselineSeries,
+  CandlestickData,
+  CandlestickSeries,
+  ChartOptions,
+  createChart,
+  CrosshairMode,
+  DeepPartial,
+  IChartApi,
+  IRange,
+  ISeriesApi,
+  LineData,
+  LineSeries,
+  MouseEventParams,
+  TickMarkType,
+  Time,
+  UTCTimestamp,
+} from 'lightweight-charts';
+import { ChartConfig, ChartCrosshairPrice, ChartLegendValue, ChartPriceScaleWidths } from '@interfaces';
+import { isMultiConfig } from '../chart-config/chart-config';
+import { calculateBacktestStats } from './backtest-stats';
+import { formatBarTime, formatTickMark, getBarTime } from './chart-time';
+import { drawChangedPoints } from './draw-changed-points';
 import { WatermarkPrimitive } from './primitives/watermark-primitive';
-import { BacktestStats, Bar, ChartConfig, Run } from '@shared';
-import { getStrategies, isMultiConfig } from '../chart-config/chart-config';
-import { BaseComponent } from '../base-component';
 import { IndicatorSeriesService } from './services/indicator-series.service';
 import { MarkersChartingService } from './services/markers-charting.service';
-import { StatsService } from './services/stats.service';
+import { createStatsCharts } from './stats-charts';
 
 @Component({
   selector: 'mixed-chart',
   templateUrl: './mixed-chart.component.html',
   styleUrls: ['./mixed-chart.component.scss'],
-  standalone: false
+  standalone: false,
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MixedChartComponent extends BaseComponent implements OnInit, OnChanges, OnDestroy {
-  @ViewChild('container') containerRef: ElementRef;
-  @ViewChild('legend') legend: ElementRef;
-  @Input() runs: Run[];
-  @Input() hasCommission: boolean = false;
-  @Input() showPositionSize: boolean = false;
-  @Input() showCharting: boolean = true;
-  @Input() showIndicators: boolean = true;
-  @Input() config: ChartConfig;
-
-  public readonly chartHovered = signal(false);
+export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy {
+  public readonly bars = input.required<Bar[]>();
+  public readonly config = input.required<ChartConfig>();
+  public readonly includeTradingCosts = input(false);
+  public readonly showPositionSize = input(false);
+  public readonly showCharting = input(true);
+  public readonly showIndicators = input(true);
+  public readonly isMulti = computed(() => isMultiConfig(this.config()));
+  public readonly stats = computed(() => calculateBacktestStats(this.bars(), this.includeTradingCosts()));
+  public readonly statsCharts = computed(() => createStatsCharts(this.stats()));
+  public readonly isChartHovered = signal(false);
   public readonly currentOhlc = signal<CandlestickData | undefined>(undefined);
-  public readonly currentProfit = signal<number[]>([]);
+  public readonly currentProfit = signal(0);
   public readonly currentIndex = signal<number | undefined>(undefined);
   public readonly openPositionSize = signal<number | undefined>(undefined);
-  public readonly currentIndicatorValues = signal<{ label: string; value: string }[]>([]);
-  public stats: BacktestStats;
-  public currentBars: Bar[];
+  public readonly currentIndicatorValues = signal<ChartLegendValue[]>([]);
+  public readonly crosshairPrice = signal<ChartCrosshairPrice | undefined>(undefined);
+  public readonly priceScaleWidths = signal<ChartPriceScaleWidths>({ left: 0, right: 0 });
 
+  private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private chart: IChartApi;
   private candlestickSeries: ISeriesApi<'Candlestick'>;
-  private profitSeries: ISeriesApi<'Line'>[] = [];
-  private openPositionSizeSeries: ISeriesApi<'Histogram'> | undefined;
-  private trendLinesPrimitive: TrendLinesPrimitive | undefined;
-  private compactCirclePrimitive: CompactCirclePrimitive | undefined;
-  private watermarkPrimitive: WatermarkPrimitive | undefined;
-  private seriesMarkersPlugin: ISeriesMarkersPluginApi<Time> | undefined;
-  private positionSizeChecked: boolean = false;
-  private finalProfit: number[] = [];
-  private crosshairMoveHandler: ((param: MouseEventParams<Time>) => void) | undefined;
-  private visibleRangeChangeHandler: (() => void) | undefined;
+  private profitSeries: ISeriesApi<'Line'>;
+  private openPositionSizeSeries: ISeriesApi<'Baseline'>;
+  private indicatorSeries: IndicatorSeriesService;
+  private markersCharting: MarkersChartingService;
+  private drawnBars: Bar[] = [];
   private lastVisibleRangeSize: number | undefined;
 
-  private readonly months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  private indicatorSeriesService: IndicatorSeriesService = new IndicatorSeriesService();
-  private markersChartingService: MarkersChartingService = new MarkersChartingService();
-
-  constructor(
-    public statsService: StatsService,
-    @Inject(Renderer2) private renderer: Renderer2
-  ) {
-    super();
+  public ngOnChanges(changes: SimpleChanges): void {
+    if (!this.chart) return;
+    if (changes['bars']) this.drawChangedBars();
+    if (changes['includeTradingCosts']) this.drawProfitSeries();
+    if (changes['showPositionSize']) this.drawOpenPositionSize();
+    if (changes['showCharting']) this.markersCharting.drawAll(this.bars(), this.showCharting());
+    if (changes['showIndicators']) this.applyIndicatorVisibility();
   }
 
-  public get isMulti(): boolean {
-    return isMultiConfig(this.config);
-  }
-
-  ngOnChanges(changes: SimpleChanges): void {
-    if (changes['hasCommission'] && this.chart) {
-      this.setBars();
-      this.setFinalProfits();
-      this.updateStats();
-      this.drawSeries();
-      this.applyDisplayOptions();
-    }
-    if (changes['showPositionSize']) this.positionSizeChecked = this.showPositionSize;
-    if (this.chart && (changes['showPositionSize'] || changes['showCharting'] || changes['showIndicators'])) this.applyDisplayOptions();
-  }
-
-  ngOnInit(): void {
-    this.setBars();
-    this.setFinalProfits();
-    this.updateStats();
-    this.handleResize();
-  }
-
-  ngAfterViewInit(): void {
+  public ngAfterViewInit(): void {
     this.createChart();
   }
 
-  ngOnDestroy(): void {
-    this.resizeUnlisten?.();
-
-    if (this.crosshairMoveHandler && this.chart) {
-      this.chart.unsubscribeCrosshairMove(this.crosshairMoveHandler);
-    }
-
-    if (this.visibleRangeChangeHandler && this.chart) {
-      this.chart.timeScale().unsubscribeVisibleLogicalRangeChange(this.visibleRangeChangeHandler);
-    }
-
-    if (this.chart) {
-      this.chart.remove();
-      this.chart = undefined as any;
-    }
+  public ngOnDestroy(): void {
+    this.chart.remove();
   }
 
-  private applyDisplayOptions(): void {
-    this.positionSizeChecked = this.showPositionSize;
-    this.drawOpenPositionSize();
+  public formatLegendTime(time: Time): string {
+    return formatBarTime(time as UTCTimestamp, this.config().timeframe);
+  }
 
-    if (this.showCharting) {
-      this.drawMarkersAndCharting();
-    } else {
-      this.trendLinesPrimitive?.setSegments([]);
-      this.seriesMarkersPlugin!.setMarkers(this.markersChartingService.getMarkersSignals());
-    }
+  public getProfitColorClass(profit: number): string {
+    if (profit > 0) return 'green';
+    if (profit < 0) return 'red';
+    return 'grey';
+  }
 
-    this.indicatorSeriesService.setVisible(this.showIndicators);
-    if (!this.showIndicators) this.currentIndicatorValues.set([]);
+  public getDrawdownColorClass(maxDrawdown: number, profit: number): string {
+    if (maxDrawdown === 0 && profit === 0) return 'grey';
+    return maxDrawdown < profit ? 'green' : 'red';
   }
 
   private createChart(): void {
-    const container = this.containerRef.nativeElement;
-    const width: number = Math.floor(container.getBoundingClientRect().width);
-    const height: number = Math.floor(container.getBoundingClientRect().height);
-
-    this.chart = createChart(container, {
-      width,
-      height,
-      leftPriceScale: { visible: !this.isMulti },
-      rightPriceScale: { visible: !this.isMulti },
-      timeScale: { minBarSpacing: 0.001, timeVisible: true }
-    });
-
-    this.applyDarkTheme(this.chart);
+    this.chart = createChart(this.container().nativeElement, this.getChartOptions());
+    this.indicatorSeries = new IndicatorSeriesService(this.chart);
+    this.indicatorSeries.draw(this.bars());
+    this.profitSeries = this.createProfitSeries();
+    this.openPositionSizeSeries = this.createOpenPositionSizeSeries();
+    this.candlestickSeries = this.createCandlestickSeries();
+    this.markersCharting = new MarkersChartingService(this.chart, this.candlestickSeries, this.isMulti());
+    this.candlestickSeries.attachPrimitive(new WatermarkPrimitive(this.bars()[0].symbol, this.bars()[0].exchange, this.isMulti()));
     this.drawSeries();
-    this.applyDisplayOptions();
-    this.subscribeCrosshairMove();
-    this.subscribeVisibleRangeChange();
+    this.chart.subscribeCrosshairMove((param: MouseEventParams<Time>) => this.handleCrosshairMove(param));
+    this.chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.redrawMarkersOnZoom());
+    this.chart.timeScale().subscribeSizeChange(() => this.updatePriceScaleWidths());
     this.chart.timeScale().fitContent();
   }
 
-  private setBars(): void {
-    this.currentBars = this.hasCommission
-      ? this.runs[1].bars
-      : this.runs[0].bars;
-    this.watermarkPrimitive?.setConfig(this.currentBars[0].symbol, this.currentBars[0].exchange, this.isMulti);
+  private getChartOptions(): DeepPartial<ChartOptions> {
+    return {
+      autoSize: true,
+      layout: { background: { color: '#1a1a1a' }, textColor: '#FFFFFF' },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#FFFFFF', labelBackgroundColor: '#303030' },
+        horzLine: { color: '#FFFFFF', labelBackgroundColor: '#303030' },
+      },
+      localization: {
+        timeFormatter: (time: UTCTimestamp) => formatBarTime(time, this.config().timeframe),
+        priceFormatter: (price: number) => this.formatPrice(price),
+      },
+      leftPriceScale: { visible: !this.isMulti() },
+      rightPriceScale: { visible: !this.isMulti() },
+      timeScale: {
+        minBarSpacing: 0.001,
+        timeVisible: true,
+        enableConflation: true,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatTickMark(time as UTCTimestamp, tickMarkType, this.config().timeframe),
+      },
+    };
   }
 
-  private resizeUnlisten: (() => void) | undefined;
+  private createProfitSeries(): ISeriesApi<'Line'> {
+    return this.chart.addSeries(LineSeries, {
+      priceScaleId: 'left',
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    });
+  }
 
-  private handleResize(): void {
-    this.resizeUnlisten = this.renderer.listen('window', 'resize', () => {
-      const container = this.containerRef.nativeElement;
-      if (this.chart) {
-        this.chart.resize(container.clientWidth, container.clientHeight);
-      }
+  private createOpenPositionSizeSeries(): ISeriesApi<'Baseline'> {
+    return this.chart.addSeries(BaselineSeries, {
+      priceScaleId: 'positionSize',
+      baseValue: { type: 'price', price: 0 },
+      lineWidth: 1,
+      topLineColor: 'rgba(0, 255, 162, 0.4)',
+      topFillColor1: 'rgba(0, 255, 162, 0.15)',
+      topFillColor2: 'rgba(0, 255, 162, 0.15)',
+      bottomLineColor: 'rgba(255, 0, 170, 0.4)',
+      bottomFillColor1: 'rgba(255, 0, 170, 0.15)',
+      bottomFillColor2: 'rgba(255, 0, 170, 0.15)',
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+    });
+  }
+
+  private createCandlestickSeries(): ISeriesApi<'Candlestick'> {
+    return this.chart.addSeries(CandlestickSeries, {
+      priceScaleId: 'right',
+      priceLineVisible: false,
+      lastValueVisible: false,
     });
   }
 
   private drawSeries(): void {
-    this.indicatorSeriesService.draw(this.chart, this.currentBars, this.getPositionSizeAlpha());
     this.drawProfitSeries();
-    this.initHistogramSeries();
-    this.drawCandlestickSeries();
+    this.drawOpenPositionSize();
+    this.candlestickSeries.setData(this.bars().map((bar: Bar) => this.getCandlestickData(bar)));
+    this.markersCharting.drawAll(this.bars(), this.showCharting());
+    this.applyIndicatorVisibility();
+    this.drawnBars = this.bars();
   }
 
-  private initHistogramSeries(): void {
-    if (!this.openPositionSizeSeries) {
-      this.openPositionSizeSeries = this.chart.addSeries(HistogramSeries, {
-        priceScaleId: 'histogram',
-        priceLineVisible: false,
-        lastValueVisible: false
-      });
-    }
-  }
+  private drawChangedBars(): void {
+    const changedIndices: number[] = this.getChangedBarIndices();
+    drawChangedPoints(this.candlestickSeries, this.drawnBars, this.bars(), changedIndices, (bar: Bar) => this.getCandlestickData(bar));
+    drawChangedPoints(this.profitSeries, this.drawnBars, this.bars(), changedIndices, (bar: Bar) => this.getProfitData(bar));
 
-  private drawCandlestickSeries(): void {
-    if (!this.candlestickSeries) {
-      this.candlestickSeries = this.chart.addSeries(CandlestickSeries, {
-        priceScaleId: 'right',
-        priceLineVisible: false,
-        lastValueVisible: false
-      });
-
-      this.seriesMarkersPlugin = createSeriesMarkers(this.candlestickSeries, []);
-      this.trendLinesPrimitive = new TrendLinesPrimitive();
-      this.candlestickSeries.attachPrimitive(this.trendLinesPrimitive);
-      this.compactCirclePrimitive = new CompactCirclePrimitive();
-      this.candlestickSeries.attachPrimitive(this.compactCirclePrimitive);
-      this.watermarkPrimitive = new WatermarkPrimitive();
-      this.candlestickSeries.attachPrimitive(this.watermarkPrimitive);
-      this.watermarkPrimitive.setConfig(this.currentBars[0].symbol, this.currentBars[0].exchange, this.isMulti);
+    if (this.showPositionSize()) {
+      drawChangedPoints(this.openPositionSizeSeries, this.drawnBars, this.bars(), changedIndices, (bar: Bar) =>
+        this.getPositionSizeData(bar),
+      );
     }
 
-    const mapped = this.currentBars.map((bar: Bar) => ({
-      time: bar.times.open / 1000 as Time,
-      open: bar.prices.open,
-      high: bar.prices.high,
-      low: bar.prices.low,
-      close: bar.prices.close
-    }));
-    this.candlestickSeries.setData(mapped);
+    this.indicatorSeries.drawChangedBars(this.drawnBars, this.bars(), changedIndices);
+    this.markersCharting.drawAll(this.bars(), this.showCharting());
+    this.drawnBars = this.bars();
   }
 
   private drawProfitSeries(): void {
-    this.profitSeries.forEach(series => this.chart.removeSeries(series));
-    this.profitSeries = [];
-
-    getStrategies(this.config).forEach((_, index) => {
-      const series: ISeriesApi<'Line'> = this.chart.addSeries(LineSeries, {
-        priceScaleId: index === 0 ? 'left' : 'left2',
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false
-      });
-      this.profitSeries.push(series);
-    });
-
-    getStrategies(this.config).forEach((selection, index) => {
-      const mapped = this.currentBars.map((bar: Bar) => {
-        const currentProfit: number = (bar.backtests[selection.strategy]!.profit || 0) * 100;
-        const opacity: number = index === 0 ? 0.3 : 0.1;
-        const color: string = currentProfit === 0
-          ? `rgba(255,255,255,${opacity})`
-          : currentProfit > 0 ? `rgba(0,255,0,${opacity})` : `rgba(255,77,77,${opacity})`;
-        return { time: bar.times.open / 1000 as Time, value: currentProfit, color };
-      });
-      this.profitSeries[index].setData(mapped);
-    });
-  }
-
-  private drawMarkersAndCharting(): void {
-    this.markersChartingService.drawAll(
-      this.currentBars,
-      this.config.mainStrategy.strategy,
-      this.chart,
-      this.seriesMarkersPlugin!,
-      this.compactCirclePrimitive!,
-      this.trendLinesPrimitive,
-      this.isMulti
-    );
+    this.profitSeries.setData(this.bars().map((bar: Bar) => this.getProfitData(bar)));
   }
 
   private drawOpenPositionSize(): void {
-    if (this.positionSizeChecked) {
-      this.setOpenPositionSizeSeriesData();
-    } else if (this.openPositionSizeSeries) {
-      this.openPositionSizeSeries.setData([]);
-    }
+    const data: BaselineData[] = this.showPositionSize() ? this.bars().map((bar: Bar) => this.getPositionSizeData(bar)) : [];
+    this.openPositionSizeSeries.setData(data);
   }
 
-  private getPositionSizeAlpha(): number {
-    const logicalRange = this.chart?.timeScale().getVisibleLogicalRange();
-    const numVisibleBars: number = logicalRange ? logicalRange.to - logicalRange.from : 100;
-    const chartWidth: number = this.containerRef?.nativeElement?.clientWidth || 1000;
-    const barsPerPixel: number = numVisibleBars / chartWidth;
-    if (barsPerPixel <= 1) return 0.15;
-    // target effective alpha per pixel = 0.15  =>  alpha = 1 - 0.85^(1/barsPerPixel)
-    return Math.max(0.01, 1 - Math.pow(0.85, 1 / barsPerPixel));
+  private applyIndicatorVisibility(): void {
+    this.indicatorSeries.setVisible(this.showIndicators());
+    if (!this.showIndicators()) this.currentIndicatorValues.set([]);
   }
 
-  private setOpenPositionSizeSeriesData(): void {
-    const alpha: number = this.getPositionSizeAlpha();
-    const mapped = this.currentBars.map((bar: Bar) => {
-      const openPositionSize: number = bar.backtests[this.config.mainStrategy.strategy]!.openPositionSize!;
-      const color: string = openPositionSize === 0
-        ? 'transparent'
-        : openPositionSize > 0 ? `rgba(0, 255, 162, ${alpha})` : `rgba(255, 0, 170, ${alpha})`;
-      return { time: bar.times.open / 1000 as Time, value: openPositionSize, color };
+  private getChangedBarIndices(): number[] {
+    const changedIndices: number[] = [];
+
+    this.bars().forEach((bar: Bar, index: number) => {
+      if (bar !== this.drawnBars[index]) changedIndices.push(index);
     });
 
-    if (this.openPositionSizeSeries) {
-      this.openPositionSizeSeries.setData(mapped);
+    return changedIndices;
+  }
+
+  private getCandlestickData(bar: Bar): CandlestickData {
+    return {
+      time: getBarTime(bar),
+      open: bar.prices.open,
+      high: bar.prices.high,
+      low: bar.prices.low,
+      close: bar.prices.close,
+    };
+  }
+
+  private getProfitData(bar: Bar): LineData {
+    const profit: number = getBarProfit(bar, this.includeTradingCosts());
+    return { time: getBarTime(bar), value: profit, color: this.getProfitLineColor(profit) };
+  }
+
+  private getProfitLineColor(profit: number): string {
+    if (profit > 0) return 'rgba(0,255,0,0.3)';
+    if (profit < 0) return 'rgba(255,77,77,0.3)';
+    return 'rgba(255,255,255,0.3)';
+  }
+
+  private getPositionSizeData(bar: Bar): BaselineData {
+    return { time: getBarTime(bar), value: bar.backtest.openPositionSize! };
+  }
+
+  private updatePriceScaleWidths(): void {
+    this.priceScaleWidths.set({ left: this.chart.priceScale('left').width(), right: this.chart.priceScale('right').width() });
+  }
+
+  private redrawMarkersOnZoom(): void {
+    const visibleRange: IRange<Time> | null = this.chart.timeScale().getVisibleRange();
+    if (!visibleRange) return;
+    const visibleRangeSize: number = (visibleRange.to as UTCTimestamp) - (visibleRange.from as UTCTimestamp);
+
+    const hasZoomChanged: boolean =
+      this.lastVisibleRangeSize === undefined || Math.abs(visibleRangeSize - this.lastVisibleRangeSize) / this.lastVisibleRangeSize >= 0.1;
+
+    if (hasZoomChanged) {
+      this.lastVisibleRangeSize = visibleRangeSize;
+      this.markersCharting.drawMarkers();
     }
   }
 
-  public formatBarTime(time: Time): string {
-    return this.formatTimeByTimeframe(time as UTCTimestamp);
+  private handleCrosshairMove(param: MouseEventParams<Time>): void {
+    const hoveredBar: Bar | undefined = param.logical === undefined ? undefined : this.bars()[param.logical];
+    this.indicatorSeries.setHoveredSeries(param.hoveredSeries);
+    this.updateLegend(param);
+    if (this.isMulti()) this.updateCrosshairPrice(param);
+    if (hoveredBar) this.markersCharting.highlightOpenSignals(hoveredBar, this.bars());
+    if (this.showCharting()) this.markersCharting.highlightTrendLines(param);
   }
 
-  private formatTimeByTimeframe(time: UTCTimestamp): string {
-    const unit = this.config.timeframe.slice(-1);
-    const date = new Date(time * 1000);
-    const day = date.getDate().toString().padStart(2, '0');
-    const month = this.months[date.getMonth()];
-    const year = date.getFullYear();
-    if (unit === 'm') {
-      const h = date.getHours().toString().padStart(2, '0');
-      const m = date.getMinutes().toString().padStart(2, '0');
-      return `${day} ${month} ${year} ${h}:${m}`;
-    } else if (unit === 'h') {
-      const h = date.getHours().toString().padStart(2, '0');
-      return `${day} ${month} ${year} ${h}:00`;
-    }
-    return `${day} ${month} ${year}`;
+  private updateCrosshairPrice(param: MouseEventParams<Time>): void {
+    const price: number | null = param.point ? this.candlestickSeries.coordinateToPrice(param.point.y) : null;
+    this.crosshairPrice.set(param.point && price !== null ? { text: this.formatPrice(price), top: param.point.y } : undefined);
   }
 
-  private applyDarkTheme(chart: IChartApi): void {
-    chart.applyOptions({
-      layout: { background: { color: '#1a1a1a' }, textColor: '#FFFFFF' },
-      grid: {
-        vertLines: { color: 'rgba(255, 255, 255, 0.0)' },
-        horzLines: { color: 'rgba(255, 255, 255, 0.0)' }
-      },
-      crosshair: {
-        vertLine: { color: '#FFFFFF' },
-        horzLine: { color: '#FFFFFF' },
-        mode: CrosshairMode.Normal
-      },
-      localization: {
-        timeFormatter: (time: UTCTimestamp) => this.formatTimeByTimeframe(time),
-        priceFormatter: (price: number) => {
-          if (price >= 1000 && price % 1000 === 0) return (price / 1000) + 'k';
-          if (price % 1 === 0) return price.toFixed(0);
-          return price.toFixed(2);
-        }
-      },
-      timeScale: {
-        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) => {
-          const ts = time as UTCTimestamp;
-          const date = new Date(ts * 1000);
-          const unit = this.config.timeframe.slice(-1);
-          if (tickMarkType === TickMarkType.Year) return date.getFullYear().toString();
-          if (tickMarkType === TickMarkType.Month) return `${this.months[date.getMonth()]} ${date.getFullYear()}`;
-          if (tickMarkType === TickMarkType.DayOfMonth) return `${date.getDate()} ${this.months[date.getMonth()]}`;
-          const h = date.getHours().toString().padStart(2, '0');
-          const m = date.getMinutes().toString().padStart(2, '0');
-          return unit === 'm' ? `${h}:${m}` : `${h}:00`;
-        }
-      }
-    });
-  }
-
-  private updateStats(): void {
-    this.stats = this.statsService.calcStats(this.currentBars, this.config.mainStrategy.strategy, this.finalProfit[0]);
-  }
-
-  private setFinalProfits(): void {
-    const finalBar = this.currentBars.at(-1)!;
-    this.finalProfit = getStrategies(this.config).map(selection =>
-      (finalBar.backtests[selection.strategy]!.profit || 0) * 100
-    );
-  }
-
-  private subscribeVisibleRangeChange(): void {
-    this.visibleRangeChangeHandler = () => {
-      const visibleRange: IRange<Time> | null = this.chart.timeScale().getVisibleRange();
-      const logicalRange = this.chart.timeScale().getVisibleLogicalRange();
-      const timeRange: number | undefined = visibleRange
-        ? (visibleRange.to as UTCTimestamp) - (visibleRange.from as UTCTimestamp)
-        : undefined;
-
-      if (timeRange === undefined) return;
-      if (this.lastVisibleRangeSize !== undefined && Math.abs(timeRange - this.lastVisibleRangeSize) / this.lastVisibleRangeSize < 0.1) return;
-
-      this.lastVisibleRangeSize = timeRange;
-      if (this.showCharting) {
-        this.markersChartingService.drawMarkers(this.chart, this.seriesMarkersPlugin!, this.compactCirclePrimitive!, this.isMulti);
-      }
-
-      if (this.openPositionSizeSeries && this.positionSizeChecked) {
-        this.setOpenPositionSizeSeriesData();
-      }
-
-      this.indicatorSeriesService.setMacdData(this.currentBars, this.getPositionSizeAlpha());
-      this.indicatorSeriesService.setRsiData(logicalRange ? logicalRange.to - logicalRange.from : this.currentBars.length);
-    };
-
-    this.chart.timeScale().subscribeVisibleLogicalRangeChange(this.visibleRangeChangeHandler);
-  }
-
-  private subscribeCrosshairMove(): void {
-    this.crosshairMoveHandler = (param: MouseEventParams<Time>) => {
-      const index: number = param.logical as number;
-      const bar: Bar = this.currentBars[index];
-      this.indicatorSeriesService.setRsiHover(param.hoveredSeries === this.indicatorSeriesService.getRsiSeries());
-      this.updateLegend(param, index);
-
-      if (bar && this.showCharting) {
-        this.markersChartingService.highlightOpenSignals(bar, this.currentBars, this.seriesMarkersPlugin!, this.compactCirclePrimitive!, this.chart, this.isMulti);
-      }
-
-      if (this.showCharting) {
-        this.markersChartingService.highlightTrendLines(param, this.trendLinesPrimitive);
-      }
-    };
-
-    this.chart.subscribeCrosshairMove(this.crosshairMoveHandler);
-  }
-
-  private updateLegend(param: MouseEventParams<Time>, index: number): void {
-    const ohlc: CandlestickData = param.seriesData.get(this.candlestickSeries) as CandlestickData;
-
+  private updateLegend(param: MouseEventParams<Time>): void {
+    const ohlc = param.seriesData.get(this.candlestickSeries) as CandlestickData | undefined;
     if (!ohlc) return;
+    const profitData = param.seriesData.get(this.profitSeries) as LineData | undefined;
+    const positionSizeData = param.seriesData.get(this.openPositionSizeSeries) as BaselineData | undefined;
 
-    for (const key in ohlc) {
-      if (typeof ohlc[key] === 'number') {
-        ohlc[key] = parseFloat(ohlc[key].toFixed(2));
-      }
-    }
+    this.currentOhlc.set({
+      time: ohlc.time,
+      open: this.roundToTwoDecimals(ohlc.open),
+      high: this.roundToTwoDecimals(ohlc.high),
+      low: this.roundToTwoDecimals(ohlc.low),
+      close: this.roundToTwoDecimals(ohlc.close),
+    });
 
-    this.currentOhlc.set(ohlc);
-    this.currentIndex.set(index);
+    this.currentIndex.set(param.logical);
+    this.currentProfit.set(profitData ? this.roundToTwoDecimals(profitData.value) : 0);
+    this.openPositionSize.set(positionSizeData ? this.roundToTwoDecimals(positionSizeData.value) : undefined);
+    this.currentIndicatorValues.set(this.showIndicators() ? this.indicatorSeries.getLegendValues(param) : []);
+  }
 
-    this.currentProfit.set(this.profitSeries.map(series => {
-      const data: LineData = param.seriesData.get(series) as LineData;
-      return data ? Number(data.value.toFixed(2)) : 0;
-    }));
+  private formatPrice(price: number): string {
+    if (price >= 1000 && price % 1000 === 0) return price / 1000 + 'k';
+    if (Math.abs(price) >= 1000) return Math.round(price).toLocaleString('en-US');
+    if (price % 1 === 0) return price.toFixed(0);
+    return price.toFixed(2);
+  }
 
-    if (this.openPositionSizeSeries) {
-      const openPositionSize: HistogramData = param.seriesData.get(this.openPositionSizeSeries) as HistogramData;
-      if (openPositionSize) {
-        this.openPositionSize.set(Number(openPositionSize.value.toFixed(2)));
-      }
-    }
-
-    this.currentIndicatorValues.set(this.showIndicators ? this.indicatorSeriesService.getLegendValues(param) : []);
+  private roundToTwoDecimals(value: number): number {
+    return Number(value.toFixed(2));
   }
 }

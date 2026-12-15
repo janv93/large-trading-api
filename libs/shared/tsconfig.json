@@ -2,12 +2,13 @@
   "compilerOptions": {
     "target": "es2015",
     "lib": [
-      "es2020",
+      "es2022",
       "dom"
     ],
     "moduleResolution": "bundler",
     "declaration": true,
     "strict": false,
+    "noUnusedParameters": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },

@@ -1,14 +1,22 @@
-html, body {
+:root {
+  color-scheme: dark;
+  --accent-color: #26a89b;
+  --accent-dark-color: #176b63;
+  --error-color: #f15450;
+}
+
+html,
+body {
   height: 100%;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--accent-color);
 }
 
 body {
   background-color: #1a1a1a;
   color: white;
-}
-
-p {
-  margin: 0;
 }
 
 ::-webkit-scrollbar {
@@ -26,8 +34,4 @@ p {
 
 ::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(0deg, #b0b0b0, #636363);
-}
-
-* {
-  scrollbar-width: 20px;
 }

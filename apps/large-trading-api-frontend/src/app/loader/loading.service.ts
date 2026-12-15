@@ -1,25 +1,22 @@
 import { Injectable, signal } from '@angular/core';
+import { LoadingStatus } from '@interfaces';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class LoadingService {
-  public readonly loading = signal(true);
-  public readonly loadingText = signal('');
-  public readonly loadingTextInfo = signal('');
-  public readonly isError = signal(false);
+  public readonly status = signal<LoadingStatus | undefined>(undefined);
 
-  public setLoadingText(loadingText?: string, loadingTextInfo?: string): void {
-    this.loading.set(Boolean(loadingText || loadingTextInfo));
-    this.isError.set(false);
-    this.loadingText.set(loadingText ?? '');
-    this.loadingTextInfo.set(loadingTextInfo ?? '');
+  public showLoading(text: string, info: string): void {
+    this.status.set({ text, info, isError: false });
   }
 
-  public setErrorText(error: any): void {
-    this.loading.set(true);
-    this.isError.set(true);
-    this.loadingText.set('Received error');
-    this.loadingTextInfo.set(error.error?.error || (typeof error.error === 'string' ? error.error : null) || error.message || error);
+  public showError(error: Error | string): void {
+    const info: string = typeof error === 'string' ? error : error.message || String(error);
+    this.status.set({ text: 'Received error', info, isError: true });
+  }
+
+  public hide(): void {
+    this.status.set(undefined);
   }
 }

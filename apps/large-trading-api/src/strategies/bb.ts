@@ -1,9 +1,11 @@
-﻿import { stepBb } from '../patterns/indicators/bb';
-import { Strategy, BacktestData, BacktestSignal, Bar, Signal } from '@shared';
+﻿import { BacktestSignal, Bar, Signal } from '@shared';
+import { BollingerBand } from '@interfaces';
+import { createSignal } from '@utils';
 import Base from '../base';
+import { stepBb } from '../patterns/indicators/bb';
 
 export default class Bb extends Base {
-  public stepSetSignals(bars: Bar[], state: any, strategy: Strategy, params: any): void {
+  public stepSetSignals(bars: Bar[], _state: any, params: any): void {
     const period = Number(params.period);
     stepBb(bars, period);
 
@@ -14,15 +16,29 @@ export default class Bb extends Base {
     const threshold = 0.003;
     const takeProfit = threshold * 4;
     const stopLoss = threshold * 1;
-    const backtest: BacktestData = bar.backtests[strategy]!;
-    const signals: BacktestSignal[] = backtest.signals;
+    const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
 
     if (closePrice < bb.lower - bb.lower * threshold) {
-      signals.push({ signal: Signal.Buy, size: 1, price: closePrice, positionCloseTrigger: { tpSl: { takeProfit, stopLoss } } });
+      signals.push(
+        createSignal({
+          uniqueIdentifier: { period, band: BollingerBand.Lower },
+          signal: Signal.Buy,
+          size: 1,
+          price: closePrice,
+          positionCloseTrigger: { tpSl: { takeProfit, stopLoss } },
+        }),
+      );
     } else if (closePrice > bb.upper + bb.upper * threshold) {
-      signals.push({ signal: Signal.Sell, size: 1, price: closePrice, positionCloseTrigger: { tpSl: { takeProfit, stopLoss } } });
+      signals.push(
+        createSignal({
+          uniqueIdentifier: { period, band: BollingerBand.Upper },
+          signal: Signal.Sell,
+          size: 1,
+          price: closePrice,
+          positionCloseTrigger: { tpSl: { takeProfit, stopLoss } },
+        }),
+      );
     }
   }
-
 }

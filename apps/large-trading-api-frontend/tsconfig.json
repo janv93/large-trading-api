@@ -5,11 +5,11 @@
     "resolveJsonModule": true,
     "rootDir": "../..",
     "paths": {
-      "@large-trading-api/shared": [
-        "../../libs/shared/src/index.ts"
-      ],
       "@shared": [
         "../../libs/shared/src/index.ts"
+      ],
+      "@interfaces": [
+        "./src/app/interfaces.ts"
       ]
     },
     "outDir": "./dist/out-tsc",
@@ -20,6 +20,7 @@
     "noImplicitAny": false,
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
+    "noUnusedParameters": true,
     "sourceMap": true,
     "declaration": false,
     "experimentalDecorators": true,
