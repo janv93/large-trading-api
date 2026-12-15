@@ -1,5 +1,5 @@
 import { Bar, StrategyConfigMulti, countBars } from '@shared';
-import { AutoParamsWorkerResult, MultiBenchmark } from '@interfaces';
+import { AutoParamsParamRange, AutoParamsWorkerResult, MultiBenchmark } from '@interfaces';
 import { ChildProcess, fork } from 'child_process';
 import deepmerge from 'deepmerge';
 import * as fs from 'fs';
@@ -7,8 +7,6 @@ import * as os from 'os';
 import * as path from 'path';
 import Base from '../../base';
 import clientDisconnect from '../../client-disconnect';
-
-type ParamRange = { key: string; values: number[] };
 
 export default class AutoParams extends Base {
   private readonly maxParallelWorkers = Math.max(1, os.cpus().length - 2); // reserve 2 cores for MongoDB/OS
@@ -28,7 +26,7 @@ export default class AutoParams extends Base {
     commission: number,
     onProgress: (steps: number) => void,
   ): Promise<Bar[][]> {
-    const ranges: ParamRange[] = this.buildRanges(config);
+    const ranges: AutoParamsParamRange[] = this.buildRanges(config);
     const benchmarks: MultiBenchmark[] = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
 
     const bestBenchmark: MultiBenchmark = benchmarks.reduce((best: MultiBenchmark, benchmark: MultiBenchmark) =>
@@ -59,7 +57,7 @@ export default class AutoParams extends Base {
 
   private async runWithWorkers(
     tickers: Bar[][],
-    ranges: ParamRange[],
+    ranges: AutoParamsParamRange[],
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
@@ -76,7 +74,7 @@ export default class AutoParams extends Base {
   }
 
   private async evaluateAllCombos(
-    ranges: ParamRange[],
+    ranges: AutoParamsParamRange[],
     workerArgs: string[],
     onProgress: (steps: number) => void,
   ): Promise<MultiBenchmark[]> {
@@ -190,11 +188,11 @@ export default class AutoParams extends Base {
     });
   }
 
-  private countCombinations(ranges: ParamRange[]): number {
-    return ranges.reduce((count: number, range: ParamRange) => count * range.values.length, 1);
+  private countCombinations(ranges: AutoParamsParamRange[]): number {
+    return ranges.reduce((count: number, range: AutoParamsParamRange) => count * range.values.length, 1);
   }
 
-  private buildRanges(configs: Record<string, StrategyConfigMulti>): ParamRange[] {
+  private buildRanges(configs: Record<string, StrategyConfigMulti>): AutoParamsParamRange[] {
     return Object.entries(configs).map(([key, config]) => {
       const step = config.step ?? 1;
       const values: number[] = [];
@@ -207,7 +205,7 @@ export default class AutoParams extends Base {
     });
   }
 
-  private *generateCombinations(ranges: ParamRange[]): Generator<Record<string, number>> {
+  private *generateCombinations(ranges: AutoParamsParamRange[]): Generator<Record<string, number>> {
     if (ranges.length === 0) {
       yield {};
       return;

@@ -9,6 +9,7 @@
 - `libs/shared` holds only declarations that both the backend and the frontend use, or that shared code itself uses. Put declarations only the backend uses in `apps/large-trading-api/src/interfaces/<use-case>.interfaces.ts` and prefix feature-specific ones with that feature's name, for example `FeatureState` rather than `State`. Put declarations only the frontend uses in `apps/large-trading-api-frontend/src/app/interfaces.ts`.
 - Never introduce circular dependencies.
 - Group enums first, after imports. Define interfaces before the supporting interfaces they reference in the same file.
+- Prefer `interface` over `type`: `interface Point { x: number; y: number }`, not `type Point = { x: number; y: number }`. Use `type` only when an interface would make it complicated, for example `type Scores = Record<string, number>` instead of an interface with an index signature.
 - Use `any` when typing interchangeable instances would add unnecessary complexity.
 - Use ordinary imports, not `import type` or inline `type` import modifiers.
 - Never use an indexed access type when an equivalent named type or interface already exists. Use the named declaration directly, for example `Price` instead of `Item['price']` when `price` is declared as `Price`.

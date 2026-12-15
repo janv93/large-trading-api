@@ -1,3 +1,8 @@
+export interface AutoParamsParamRange {
+  key: string;
+  values: number[];
+}
+
 export interface AutoParamsWorkerResult {
   result: MultiBenchmark;
   peakMemory: number;
