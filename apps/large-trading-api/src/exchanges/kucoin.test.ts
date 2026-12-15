@@ -4,7 +4,7 @@ import { Bar, Timeframe } from '@shared';
 const existingContract = { code: '200000', data: { symbol: 'XBTUSDTM' } };
 
 const emptyFundingDatabase = {
-  readLatestFundingPaymentTimes: async () => [],
+  readLatestFundingPaymentTime: async () => undefined,
   writeFundingPayments: async () => undefined,
   readFundingPayments: async () => [],
 };

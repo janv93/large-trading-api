@@ -124,9 +124,9 @@ class Database extends Base {
     return documents.map((document) => ({ time: document.time, rate: document.rate }));
   }
 
-  public async readLatestFundingPaymentTimes(exchange: Exchange, symbol: string, count: number): Promise<number[]> {
-    const documents = await this.fundingPayment.find({ exchange, symbol }).sort({ time: -1 }).limit(count);
-    return documents.map((document) => document.time);
+  public async readLatestFundingPaymentTime(exchange: Exchange, symbol: string): Promise<number | undefined> {
+    const document = await this.fundingPayment.findOne({ exchange, symbol }).sort({ time: -1 });
+    return document?.time;
   }
 
   public async writeFundingPayments(exchange: Exchange, symbol: string, fundingPayments: FundingPayment[]): Promise<void> {

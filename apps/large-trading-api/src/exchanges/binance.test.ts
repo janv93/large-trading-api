@@ -12,10 +12,12 @@ const monthOpenTimes: number[] = [
 
 let klineOpenTimes: number[] = monthOpenTimes;
 
-const fundingEntries = Array.from({ length: 91 * 3 }, (_, index) => ({
+const eightHourFundingEntries = Array.from({ length: 91 * 3 }, (_, index) => ({
   fundingTime: Date.UTC(2025, 11, 1) + index * 8 * 60 * 60_000,
   fundingRate: '1',
 }));
+
+let fundingEntries = eightHourFundingEntries;
 
 let fundingPublishDelayMs = 0;
 let isFundingUnavailable = false;
@@ -52,11 +54,7 @@ function createFundingDatabase(): any {
   return {
     readFundingPayments: async (_exchange: Exchange, _symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> =>
       storedPayments.filter((payment: FundingPayment) => payment.time >= startTime && payment.time <= endTime),
-    readLatestFundingPaymentTimes: async (_exchange: Exchange, _symbol: string, count: number): Promise<number[]> =>
-      storedPayments
-        .slice(-count)
-        .map((payment: FundingPayment) => payment.time)
-        .reverse(),
+    readLatestFundingPaymentTime: async (_exchange: Exchange, _symbol: string): Promise<number | undefined> => storedPayments.at(-1)?.time,
     writeFundingPayments: async (_exchange: Exchange, _symbol: string, payments: FundingPayment[]): Promise<void> => {
       storedPayments.push(...payments);
     },
@@ -77,6 +75,7 @@ describe('binance bars', () => {
 
   beforeEach(() => {
     klineOpenTimes = monthOpenTimes;
+    fundingEntries = eightHourFundingEntries;
     fundingPublishDelayMs = 0;
     isFundingUnavailable = false;
     isBarsUnavailable = false;
@@ -139,24 +138,37 @@ describe('binance bars', () => {
   });
 
   it('assigns a funding payment that the exchange published late', async () => {
-    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 9)];
     fundingPublishDelayMs = 2 * 60 * 60_000;
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9, 30) });
     await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
     jest.setSystemTime(Date.UTC(2026, 2, 1, 10, 30));
     const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
 
-    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1]);
+    expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1, 0]);
   });
 
-  it('returns the funding paid during a bar and asks the exchange only when a payment is due', async () => {
-    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 8, 1) });
-    const paidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 8), Timeframe._1Minute);
-    jest.setSystemTime(Date.UTC(2026, 2, 1, 8, 2));
-    const unpaidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 8, 1), Timeframe._1Minute);
+  it('asks the exchange once per hour between payments', async () => {
+    const barOpenTimes: number[] = [Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 9), Date.UTC(2026, 2, 1, 9, 1)];
+    const fundingRates: number[] = [];
 
-    expect([paidRate, unpaidRate]).toEqual([1, 0]);
-    expect(getFundingRequestRanges()).toHaveLength(1);
+    for (const barOpenTime of barOpenTimes) {
+      jest.useFakeTimers({ now: barOpenTime + 60_000 });
+      fundingRates.push(await binance.getFundingRate('BTCUSDT', barOpenTime, Timeframe._1Minute));
+    }
+
+    expect(fundingRates).toEqual([1, 0, 0]);
+    expect(getFundingRequestRanges()).toHaveLength(2);
+  });
+
+  it('returns a payment that comes before the next payment of the previous interval', async () => {
+    fundingEntries = [...eightHourFundingEntries, { fundingTime: Date.UTC(2026, 2, 1, 4), fundingRate: '1' }];
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 0, 1) });
+    await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 0), Timeframe._1Minute);
+    jest.setSystemTime(Date.UTC(2026, 2, 1, 4, 1));
+    const paidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 4), Timeframe._1Minute);
+
+    expect(paidRate).toBe(1);
   });
 
   it('fails when the funding payments cannot be downloaded', async () => {

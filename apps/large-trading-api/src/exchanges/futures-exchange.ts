@@ -6,6 +6,8 @@ import database from '../data/database';
 export default abstract class FuturesExchange extends Base {
   abstract readonly exchange: Exchange;
 
+  private fundingFetchedUntilTimes: Map<string, number> = new Map();
+
   public async getFundingRate(symbol: string, openTime: number, timeframe: Timeframe): Promise<number> {
     const lastTime: number = calcBarEndTime(openTime, timeframe, this.exchange) - 1;
     const fundingPayments: FundingPayment[] = await this.getFundingPayments(symbol, openTime, lastTime);
@@ -23,13 +25,15 @@ export default abstract class FuturesExchange extends Base {
   }
 
   private async getFundingPayments(symbol: string, startTime: number, lastTime: number): Promise<FundingPayment[]> {
-    const latestPaymentTimes: number[] = await database.readLatestFundingPaymentTimes(this.exchange, symbol, 2);
-    const [latestPaymentTime = 0, previousPaymentTime = latestPaymentTime] = latestPaymentTimes;
-    const expectedNextPaymentTime: number = latestPaymentTime + (latestPaymentTime - previousPaymentTime);
+    const latestPaymentTime: number = (await database.readLatestFundingPaymentTime(this.exchange, symbol)) ?? 0;
+    const fetchedUntilTime: number = this.fundingFetchedUntilTimes.get(symbol) ?? latestPaymentTime;
+    const hourMs: number = 60 * 60 * 1000;
+    const nextPossiblePaymentTime: number = (Math.floor(fetchedUntilTime / hourMs) + 1) * hourMs;
 
-    if (expectedNextPaymentTime <= lastTime) {
+    if (nextPossiblePaymentTime <= lastTime) {
       const newPayments: FundingPayment[] = await this.fetchFundingPayments(symbol, latestPaymentTime + 1, lastTime);
       await database.writeFundingPayments(this.exchange, symbol, newPayments);
+      this.fundingFetchedUntilTimes.set(symbol, lastTime);
     }
 
     return database.readFundingPayments(this.exchange, symbol, startTime, lastTime);
