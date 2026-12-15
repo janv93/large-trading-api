@@ -252,9 +252,8 @@ function calcSharpe(changes: number[]): number {
 
 export function calcScore(tickers: Bar[][]): number {
   const metrics: TickerMetrics[] = tickers.map((t) => calcTickerMetrics(t));
-  if (metrics.length === 0) return 0;
-
   const totalWeight = metrics.reduce((sum, m) => sum + Math.sqrt(m.signalCount), 0);
+  if (totalWeight === 0) return 0;
 
   // less signals = less weight
   const profitableWeight: number = metrics.reduce((sum, m) => sum + (m.sqrtProfit > 0 ? Math.sqrt(m.signalCount) : 0), 0);
