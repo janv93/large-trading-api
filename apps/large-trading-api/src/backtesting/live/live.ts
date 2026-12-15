@@ -1,4 +1,4 @@
-import { Bar, Exchange, getWithinTimeout, sleep } from '@shared';
+import { Bar, Exchange, sleep } from '@shared';
 import { LiveLatestPrice } from '@interfaces';
 import { once } from 'events';
 import * as path from 'path';
@@ -78,13 +78,27 @@ export default class Live extends Base {
 
       try {
         const answer: Promise<unknown> = clientDisconnect.run(requestSignal, () => getAnswer(request));
-        port.postMessage(await getWithinTimeout(answer, 30_000));
+        port.postMessage(await this.getWithinTimeout(answer, 30_000));
       } catch (err: any) {
         abortController.abort();
         this.logErr(`${description} failed: ${this.getErrorMessage(err)}`);
         port.postMessage(null);
       }
     });
+  }
+
+  private async getWithinTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+    let timeout!: ReturnType<typeof setTimeout>;
+
+    const timedOut = new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs);
+    });
+
+    try {
+      return await Promise.race([promise, timedOut]);
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   private async publishPricesUntilStopped(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>, stopped: AbortSignal): Promise<void> {

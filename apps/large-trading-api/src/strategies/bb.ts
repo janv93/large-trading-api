@@ -1,5 +1,6 @@
-﻿import { BacktestSignal, Bar, Signal, createSignal } from '@shared';
+﻿import { BacktestSignal, Bar, Signal } from '@shared';
 import { BollingerBand } from '@interfaces';
+import { createSignal } from '@utils';
 import Base from '../base';
 import { stepBb } from '../patterns/indicators/bb';
 

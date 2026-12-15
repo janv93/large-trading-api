@@ -1,11 +1,7 @@
 ﻿import { cloneDeep } from 'lodash';
-import { BacktestSignal, Bar, Exchange, PeriodValue, Signal, TickerMetrics, Timeframe } from './interfaces';
+import { Bar, Exchange, PeriodValue, Signal, TickerMetrics, Timeframe } from './interfaces';
 
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
-
-export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
-  return { ...signal, uniqueIdentifier: JSON.stringify(signal.uniqueIdentifier) };
-}
 
 export function timeframeToMilliseconds(timeframe: Timeframe): number {
   const unit = timeframe.slice(-1);
@@ -186,20 +182,6 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) onAbort();
     else signal?.addEventListener('abort', onAbort, { once: true });
   });
-}
-
-export async function getWithinTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timeout!: ReturnType<typeof setTimeout>;
-
-  const timedOut = new Promise<never>((_, reject) => {
-    timeout = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs);
-  });
-
-  try {
-    return await Promise.race([promise, timedOut]);
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 export function cutOngoingBar(bars: Bar[]): Bar[] {

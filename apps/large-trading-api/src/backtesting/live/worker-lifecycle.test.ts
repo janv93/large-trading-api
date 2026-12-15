@@ -9,10 +9,10 @@ import {
   Timeframe,
   TrendLine,
   TrendLinePosition,
-  createSignal,
   getPeriodValue,
 } from '@shared';
 import { BacktesterState, LiveStrategyState } from '@interfaces';
+import { createSignal } from '@utils';
 import TrendLineController from '../../patterns/trend-line/trend-line';
 import CandlestickPatterns from '../../strategies/candlestick-patterns';
 import Ema from '../../strategies/ema';

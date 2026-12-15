@@ -1,4 +1,5 @@
-﻿import { BacktestSignal, Bar, RsiDivergenceData, Signal, createSignal } from '@shared';
+﻿import { BacktestSignal, Bar, RsiDivergenceData, Signal } from '@shared';
+import { createSignal } from '@utils';
 import Base from '../base';
 import RsiDivergenceController from '../patterns/trend-line/rsi-divergence';
 

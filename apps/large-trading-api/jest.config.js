@@ -19,5 +19,6 @@ module.exports = {
   moduleNameMapper: {
     '^@shared$': '<rootDir>/../../libs/shared/src/index.ts',
     '^@interfaces$': '<rootDir>/src/interfaces/index.ts',
+    '^@utils$': '<rootDir>/src/utils.ts',
   },
 };
