@@ -13,15 +13,14 @@ import { copyChartConfig, normalizeChartConfig } from './chart-config';
 export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly initialConfig = input.required<ChartConfig>();
   public readonly disabled = input(false);
-  public readonly liveRunning = input(false);
+  public readonly isLiveRunning = input(false);
   public readonly runRequested = output<ChartConfig>();
   public readonly stopRequested = output<void>();
+  public readonly strategies = Object.values(Strategy).sort((a: Strategy, b: Strategy) => a.localeCompare(b));
+  public readonly exchanges = Object.values(Exchange).sort((a: Exchange, b: Exchange) => a.localeCompare(b));
   public config: ChartConfig;
   public suggestionsItem?: ExchangeSymbol;
   public highlightedSuggestionIndex = -1;
-
-  public readonly strategies = Object.values(Strategy).sort((a, b) => a.localeCompare(b));
-  public readonly exchanges = Object.values(Exchange).sort((a, b) => a.localeCompare(b));
 
   @ViewChild('symbolsPopover') private symbolsPopover?: ElementRef<HTMLElement>;
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;
@@ -29,30 +28,6 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   private symbolsByExchange = new Map<Exchange, string[]>();
 
   constructor(private httpService: HttpService) {}
-
-  public ngOnInit(): void {
-    this.config = copyChartConfig(this.initialConfig());
-
-    this.exchanges.forEach(async (exchange: Exchange) => {
-      try {
-        this.symbolsByExchange.set(exchange, await this.httpService.fetchSymbols(exchange));
-      } catch (err: any) {
-        console.warn(`Symbols of ${exchange} could not be loaded, so its symbols are not checked:`, err);
-      }
-    });
-  }
-
-  public ngOnChanges(changes: SimpleChanges): void {
-    if (changes['disabled']?.previousValue !== true || changes['disabled'].currentValue !== false || !this.runOriginControl) return;
-
-    const control = this.runOriginControl;
-    this.runOriginControl = undefined;
-
-    setTimeout(() => {
-      control.classList.remove('run-origin');
-      control.focus();
-    });
-  }
 
   public get timeframes(): Timeframe[] {
     const exchanges: Exchange[] = this.config.autoSymbols
@@ -73,10 +48,28 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     return this.config.symbols.some((item: ExchangeSymbol) => !this.isValidSymbol(item));
   }
 
+  public ngOnInit(): void {
+    this.config = copyChartConfig(this.initialConfig());
+    this.exchanges.forEach((exchange: Exchange) => this.loadExchangeSymbols(exchange));
+  }
+
+  public ngOnChanges(changes: SimpleChanges): void {
+    const hasRunFinished: boolean = changes['disabled']?.previousValue === true && !this.disabled();
+    if (hasRunFinished && this.runOriginControl) this.refocusRunOriginControl(this.runOriginControl);
+  }
+
   public isValidSymbol(item: ExchangeSymbol): boolean {
     const symbol: string = item.symbol.trim();
     const exchangeSymbols: string[] | undefined = this.symbolsByExchange.get(item.exchange);
     return symbol.length > 0 && (!exchangeSymbols || exchangeSymbols.includes(symbol));
+  }
+
+  public canChooseFeed(item: ExchangeSymbol): boolean {
+    return item.exchange === Exchange.Alpaca && !this.config.live;
+  }
+
+  public hasIexFeed(item: ExchangeSymbol): boolean {
+    return item.feed === AlpacaFeed.Iex;
   }
 
   public getSymbolSuggestions(item: ExchangeSymbol): string[] {
@@ -106,14 +99,16 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     }
   }
 
-  public deleteSymbol(index: number): void {
-    if (this.config.symbols.length === 1) return;
+  public deleteSymbolOnClick(index: number): void {
     this.config.symbols.splice(index, 1);
+    setTimeout(() => this.symbolsPopover?.nativeElement.focus());
   }
 
-  public deleteSymbolOnClick(index: number): void {
-    this.deleteSymbol(index);
-    setTimeout(() => this.symbolsPopover?.nativeElement.focus());
+  public deleteSymbolOnEnter(index: number, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.config.symbols.splice(index, 1);
+    this.closeSymbols();
   }
 
   public setSymbol(item: ExchangeSymbol, input: HTMLInputElement): void {
@@ -121,6 +116,10 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     input.value = input.value.toUpperCase();
     input.setSelectionRange(selectionStart, selectionEnd);
     item.symbol = input.value;
+  }
+
+  public trimSymbol(item: ExchangeSymbol): void {
+    item.symbol = item.symbol.trim();
   }
 
   public openSuggestions(item: ExchangeSymbol): void {
@@ -151,22 +150,8 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     this.closeSuggestions();
   }
 
-  public trimSymbol(item: ExchangeSymbol): void {
-    item.symbol = item.symbol.trim();
-  }
-
   public setTimes(value: number): void {
     this.config.times = Math.max(1, Math.trunc(Number(value) || 1));
-  }
-
-  public runOnEnter(event: Event): void {
-    const target = event.target;
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
-
-    event.preventDefault();
-    this.runOriginControl = target;
-    target.classList.add('run-origin');
-    this.run();
   }
 
   public closeSymbolsOnEnter(event: Event): void {
@@ -175,25 +160,43 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     this.closeSymbols();
   }
 
-  public deleteSymbolOnEnter(index: number, event: Event): void {
+  public runOnEnter(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
+
     event.preventDefault();
-    event.stopPropagation();
-    this.deleteSymbol(index);
-    this.closeSymbols();
+    if (!this.canRun) return;
+    this.runOriginControl = target;
+    target.classList.add('run-origin');
+    this.run();
   }
 
   public run(): void {
     if (!this.canRun) return;
-    const config = normalizeChartConfig(this.config);
+    const config: ChartConfig = normalizeChartConfig(this.config);
     this.config = copyChartConfig(config);
     this.runRequested.emit(config);
   }
 
-  private closeSymbols(): void {
-    this.config.symbols.forEach((symbol) => {
-      symbol.symbol = symbol.symbol.trim();
-    });
+  private async loadExchangeSymbols(exchange: Exchange): Promise<void> {
+    try {
+      this.symbolsByExchange.set(exchange, await this.httpService.fetchSymbols(exchange));
+    } catch (err: any) {
+      console.warn(`Symbols of ${exchange} could not be loaded, so its symbols are not checked:`, err);
+    }
+  }
 
+  private refocusRunOriginControl(control: HTMLInputElement | HTMLSelectElement): void {
+    this.runOriginControl = undefined;
+
+    setTimeout(() => {
+      control.classList.remove('run-origin');
+      control.focus();
+    });
+  }
+
+  private closeSymbols(): void {
+    this.config.symbols.forEach((item: ExchangeSymbol) => this.trimSymbol(item));
     this.symbolsPopover?.nativeElement.hidePopover();
     setTimeout(() => this.runButton?.nativeElement.focus());
   }

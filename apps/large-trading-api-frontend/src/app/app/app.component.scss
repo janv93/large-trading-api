@@ -10,11 +10,11 @@
 }
 
 code {
-  color: #26a89b;
+  color: var(--accent-color);
 }
 
 .error-text {
-  color: #f15450;
+  color: var(--error-color);
 }
 
 .empty-hint {

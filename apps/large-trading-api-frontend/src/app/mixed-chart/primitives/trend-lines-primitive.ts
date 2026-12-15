@@ -11,160 +11,135 @@ import {
 } from 'lightweight-charts';
 import { ChartRenderedLine, ChartTrendLineSegment } from '@interfaces';
 
-function pointToSegmentDistance(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
-  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
-  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+function getPointToSegmentDistance(pointX: number, pointY: number, x1: number, y1: number, x2: number, y2: number): number {
+  const deltaX: number = x2 - x1;
+  const deltaY: number = y2 - y1;
+  const squaredLength: number = deltaX * deltaX + deltaY * deltaY;
+  if (squaredLength === 0) return Math.hypot(pointX - x1, pointY - y1);
+  const projection: number = Math.max(0, Math.min(1, ((pointX - x1) * deltaX + (pointY - y1) * deltaY) / squaredLength));
+  return Math.hypot(pointX - (x1 + projection * deltaX), pointY - (y1 + projection * deltaY));
 }
 
 class TrendLinesPaneRenderer implements IPrimitivePaneRenderer {
-  constructor(private readonly _lines: ChartRenderedLine[]) {}
+  constructor(private readonly lines: ChartRenderedLine[]) {}
 
-  draw(target: any): void {
-    target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio, verticalPixelRatio }: any) => {
-      const normalLines: ChartRenderedLine[] = [];
-      const highlightedLines: ChartRenderedLine[] = [];
-
-      for (const line of this._lines) {
-        if (line.highlighted) {
-          highlightedLines.push(line);
-        } else {
-          normalLines.push(line);
-        }
-      }
-
-      ctx.lineWidth = horizontalPixelRatio;
-
-      if (normalLines.length > 0) {
-        ctx.beginPath();
-        ctx.strokeStyle = '#2196f3';
-
-        for (const line of normalLines) {
-          ctx.moveTo(line.x1 * horizontalPixelRatio, line.y1 * verticalPixelRatio);
-          ctx.lineTo(line.x2 * horizontalPixelRatio, line.y2 * verticalPixelRatio);
-        }
-
-        ctx.stroke();
-      }
-
-      if (highlightedLines.length > 0) {
-        ctx.beginPath();
-        ctx.strokeStyle = 'yellow';
-
-        for (const line of highlightedLines) {
-          ctx.moveTo(line.x1 * horizontalPixelRatio, line.y1 * verticalPixelRatio);
-          ctx.lineTo(line.x2 * horizontalPixelRatio, line.y2 * verticalPixelRatio);
-        }
-
-        ctx.stroke();
-      }
+  public draw(target: any): void {
+    target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio, verticalPixelRatio }: any) => {
+      const normalLines: ChartRenderedLine[] = this.lines.filter((line: ChartRenderedLine) => !line.highlighted);
+      const highlightedLines: ChartRenderedLine[] = this.lines.filter((line: ChartRenderedLine) => line.highlighted);
+      context.lineWidth = horizontalPixelRatio;
+      this.strokeLines(context, normalLines, '#2196f3', horizontalPixelRatio, verticalPixelRatio);
+      this.strokeLines(context, highlightedLines, 'yellow', horizontalPixelRatio, verticalPixelRatio);
     });
+  }
+
+  private strokeLines(
+    context: CanvasRenderingContext2D,
+    lines: ChartRenderedLine[],
+    color: string,
+    horizontalPixelRatio: number,
+    verticalPixelRatio: number,
+  ): void {
+    context.beginPath();
+    context.strokeStyle = color;
+
+    for (const line of lines) {
+      context.moveTo(line.x1 * horizontalPixelRatio, line.y1 * verticalPixelRatio);
+      context.lineTo(line.x2 * horizontalPixelRatio, line.y2 * verticalPixelRatio);
+    }
+
+    context.stroke();
   }
 }
 
 class TrendLinesPaneView implements IPrimitivePaneView {
-  private _renderer = new TrendLinesPaneRenderer([]);
+  private paneRenderer = new TrendLinesPaneRenderer([]);
 
-  update(lines: ChartRenderedLine[]): void {
-    this._renderer = new TrendLinesPaneRenderer(lines);
+  public update(lines: ChartRenderedLine[]): void {
+    this.paneRenderer = new TrendLinesPaneRenderer(lines);
   }
 
-  zOrder(): PrimitivePaneViewZOrder {
+  public zOrder(): PrimitivePaneViewZOrder {
     return 'bottom';
   }
 
-  renderer(): IPrimitivePaneRenderer {
-    return this._renderer;
+  public renderer(): IPrimitivePaneRenderer {
+    return this.paneRenderer;
   }
 }
 
 export class TrendLinesPrimitive implements ISeriesPrimitive<Time> {
-  private _chart: IChartApiBase<Time> | null = null;
-  private _series: ISeriesApi<SeriesType, Time> | null = null;
-  private _requestUpdate: (() => void) | null = null;
-  private _paneView = new TrendLinesPaneView();
-  private _segments: ChartTrendLineSegment[] = [];
-  private _hoverX: number | null = null;
-  private _hoverY: number | null = null;
+  private chart: IChartApiBase<Time> | null = null;
+  private series: ISeriesApi<SeriesType, Time> | null = null;
+  private requestUpdate: (() => void) | null = null;
+  private paneView = new TrendLinesPaneView();
+  private segments: ChartTrendLineSegment[] = [];
+  private hoverX: number | null = null;
+  private hoverY: number | null = null;
 
   /**
    * Lifecycle hook called automatically by lightweight-charts when attachPrimitive() is invoked.
    * Provides references needed by updateAllViews() to convert data to coordinates and request redraws.
    */
-  attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
-    this._chart = param.chart;
-    this._series = param.series;
-    this._requestUpdate = param.requestUpdate;
+  public attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
+    this.chart = param.chart;
+    this.series = param.series;
+    this.requestUpdate = param.requestUpdate;
   }
 
   /**
    * Lifecycle hook called automatically by lightweight-charts when detachPrimitive() is invoked.
    * Cleans up references to allow garbage collection.
    */
-  detached(): void {
-    this._chart = null;
-    this._series = null;
-    this._requestUpdate = null;
+  public detached(): void {
+    this.chart = null;
+    this.series = null;
+    this.requestUpdate = null;
   }
 
-  setSegments(segments: ChartTrendLineSegment[]): void {
-    this._segments = segments;
-    this._requestUpdate?.();
+  public setSegments(segments: ChartTrendLineSegment[]): void {
+    this.segments = segments;
+    this.requestUpdate?.();
   }
 
-  setHover(x: number | null, y: number | null): void {
-    if (this._hoverX === x && this._hoverY === y) return;
-    this._hoverX = x;
-    this._hoverY = y;
-    this._requestUpdate?.();
+  public setHover(x: number | null, y: number | null): void {
+    if (this.hoverX === x && this.hoverY === y) return;
+    this.hoverX = x;
+    this.hoverY = y;
+    this.requestUpdate?.();
   }
 
-  updateAllViews(): void {
-    if (!this._chart || !this._series) return;
-
-    const timeScale = this._chart.timeScale();
-
-    const visibleRange = timeScale.getVisibleRange() as {
-      from: number;
-      to: number;
-    } | null;
-
+  public updateAllViews(): void {
+    if (!this.chart || !this.series) return;
+    const timeScale = this.chart.timeScale();
+    const visibleRange = timeScale.getVisibleRange() as { from: number; to: number } | null;
     const lines: ChartRenderedLine[] = [];
 
-    for (let i = 0; i < this._segments.length; i++) {
-      const seg = this._segments[i];
-
+    for (const segment of this.segments) {
       if (visibleRange) {
         // If it starts after the visible range, we can stop entirely
         // assuming segments are sorted by startTime!
-        if (seg.startTime > visibleRange.to) break;
+        if (segment.startTime > visibleRange.to) break;
         // If it ends before the visible range, just skip it
-        if (seg.endTime < visibleRange.from) continue;
+        if (segment.endTime < visibleRange.from) continue;
       }
 
-      const x1 = timeScale.timeToCoordinate(seg.startTime as Time);
-      const y1 = this._series.priceToCoordinate(seg.startValue);
-      const x2 = timeScale.timeToCoordinate(seg.endTime as Time);
-      const y2 = this._series.priceToCoordinate(seg.endValue);
-
+      const x1 = timeScale.timeToCoordinate(segment.startTime as Time);
+      const y1 = this.series.priceToCoordinate(segment.startValue);
+      const x2 = timeScale.timeToCoordinate(segment.endTime as Time);
+      const y2 = this.series.priceToCoordinate(segment.endValue);
       if (x1 === null || y1 === null || x2 === null || y2 === null) continue;
-
-      let highlighted = false;
-
-      if (this._hoverX !== null && this._hoverY !== null) {
-        highlighted = pointToSegmentDistance(this._hoverX, this._hoverY, x1, y1, x2, y2) <= 5;
-      }
-
-      lines.push({ x1, y1, x2, y2, highlighted });
+      lines.push({ x1, y1, x2, y2, highlighted: this.isHovered(x1, y1, x2, y2) });
     }
 
-    this._paneView.update(lines);
+    this.paneView.update(lines);
   }
 
-  paneViews(): readonly IPrimitivePaneView[] {
-    return [this._paneView];
+  public paneViews(): readonly IPrimitivePaneView[] {
+    return [this.paneView];
+  }
+
+  private isHovered(x1: number, y1: number, x2: number, y2: number): boolean {
+    return this.hoverX !== null && this.hoverY !== null && getPointToSegmentDistance(this.hoverX, this.hoverY, x1, y1, x2, y2) <= 5;
   }
 }

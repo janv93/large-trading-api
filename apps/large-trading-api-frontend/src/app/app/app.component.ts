@@ -1,9 +1,9 @@
-﻿import { Component, computed, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { Bar, findBarIndex, getBarProfit, getTickerKey } from '@shared';
 import { finalize, Subscription } from 'rxjs';
-import { copyChartConfig, isMultiConfig, loadChartConfig, saveChartConfig } from '../chart-config/chart-config';
-import { HttpService } from '../http.service';
 import { ChartConfig } from '@interfaces';
+import { isMultiConfig, loadChartConfig, saveChartConfig } from '../chart-config/chart-config';
+import { HttpService } from '../http.service';
 import { LoadingService } from '../loader/loading.service';
 
 @Component({
@@ -13,22 +13,21 @@ import { LoadingService } from '../loader/loading.service';
   standalone: false,
 })
 export class AppComponent {
+  public readonly pageSize = 50;
   public readonly tickers = signal<Bar[][]>([]);
   public readonly tradingCostsChecked = signal(false);
   public readonly positionSizeChecked = signal(false);
   public readonly chartingChecked = signal(true);
   public readonly indicatorsChecked = signal(true);
-  public readonly running = signal(false);
+  public readonly isRunning = signal(false);
   public readonly activeConfig = signal(loadChartConfig());
   public readonly isMulti = computed(() => isMultiConfig(this.activeConfig()));
-  public readonly liveRunning = computed(() => this.running() && this.activeConfig().live);
-
-  public readonly pageSize = 50;
+  public readonly isLiveRunning = computed(() => this.isRunning() && this.activeConfig().live);
   public readonly currentPage = signal(0);
   public readonly totalPages = computed(() => Math.ceil(this.tickers().length / this.pageSize));
 
   public readonly pagedTickers = computed(() => {
-    const start = this.currentPage() * this.pageSize;
+    const start: number = this.currentPage() * this.pageSize;
     return this.tickers().slice(start, start + this.pageSize);
   });
 
@@ -42,84 +41,79 @@ export class AppComponent {
   ) {}
 
   public prevPage(): void {
-    this.currentPage.update((page) => Math.max(0, page - 1));
+    this.currentPage.update((page: number) => Math.max(0, page - 1));
   }
 
   public nextPage(): void {
-    this.currentPage.update((page) => Math.min(this.totalPages() - 1, page + 1));
+    this.currentPage.update((page: number) => Math.min(this.totalPages() - 1, page + 1));
   }
 
   public run(config: ChartConfig): void {
-    if (this.running()) return;
+    if (this.isRunning()) return;
 
-    const activeConfig = copyChartConfig(config);
-    this.running.set(true);
+    this.isRunning.set(true);
     this.tickers.set([]);
     this.currentPage.set(0);
-    this.activeConfig.set(activeConfig);
+    this.activeConfig.set(config);
 
-    if (activeConfig.live) {
-      this.runLive(activeConfig);
+    if (config.live) {
+      this.runLive(config);
     } else {
-      this.runBacktest(activeConfig);
+      this.runBacktest(config);
     }
   }
 
   public stopLive(): void {
     this.liveSubscription.unsubscribe();
-    this.loadingService.setLoadingText();
+    this.loadingService.hide();
   }
 
   private runBacktest(config: ChartConfig): void {
-    this.httpService
-      .getBacktestBars(config)
-      .pipe(finalize(() => this.running.set(false)))
-      .subscribe({
-        next: (bars: Bar[]) => {
-          this.tickers.update((tickers) => [...tickers, bars]);
-        },
-        error: (err) => {
-          this.loadingService.setErrorText(err);
-        },
-        complete: () => {
-          if (!this.tickers().length) {
-            this.loadingService.setErrorText('No data received');
-            return;
-          }
-          if (isMultiConfig(config)) {
-            this.tickers.update((tickers) =>
-              [...tickers].sort((a: Bar[], b: Bar[]) => {
-                return getBarProfit(a.at(-1)!, false) - getBarProfit(b.at(-1)!, false);
-              }),
-            );
-          }
+    this.loadingService.showLoading('Fetching backtest', '/backtest');
 
-          saveChartConfig(config);
-          this.loadingService.setLoadingText();
+    this.httpService
+      .fetchBacktestBars(config)
+      .pipe(finalize(() => this.isRunning.set(false)))
+      .subscribe({
+        next: (bars: Bar[]) => this.tickers.update((tickers: Bar[][]) => [...tickers, bars]),
+        error: (err: Error) => this.loadingService.showError(err),
+        complete: () => this.completeBacktest(config),
+      });
+  }
+
+  private completeBacktest(config: ChartConfig): void {
+    if (!this.tickers().length) {
+      this.loadingService.showError('No data received');
+      return;
+    }
+
+    if (isMultiConfig(config)) this.tickers.update((tickers: Bar[][]) => this.getSortedByProfit(tickers));
+    saveChartConfig(config);
+    this.loadingService.hide();
+  }
+
+  private runLive(config: ChartConfig): void {
+    this.loadingService.showLoading('Fetching live', '/live');
+
+    this.liveSubscription = this.httpService
+      .fetchLiveBars(config)
+      .pipe(finalize(() => this.isRunning.set(false)))
+      .subscribe({
+        next: (changedBars: Bar[]) => this.addLiveBars(config, changedBars),
+        error: (err: Error) => this.loadingService.showError(err),
+        complete: () => {
+          if (!this.tickers().length) this.loadingService.showError('No data received');
         },
       });
   }
 
-  private runLive(config: ChartConfig): void {
-    this.liveSubscription = this.httpService
-      .getLiveBars(config)
-      .pipe(finalize(() => this.running.set(false)))
-      .subscribe({
-        next: (changedBars: Bar[]) => {
-          if (!this.tickers().length) {
-            saveChartConfig(config);
-            this.loadingService.setLoadingText();
-          }
+  private addLiveBars(config: ChartConfig, changedBars: Bar[]): void {
+    if (!this.tickers().length) {
+      saveChartConfig(config);
+      this.loadingService.hide();
+    }
 
-          this.tickers.update((tickers) => this.getSortedByNewestSignal(this.getMergedTickers(tickers, changedBars)));
-        },
-        error: (err) => {
-          this.loadingService.setErrorText(err);
-        },
-        complete: () => {
-          if (!this.tickers().length) this.loadingService.setErrorText('No data received');
-        },
-      });
+    this.tickers.update((tickers: Bar[][]) => this.getSortedByNewestSignal(this.getMergedTickers(tickers, changedBars)));
   }
 
   private getMergedTickers(tickers: Bar[][], changedBars: Bar[]): Bar[][] {
@@ -142,6 +136,10 @@ export class AppComponent {
     });
 
     return mergedBars;
+  }
+
+  private getSortedByProfit(tickers: Bar[][]): Bar[][] {
+    return [...tickers].sort((a: Bar[], b: Bar[]) => getBarProfit(a.at(-1)!, false) - getBarProfit(b.at(-1)!, false));
   }
 
   private getSortedByNewestSignal(tickers: Bar[][]): Bar[][] {

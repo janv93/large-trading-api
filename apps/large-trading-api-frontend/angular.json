@@ -28,19 +28,21 @@
             },
             "index": "src/main/index.html",
             "polyfills": [
-              "src/main/polyfills.ts"
+              "zone.js"
             ],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "assets": [
-              "src/assets"
+              "src/assets",
+              {
+                "glob": "favicon.ico",
+                "input": "src/main",
+                "output": "/"
+              }
             ],
             "styles": [
               "node_modules/bootstrap/dist/css/bootstrap.min.css",
               "src/main/styles.scss"
-            ],
-            "scripts": [
-              "node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"
             ],
             "browser": "src/main/main.ts"
           },
@@ -91,25 +93,6 @@
           "builder": "@angular/build:extract-i18n",
           "options": {
             "buildTarget": "chart-visualizer:build"
-          }
-        },
-        "test": {
-          "builder": "@angular/build:karma",
-          "options": {
-            "main": "src/main/test.ts",
-            "polyfills": [
-              "src/main/polyfills.ts"
-            ],
-            "tsConfig": "tsconfig.spec.json",
-            "karmaConfig": "karma.conf.js",
-            "inlineStyleLanguage": "scss",
-            "assets": [
-              "src/assets"
-            ],
-            "styles": [
-              "src/main/styles.scss"
-            ],
-            "scripts": []
           }
         }
       }

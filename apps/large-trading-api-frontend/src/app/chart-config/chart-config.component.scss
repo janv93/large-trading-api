@@ -48,7 +48,7 @@ input[type='text'] {
 }
 
 input.invalid {
-  border-color: #f15450;
+  border-color: var(--error-color);
 }
 
 :is(select, input):disabled {
@@ -57,8 +57,8 @@ input.invalid {
 }
 
 :is(select, input).run-origin:disabled {
-  border-color: #26a89b;
-  outline: 1px solid #26a89b;
+  border-color: var(--accent-color);
+  outline: 1px solid var(--accent-color);
 }
 
 input[type='number'] {
@@ -87,13 +87,13 @@ input[type='number']::-webkit-outer-spin-button {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #26a89b;
+  color: var(--accent-color);
   font: inherit;
   cursor: pointer;
 }
 
 .symbols-trigger.invalid {
-  color: #f15450;
+  color: var(--error-color);
 }
 
 .symbols-trigger:disabled,
@@ -170,7 +170,7 @@ input[type='number']::-webkit-outer-spin-button {
 }
 
 .symbol-suggestions li.highlighted {
-  background: #176b63;
+  background: var(--accent-dark-color);
 }
 
 .symbol-feed {
@@ -199,9 +199,9 @@ input[type='number']::-webkit-outer-spin-button {
 .run-button {
   height: 27px;
   padding: 0 0.85rem;
-  border: 1px solid #26a89b;
+  border: 1px solid var(--accent-color);
   border-radius: 3px;
-  background: #176b63;
+  background: var(--accent-dark-color);
   color: #fff;
   font: inherit;
   cursor: pointer;

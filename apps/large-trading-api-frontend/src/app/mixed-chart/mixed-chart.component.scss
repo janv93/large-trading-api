@@ -24,25 +24,42 @@
   color: #ff00aa;
 }
 
+$muted-text-color: #a6a6a6;
+
+%legend-panel {
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  user-select: none;
+  pointer-events: none;
+}
+
+%number-text {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+%caption-text {
+  color: $muted-text-color;
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
 .chart-container {
   flex: 1;
   min-height: 0;
   width: 100%;
 
   .legend-left {
+    @extend %legend-panel;
+    @extend %number-text;
     top: 12px;
     left: calc(var(--left-scale-width) + 12px);
     z-index: 10;
     display: flex;
     flex-wrap: wrap;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.45);
-    font-family: 'Cascadia Mono', Consolas, monospace;
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
     line-height: 1.15;
-    user-select: none;
-    pointer-events: none;
 
     .legend-cell {
       padding: 6px 10px 7px;
@@ -54,15 +71,12 @@
     }
 
     .legend-key {
+      @extend %caption-text;
       margin-bottom: 2px;
-      color: #a6a6a6;
-      font-size: 10px;
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
     }
 
     .legend-unit {
-      color: #a6a6a6;
+      color: $muted-text-color;
       font-size: 13px;
     }
 
@@ -79,21 +93,12 @@
     right: calc(var(--right-scale-width) + 12px);
     z-index: 10;
 
-    input {
-      width: 15px;
-      height: 15px;
-    }
-
-    label,
     .stats {
-      user-select: none;
-      pointer-events: none;
-    }
-
-    .stats {
+      @extend %legend-panel;
       display: grid;
       grid-template-columns: auto auto auto;
       column-gap: 12px;
+      padding: 4px 12px;
     }
 
     .stat-row {
@@ -109,22 +114,17 @@
     }
 
     .stat-label {
-      color: #a6a6a6;
-      font-size: 10px;
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
+      @extend %caption-text;
     }
 
     .stat-value {
-      font-family: 'Cascadia Mono', Consolas, monospace;
-      font-size: 15px;
-      font-variant-numeric: tabular-nums;
+      @extend %number-text;
       text-align: right;
     }
 
     .stat-unit {
       margin-left: 1px;
-      color: #a6a6a6;
+      color: $muted-text-color;
       font-size: 12px;
     }
 
@@ -160,12 +160,6 @@
         vector-effect: non-scaling-stroke;
       }
     }
-  }
-
-  .legend-right .stats {
-    padding: 4px 12px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.45);
   }
 
   .crosshair-price {

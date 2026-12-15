@@ -1,13 +1,9 @@
 import { Strategy } from '@shared';
 import { StrategyConfig } from '@interfaces';
 
-export const StrategyConfigs: Partial<Record<Strategy, StrategyConfig>> = {
+export const StrategyConfigs: Record<Strategy, StrategyConfig> = {
   [Strategy.Macd]: {
-    default: {
-      fast: 12,
-      slow: 26,
-      signal: 9,
-    },
+    default: { fast: 12, slow: 26, signal: 9 },
     autoParams: {
       fast: { min: 8, max: 16, step: 2 },
       slow: { min: 20, max: 30, step: 2 },
@@ -15,39 +11,20 @@ export const StrategyConfigs: Partial<Record<Strategy, StrategyConfig>> = {
     },
   },
   [Strategy.Rsi]: {
-    default: {
-      length: 7,
-    },
+    default: { length: 7 },
     autoParams: {
-      length: {
-        min: 5,
-        max: 15,
-        step: 5,
-      },
+      length: { min: 5, max: 15, step: 5 },
     },
   },
   [Strategy.Ema]: {
-    default: {
-      periodOpen: 80,
-      periodClose: 80,
-    },
+    default: { periodOpen: 80, periodClose: 80 },
     autoParams: {
-      periodOpen: {
-        min: 50,
-        max: 200,
-        step: 10,
-      },
-      periodClose: {
-        min: 50,
-        max: 200,
-        step: 10,
-      },
+      periodOpen: { min: 50, max: 200, step: 10 },
+      periodClose: { min: 50, max: 200, step: 10 },
     },
   },
   [Strategy.Bb]: {
-    default: {
-      period: 21,
-    },
+    default: { period: 21 },
     autoParams: {
       period: { min: 10, max: 30, step: 5 },
     },
@@ -57,38 +34,17 @@ export const StrategyConfigs: Partial<Record<Strategy, StrategyConfig>> = {
     autoParams: {},
   },
   [Strategy.MeanReversion]: {
-    default: {
-      threshold: 0.15,
-      profitBasedTrailingStopLoss: 0.3,
-      startStreak: 0,
-    },
+    default: { threshold: 0.15, profitBasedTrailingStopLoss: 0.3, startStreak: 0 },
     autoParams: {
-      threshold: {
-        min: 0.1,
-        max: 0.2,
-        step: 0.05,
-      },
-      profitBasedTrailingStopLoss: {
-        min: 0.1,
-        max: 0.3,
-        step: 0.05,
-      },
-      startStreak: {
-        min: 0,
-        max: 0,
-      },
+      threshold: { min: 0.1, max: 0.2, step: 0.05 },
+      profitBasedTrailingStopLoss: { min: 0.1, max: 0.3, step: 0.05 },
+      startStreak: { min: 0, max: 0 },
     },
   },
   [Strategy.TrendLineBreakthrough]: {
-    default: {
-      percentOfProfit: 0.5,
-    },
+    default: { percentOfProfit: 0.5 },
     autoParams: {
-      percentOfProfit: {
-        min: 0.1,
-        max: 0.7,
-        step: 0.1,
-      },
+      percentOfProfit: { min: 0.1, max: 0.7, step: 0.1 },
     },
   },
   [Strategy.MarketStructure]: {
@@ -102,23 +58,15 @@ export const StrategyConfigs: Partial<Record<Strategy, StrategyConfig>> = {
     autoParams: {},
   },
   [Strategy.Example]: {
-    default: {
-      size: 10,
-    },
+    default: { size: 10 },
     autoParams: {
       size: { min: 5, max: 20, step: 5 },
     },
   },
   [Strategy.CandlestickPatterns]: {
-    default: {
-      minScore: 3,
-    },
+    default: { minScore: 3 },
     autoParams: {
-      minScore: {
-        min: 2,
-        max: 3,
-        step: 1,
-      },
+      minScore: { min: 2, max: 3, step: 1 },
     },
   },
 };

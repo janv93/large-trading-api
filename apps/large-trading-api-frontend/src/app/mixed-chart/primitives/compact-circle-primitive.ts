@@ -12,126 +12,119 @@ import {
 import { ChartCompactCircleMarker, ChartRenderedCompactCircle } from '@interfaces';
 
 class CompactCirclePaneRenderer implements IPrimitivePaneRenderer {
-  constructor(private readonly _items: ChartRenderedCompactCircle[]) {}
+  constructor(private readonly circles: ChartRenderedCompactCircle[]) {}
 
-  draw(target: any): void {
-    target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio, verticalPixelRatio }: any) => {
-      const pixelRatio = Math.min(horizontalPixelRatio, verticalPixelRatio);
-      const radius = 2 * pixelRatio;
-      const offset = 5 * pixelRatio;
+  public draw(target: any): void {
+    target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio, verticalPixelRatio }: any) => {
+      const pixelRatio: number = Math.min(horizontalPixelRatio, verticalPixelRatio);
+      const radius: number = 2 * pixelRatio;
+      const offset: number = 5 * pixelRatio;
 
-      const itemsByColor = new Map<string, ChartRenderedCompactCircle[]>();
+      this.getCirclesByColor().forEach((circles: ChartRenderedCompactCircle[], color: string) => {
+        context.fillStyle = color;
+        context.beginPath();
 
-      for (const item of this._items) {
-        if (!itemsByColor.has(item.color)) itemsByColor.set(item.color, []);
-        itemsByColor.get(item.color)!.push(item);
-      }
-
-      for (const [color, items] of itemsByColor) {
-        ctx.fillStyle = color;
-        ctx.beginPath();
-
-        for (const item of items) {
-          const x = item.x * horizontalPixelRatio;
-          const baseY = item.y * verticalPixelRatio;
-          const y = item.side === 'above' ? baseY - offset : baseY + offset;
-          ctx.moveTo(x + radius, y);
-          ctx.arc(x, y, radius, 0, 2 * Math.PI);
+        for (const circle of circles) {
+          const x: number = circle.x * horizontalPixelRatio;
+          const barY: number = circle.y * verticalPixelRatio;
+          const y: number = circle.isBelowBar ? barY + offset : barY - offset;
+          context.moveTo(x + radius, y);
+          context.arc(x, y, radius, 0, 2 * Math.PI);
         }
 
-        ctx.fill();
-      }
+        context.fill();
+      });
     });
+  }
+
+  private getCirclesByColor(): Map<string, ChartRenderedCompactCircle[]> {
+    const circlesByColor = new Map<string, ChartRenderedCompactCircle[]>();
+
+    for (const circle of this.circles) {
+      if (!circlesByColor.has(circle.color)) circlesByColor.set(circle.color, []);
+      circlesByColor.get(circle.color)!.push(circle);
+    }
+
+    return circlesByColor;
   }
 }
 
 class CompactCirclePaneView implements IPrimitivePaneView {
-  private _renderer = new CompactCirclePaneRenderer([]);
+  private paneRenderer = new CompactCirclePaneRenderer([]);
 
-  update(items: ChartRenderedCompactCircle[]): void {
-    this._renderer = new CompactCirclePaneRenderer(items);
+  public update(circles: ChartRenderedCompactCircle[]): void {
+    this.paneRenderer = new CompactCirclePaneRenderer(circles);
   }
 
-  zOrder(): PrimitivePaneViewZOrder {
+  public zOrder(): PrimitivePaneViewZOrder {
     return 'normal';
   }
 
-  renderer(): IPrimitivePaneRenderer {
-    return this._renderer;
+  public renderer(): IPrimitivePaneRenderer {
+    return this.paneRenderer;
   }
 }
 
 export class CompactCirclePrimitive implements ISeriesPrimitive<Time> {
-  private _chart: IChartApiBase<Time> | null = null;
-  private _series: ISeriesApi<SeriesType, Time> | null = null;
-  private _requestUpdate: (() => void) | null = null;
-  private _paneView = new CompactCirclePaneView();
-  private _markers: ChartCompactCircleMarker[] = [];
+  private chart: IChartApiBase<Time> | null = null;
+  private series: ISeriesApi<SeriesType, Time> | null = null;
+  private requestUpdate: (() => void) | null = null;
+  private paneView = new CompactCirclePaneView();
+  private markers: ChartCompactCircleMarker[] = [];
 
-  attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
-    this._chart = param.chart;
-    this._series = param.series;
-    this._requestUpdate = param.requestUpdate;
+  public attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
+    this.chart = param.chart;
+    this.series = param.series;
+    this.requestUpdate = param.requestUpdate;
   }
 
-  detached(): void {
-    this._chart = null;
-    this._series = null;
-    this._requestUpdate = null;
+  public detached(): void {
+    this.chart = null;
+    this.series = null;
+    this.requestUpdate = null;
   }
 
-  setMarkers(markers: ChartCompactCircleMarker[]): void {
-    this._markers = markers;
-    this._requestUpdate?.();
+  public setMarkers(markers: ChartCompactCircleMarker[]): void {
+    this.markers = markers;
+    this.requestUpdate?.();
   }
 
-  updateAllViews(): void {
-    if (!this._chart || !this._series) return;
+  public updateAllViews(): void {
+    if (!this.chart || !this.series) return;
+    const timeScale = this.chart.timeScale();
+    const visibleRange = timeScale.getVisibleRange() as { from: number; to: number } | null;
+    const startIndex: number = visibleRange ? this.getFirstMarkerIndexFrom(visibleRange.from) : 0;
+    const circles: ChartRenderedCompactCircle[] = [];
 
-    const timeScale = this._chart.timeScale();
-
-    const visibleRange = timeScale.getVisibleRange() as {
-      from: number;
-      to: number;
-    } | null;
-
-    const items: ChartRenderedCompactCircle[] = [];
-
-    let startIndex = 0;
-
-    if (visibleRange && this._markers.length > 0) {
-      let l = 0,
-        r = this._markers.length - 1;
-      while (l <= r) {
-        const m = (l + r) >> 1;
-
-        if (this._markers[m].time < visibleRange.from) {
-          l = m + 1;
-        } else {
-          r = m - 1;
-        }
-      }
-
-      startIndex = Math.max(0, l - 1);
-    }
-
-    for (let i = startIndex; i < this._markers.length; i++) {
-      const marker = this._markers[i];
+    for (let index = startIndex; index < this.markers.length; index++) {
+      const marker: ChartCompactCircleMarker = this.markers[index];
       if (visibleRange && marker.time > visibleRange.to) break;
-      if (visibleRange && marker.time < visibleRange.from) continue;
-
       const x = timeScale.timeToCoordinate(marker.time as Time);
-      const y = this._series.priceToCoordinate(marker.price);
-
-      if (x === null || y === null) continue;
-
-      items.push({ x, y, side: marker.side, color: marker.color });
+      const y = this.series.priceToCoordinate(marker.price);
+      if (x !== null && y !== null) circles.push({ x, y, isBelowBar: marker.isBelowBar, color: marker.color });
     }
 
-    this._paneView.update(items);
+    this.paneView.update(circles);
   }
 
-  paneViews(): readonly IPrimitivePaneView[] {
-    return [this._paneView];
+  public paneViews(): readonly IPrimitivePaneView[] {
+    return [this.paneView];
+  }
+
+  private getFirstMarkerIndexFrom(time: number): number {
+    let lowIndex: number = 0;
+    let highIndex: number = this.markers.length - 1;
+
+    while (lowIndex <= highIndex) {
+      const middleIndex: number = (lowIndex + highIndex) >> 1;
+
+      if (this.markers[middleIndex].time < time) {
+        lowIndex = middleIndex + 1;
+      } else {
+        highIndex = middleIndex - 1;
+      }
+    }
+
+    return lowIndex;
   }
 }

@@ -1,30 +1,31 @@
 <div
   #container
   class="w-100 position-relative chart-container"
-  [class.multi]="isMulti"
+  [class.multi]="isMulti()"
   [style.--left-scale-width.px]="priceScaleWidths().left"
   [style.--right-scale-width.px]="priceScaleWidths().right"
-  (mouseenter)="chartHovered.set(true)"
-  (mouseleave)="chartHovered.set(false)"
+  (mouseenter)="isChartHovered.set(true)"
+  (mouseleave)="isChartHovered.set(false)"
 >
-  @if (chartHovered()) {
+  @if (isChartHovered()) {
     @if (currentOhlc(); as ohlc) {
-      <div #legend class="position-absolute legend-left">
+      @let candleColorClass = ohlc.open < ohlc.close ? 'green' : 'red';
+      <div class="position-absolute legend-left">
         <div class="legend-cell">
           <div class="legend-key">open</div>
-          <div [ngClass]="ohlc.open < ohlc.close ? 'green' : 'red'">{{ ohlc.open }}</div>
+          <div [ngClass]="candleColorClass">{{ ohlc.open }}</div>
         </div>
         <div class="legend-cell">
           <div class="legend-key">high</div>
-          <div [ngClass]="ohlc.open < ohlc.close ? 'green' : 'red'">{{ ohlc.high }}</div>
+          <div [ngClass]="candleColorClass">{{ ohlc.high }}</div>
         </div>
         <div class="legend-cell">
           <div class="legend-key">low</div>
-          <div [ngClass]="ohlc.open < ohlc.close ? 'green' : 'red'">{{ ohlc.low }}</div>
+          <div [ngClass]="candleColorClass">{{ ohlc.low }}</div>
         </div>
         <div class="legend-cell">
           <div class="legend-key">close</div>
-          <div [ngClass]="ohlc.open < ohlc.close ? 'green' : 'red'">{{ ohlc.close }}</div>
+          <div [ngClass]="candleColorClass">{{ ohlc.close }}</div>
         </div>
         <div class="legend-cell">
           <div class="legend-key">profit</div>
@@ -50,7 +51,7 @@
         }
         <div class="legend-cell">
           <div class="legend-key">index {{ currentIndex() }}</div>
-          <div class="legend-time">{{ formatBarTime(ohlc.time) }}</div>
+          <div class="legend-time">{{ formatLegendTime(ohlc.time) }}</div>
         </div>
       </div>
     }
@@ -59,63 +60,65 @@
     }
   }
   <div class="position-absolute legend-right">
-    @if (stats) {
-      <div class="stats">
-        <div class="stat-row">
-          <span class="stat-label">profit</span>
-          <svg class="sparkline" [ngClass]="getProfitColorClass(stats.profit)" viewBox="0 0 100 20" preserveAspectRatio="none">
-            <line class="zero-line" x1="0" x2="100" [attr.y1]="statsCharts.profitLine.zeroY" [attr.y2]="statsCharts.profitLine.zeroY" />
-            <polyline [attr.points]="statsCharts.profitLine.points" />
-          </svg>
-          <span class="stat-value">
-            <span [ngClass]="getProfitColorClass(stats.profit)">{{ stats.profit | number: '1.2-2' }}</span>
-            <span class="stat-unit">$</span>
-          </span>
-        </div>
-        <div class="stat-row">
-          <span class="stat-label">max drawdown</span>
-          <svg class="sparkline" viewBox="0 0 100 20" preserveAspectRatio="none">
-            <polygon [attr.points]="statsCharts.drawdownArea" />
-          </svg>
-          <span class="stat-value">
-            <span [ngClass]="getDrawdownColorClass(stats.maxDrawdown, stats.profit)">{{ stats.maxDrawdown | number: '1.2-2' }}</span>
-            <span class="stat-unit">$</span>
-          </span>
-        </div>
-        <div class="stat-row">
-          <span class="stat-label">trades</span>
-          <svg class="sparkline" viewBox="0 0 100 20" preserveAspectRatio="none">
-            @for (bar of statsCharts.tradesBars; track $index) {
-              <rect [attr.x]="bar.x" [attr.y]="bar.y" [attr.width]="bar.width" [attr.height]="bar.height" />
-            }
-          </svg>
-          <span class="stat-value">{{ stats.numberOfTrades }}</span>
-        </div>
-        <div class="stat-row">
-          <span class="stat-label">Ø / trade</span>
-          <svg
-            class="sparkline"
-            [ngClass]="getProfitColorClass(stats.averageTradeProfitPercent)"
-            viewBox="0 0 100 20"
-            preserveAspectRatio="none"
-          >
-            <line
-              class="zero-line"
-              x1="0"
-              x2="100"
-              [attr.y1]="statsCharts.averageTradeProfitLine.zeroY"
-              [attr.y2]="statsCharts.averageTradeProfitLine.zeroY"
-            />
-            <polyline [attr.points]="statsCharts.averageTradeProfitLine.points" />
-          </svg>
-          <span class="stat-value">
-            <span [ngClass]="getProfitColorClass(stats.averageTradeProfitPercent)">{{
-              stats.averageTradeProfitPercent | number: '1.2-2'
-            }}</span>
-            <span class="stat-unit">%</span>
-          </span>
-        </div>
+    @let backtestStats = stats();
+    @let sparklines = statsCharts();
+    <div class="stats">
+      <div class="stat-row">
+        <span class="stat-label">profit</span>
+        <svg class="sparkline" [ngClass]="getProfitColorClass(backtestStats.profit)" viewBox="0 0 100 20" preserveAspectRatio="none">
+          <line class="zero-line" x1="0" x2="100" [attr.y1]="sparklines.profitLine.zeroY" [attr.y2]="sparklines.profitLine.zeroY" />
+          <polyline [attr.points]="sparklines.profitLine.points" />
+        </svg>
+        <span class="stat-value">
+          <span [ngClass]="getProfitColorClass(backtestStats.profit)">{{ backtestStats.profit | number: '1.2-2' }}</span>
+          <span class="stat-unit">$</span>
+        </span>
       </div>
-    }
+      <div class="stat-row">
+        <span class="stat-label">max drawdown</span>
+        <svg class="sparkline" viewBox="0 0 100 20" preserveAspectRatio="none">
+          <polygon [attr.points]="sparklines.drawdownArea" />
+        </svg>
+        <span class="stat-value">
+          <span [ngClass]="getDrawdownColorClass(backtestStats.maxDrawdown, backtestStats.profit)">{{
+            backtestStats.maxDrawdown | number: '1.2-2'
+          }}</span>
+          <span class="stat-unit">$</span>
+        </span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">trades</span>
+        <svg class="sparkline" viewBox="0 0 100 20" preserveAspectRatio="none">
+          @for (bar of sparklines.tradesBars; track $index) {
+            <rect [attr.x]="bar.x" [attr.y]="bar.y" [attr.width]="bar.width" [attr.height]="bar.height" />
+          }
+        </svg>
+        <span class="stat-value">{{ backtestStats.numberOfTrades }}</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Ø / trade</span>
+        <svg
+          class="sparkline"
+          [ngClass]="getProfitColorClass(backtestStats.averageTradeProfitPercent)"
+          viewBox="0 0 100 20"
+          preserveAspectRatio="none"
+        >
+          <line
+            class="zero-line"
+            x1="0"
+            x2="100"
+            [attr.y1]="sparklines.averageTradeProfitLine.zeroY"
+            [attr.y2]="sparklines.averageTradeProfitLine.zeroY"
+          />
+          <polyline [attr.points]="sparklines.averageTradeProfitLine.points" />
+        </svg>
+        <span class="stat-value">
+          <span [ngClass]="getProfitColorClass(backtestStats.averageTradeProfitPercent)">{{
+            backtestStats.averageTradeProfitPercent | number: '1.2-2'
+          }}</span>
+          <span class="stat-unit">%</span>
+        </span>
+      </div>
+    </div>
   </div>
 </div>

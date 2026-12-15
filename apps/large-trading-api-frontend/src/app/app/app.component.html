@@ -1,23 +1,22 @@
-﻿<chart-config
+<chart-config
   [initialConfig]="activeConfig()"
-  [disabled]="running()"
-  [liveRunning]="liveRunning()"
+  [disabled]="isRunning()"
+  [isLiveRunning]="isLiveRunning()"
   (runRequested)="run($event)"
   (stopRequested)="stopLive()"
 ></chart-config>
 <div class="app-content">
-  @if (loadingService.loading()) {
+  @if (loadingService.status(); as status) {
     <div class="h-100 d-flex flex-column align-items-center justify-content-center">
-      @if (!loadingService.isError()) {
+      @if (!status.isError) {
         <loader></loader>
       }
       <div class="d-flex mt-5 mb-5">
-        <h2 class="d-inline-block">{{ loadingService.loadingText() }}</h2>
-        <code class="d-inline-block ms-5 fs-3" [class.error-text]="loadingService.isError()">{{ loadingService.loadingTextInfo() }}</code>
+        <h2 class="d-inline-block">{{ status.text }}</h2>
+        <code class="d-inline-block ms-5 fs-3" [class.error-text]="status.isError">{{ status.info }}</code>
       </div>
     </div>
-  }
-  @if (!running() && !loadingService.loading() && !tickers().length) {
+  } @else if (!isRunning() && !tickers().length) {
     <div class="empty-hint">Choose settings and press Run</div>
   }
   @if (tickers().length) {
@@ -25,34 +24,23 @@
       <div class="status-bar">
         <label>
           trading costs
-          <input type="checkbox" [checked]="tradingCostsChecked()" (change)="tradingCostsChecked.set($any($event.target).checked)" />
+          <input type="checkbox" [(ngModel)]="tradingCostsChecked" />
         </label>
         @if (!isMulti()) {
           <label>
             position size
-            <input type="checkbox" [checked]="positionSizeChecked()" (change)="positionSizeChecked.set($any($event.target).checked)" />
+            <input type="checkbox" [(ngModel)]="positionSizeChecked" />
           </label>
           <label>
             charting
-            <input type="checkbox" [checked]="chartingChecked()" (change)="chartingChecked.set($any($event.target).checked)" />
+            <input type="checkbox" [(ngModel)]="chartingChecked" />
           </label>
           <label>
             indicators
-            <input type="checkbox" [checked]="indicatorsChecked()" (change)="indicatorsChecked.set($any($event.target).checked)" />
+            <input type="checkbox" [(ngModel)]="indicatorsChecked" />
           </label>
         }
       </div>
-      @if (!isMulti()) {
-        <mixed-chart
-          class="mixed-chart"
-          [bars]="tickers()[0]"
-          [includeTradingCosts]="tradingCostsChecked()"
-          [showPositionSize]="positionSizeChecked()"
-          [showCharting]="chartingChecked()"
-          [showIndicators]="indicatorsChecked()"
-          [config]="activeConfig()"
-        ></mixed-chart>
-      }
       @if (isMulti()) {
         <div class="mixed-chart-multi-wrapper">
           <div class="mixed-chart-multi-container">
@@ -73,6 +61,16 @@
             </div>
           }
         </div>
+      } @else {
+        <mixed-chart
+          class="mixed-chart"
+          [bars]="tickers()[0]"
+          [includeTradingCosts]="tradingCostsChecked()"
+          [showPositionSize]="positionSizeChecked()"
+          [showCharting]="chartingChecked()"
+          [showIndicators]="indicatorsChecked()"
+          [config]="activeConfig()"
+        ></mixed-chart>
       }
     </div>
   }
