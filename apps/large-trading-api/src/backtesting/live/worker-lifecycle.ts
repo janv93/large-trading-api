@@ -1,5 +1,6 @@
-import { BacktestSignal, Bar, BarPrices, calcBarEndTime } from '@shared';
+import { BacktestSignal, Bar, BarPrices } from '@shared';
 import { BacktesterState, LiveLatestPrice, LiveStrategyState, LiveWorkerLifecycleOptions } from '@interfaces';
+import { calcBarEndTime } from '@utils';
 
 export default class LiveWorkerLifecycle {
   private readonly bars: Bar[] = [];

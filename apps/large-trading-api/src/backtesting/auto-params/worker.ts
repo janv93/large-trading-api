@@ -1,7 +1,8 @@
 import { readFileSync } from 'fs';
-import { Bar, calcScore } from '@shared';
+import { Bar } from '@shared';
 import { AutoParamsBenchmark } from '@interfaces';
 import Backtester from '../backtester/backtester';
+import { calcScore } from '@utils';
 
 const [tickersPath, strategyModulePath, commissionText] = process.argv.slice(2);
 const commission: number = Number(commissionText);

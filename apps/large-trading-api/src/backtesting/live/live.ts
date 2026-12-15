@@ -1,4 +1,4 @@
-import { Bar, Exchange, sleep } from '@shared';
+import { Bar, Exchange } from '@shared';
 import { LiveLatestPrice } from '@interfaces';
 import { once } from 'events';
 import * as path from 'path';
@@ -8,6 +8,7 @@ import clientDisconnect from '../../client-disconnect';
 import alpaca from '../../exchanges/alpaca';
 import binance from '../../exchanges/binance';
 import kucoin from '../../exchanges/kucoin';
+import { sleep } from '@utils';
 
 export default class Live extends Base {
   private readonly pollingIntervalMs = 1000;

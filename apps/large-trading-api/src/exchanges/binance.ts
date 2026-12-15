@@ -1,9 +1,10 @@
-﻿import { Bar, calcStartTime, createUrl, cutOngoingBar, Exchange, isBarOutdated, Timeframe, timestampsToDateRange } from '@shared';
+﻿import { Bar, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
+import { calcStartTime, createUrl, cutOngoingBar, isBarOutdated, timestampsToDateRange } from '@utils';
 
 class Binance extends FuturesExchange {
   readonly exchange = Exchange.Binance;

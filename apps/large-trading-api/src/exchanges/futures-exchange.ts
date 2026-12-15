@@ -1,7 +1,8 @@
-import { Bar, calcBarEndTime, Exchange, Timeframe } from '@shared';
+import { Bar, Exchange, Timeframe } from '@shared';
 import { FundingPayment } from '@interfaces';
 import Base from '../base';
 import database from '../data/database';
+import { calcBarEndTime } from '@utils';
 
 export default abstract class FuturesExchange extends Base {
   abstract readonly exchange: Exchange;

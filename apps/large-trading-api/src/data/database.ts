@@ -1,7 +1,6 @@
 ﻿import mongoose from 'mongoose';
 import Base from '../base';
 import clientDisconnect from '../client-disconnect';
-import { calcStartTime } from '@shared';
 import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
 import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
 import {
@@ -15,6 +14,7 @@ import {
   FundingPaymentSchema,
 } from './schemas';
 import { DeleteResult } from 'mongodb';
+import { calcStartTime } from '@utils';
 
 mongoose.set('strictQuery', true);
 

@@ -1,8 +1,8 @@
-import { sleep } from '@shared';
 import { RateLimitBudgetReport } from '@interfaces';
 import { AxiosResponse } from 'axios';
 import { EventEmitter, once } from 'events';
 import clientDisconnect from '../client-disconnect';
+import { sleep } from '@utils';
 
 export default class RateLimiter {
   private budgetReports: RateLimitBudgetReport[] = [];

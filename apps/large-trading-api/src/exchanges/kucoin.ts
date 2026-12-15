@@ -1,19 +1,10 @@
-﻿import {
-  Bar,
-  calcStartTime,
-  createUrl,
-  cutOngoingBar,
-  Exchange,
-  Timeframe,
-  timeframeToMilliseconds,
-  timeframeToMinutes,
-  timestampsToDateRange,
-} from '@shared';
+﻿import { Bar, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
+import { calcStartTime, createUrl, cutOngoingBar, timeframeToMilliseconds, timeframeToMinutes, timestampsToDateRange } from '@utils';
 
 class Kucoin extends FuturesExchange {
   readonly exchange = Exchange.Kucoin;

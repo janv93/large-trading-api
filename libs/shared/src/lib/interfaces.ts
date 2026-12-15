@@ -160,12 +160,6 @@ export interface TrailingStopLoss {
   percentOfProfit?: number; // use percent of peak profit as stop loss
 }
 
-export interface TickerMetrics {
-  sqrtProfit: number;
-  sharpe: number;
-  signalCount: number;
-}
-
 export interface StrategyConfigMulti {
   min: number;
   max: number;

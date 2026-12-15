@@ -1,6 +1,7 @@
-﻿import { BacktestSignal, Bar, calcAverageChangeInPercent, Signal, TrendLine, TrendLinePosition } from '@shared';
+﻿import { BacktestSignal, Bar, Signal, TrendLine, TrendLinePosition } from '@shared';
 import Base from '../base';
 import TrendLineController from '../patterns/trend-line/trend-line';
+import { calcAverageChangeInPercent } from '@utils';
 
 export default class TrendLineBreakthrough extends Base {
   private trendLineController = new TrendLineController();

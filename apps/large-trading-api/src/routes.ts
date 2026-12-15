@@ -1,4 +1,4 @@
-﻿import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe, countBars, formatDuration } from '@shared';
+﻿import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe } from '@shared';
 import { BacktesterState } from '@interfaces';
 import { once } from 'events';
 import { Request, Response } from 'express';
@@ -13,6 +13,7 @@ import alpaca from './exchanges/alpaca';
 import binance from './exchanges/binance';
 import kucoin from './exchanges/kucoin';
 import Coinmarketcap from './other-apis/coinmarketcap';
+import { countBars, formatDuration } from '@utils';
 
 export default class Routes extends Base {
   private backtester = new Backtester();

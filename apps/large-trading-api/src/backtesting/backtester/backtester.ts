@@ -1,17 +1,7 @@
-﻿import {
-  BacktestData,
-  BacktestSignal,
-  Bar,
-  Signal,
-  SignalReference,
-  TakeProfitStopLoss,
-  TrailingStopLoss,
-  calcPriceChange,
-  isCloseSignal,
-  isForceCloseSignal,
-} from '@shared';
+﻿import { BacktestData, BacktestSignal, Bar, Signal, SignalReference, TakeProfitStopLoss, TrailingStopLoss, isCloseSignal } from '@shared';
 import { BacktesterPosition, BacktesterState } from '@interfaces';
 import Base from '../../base';
+import { calcPriceChange, isForceCloseSignal } from '@utils';
 
 export default class Backtester extends Base {
   /**

@@ -1,4 +1,4 @@
-import { Bar, StrategyConfigMulti, countBars } from '@shared';
+import { Bar, StrategyConfigMulti } from '@shared';
 import { AutoParamsParamRange, AutoParamsWorkerResult, AutoParamsBenchmark } from '@interfaces';
 import { ChildProcess, fork } from 'child_process';
 import deepmerge from 'deepmerge';
@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import Base from '../../base';
 import clientDisconnect from '../../client-disconnect';
+import { countBars } from '@utils';
 
 export default class AutoParams extends Base {
   private readonly maxParallelWorkers = Math.max(1, os.cpus().length - 2); // reserve 2 cores for MongoDB/OS

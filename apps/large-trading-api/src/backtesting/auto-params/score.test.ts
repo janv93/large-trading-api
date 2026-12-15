@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, Signal, Timeframe, calcScore } from '@shared';
+import { Bar, Exchange, Signal, Timeframe } from '@shared';
+import { calcScore } from '@utils';
 
 const steadyWinner: number[] = createCurve(1, 0.01);
 const slightlyChoppyWinner: number[] = createCurve(1, 0.02);
