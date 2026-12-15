@@ -29,6 +29,7 @@
 
 - Use clear, concise variable names; avoid unclear abbreviations such as `ctor` for `constructor`.
 - Never name a value by a qualifier alone; include the noun it qualifies: `oldestUser` or `remainingSeats`, not `oldest` or `remaining`.
+- Every name contains what the value is: `const closeTimer = new Timer()`, not `const closing = new Timer()`.
 - Do not introduce new terminology in names unless it describes a genuinely new concept. For example, name an upper limit `upperLimit`, not a metaphor such as `ceilingGuard`.
 - Name every function that returns a value after what it returns, for example `getTotal` or `createUser`, and booleans in a form such as `isDone` or `hasItems`.
 - Give every function a single responsibility and name it after that responsibility. Extract additional behavior into its own function rather than widening the name: `waitForFreeSlot()` and `saveItem()`, not `waitAndSaveItem()`.

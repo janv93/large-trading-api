@@ -54,7 +54,7 @@ export class HttpService {
 
   private fetchBars(path: string, body: object): Observable<Bar[]> {
     return new Observable<Bar[]>((observer) => {
-      const controller = new AbortController();
+      const abortController = new AbortController();
 
       (async () => {
         try {
@@ -62,7 +62,7 @@ export class HttpService {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
-            signal: controller.signal,
+            signal: abortController.signal,
           });
 
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -87,7 +87,7 @@ export class HttpService {
         }
       })();
 
-      return () => controller.abort();
+      return () => abortController.abort();
     });
   }
 

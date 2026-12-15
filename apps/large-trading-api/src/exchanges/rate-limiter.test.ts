@@ -235,16 +235,14 @@ describe('rate limiter', () => {
     const exchange = createManualExchange();
     const onWait = jest.fn();
     const rateLimiter = new RateLimiter(getBudgetReport, onWait);
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
     rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
     exchange.respond(0, { remaining: 0, resetIn: 1000 });
     await jest.advanceTimersByTimeAsync(0);
-    const stoppedRequest: Promise<AxiosResponse> = clientDisconnect.run(clientDisconnected.signal, () =>
-      rateLimiter.send(1, exchange.send),
-    );
+    const stoppedRequest: Promise<AxiosResponse> = clientDisconnect.run(abortController.signal, () => rateLimiter.send(1, exchange.send));
     await jest.advanceTimersByTimeAsync(0);
-    clientDisconnected.abort();
+    abortController.abort();
 
     await expect(stoppedRequest).rejects.toMatchObject({ name: 'AbortError' });
     expect(exchange.getSentCount()).toBe(1);

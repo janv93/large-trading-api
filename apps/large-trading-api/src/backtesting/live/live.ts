@@ -22,7 +22,7 @@ export default class Live extends Base {
   ): Promise<void> {
     const clientDisconnected: AbortSignal = clientDisconnect.signal;
     if (!tickers.length || clientDisconnected.aborted) return;
-    const stopped = new AbortController();
+    const abortController = new AbortController();
     const workers: Worker[] = [];
     const busyWorkers = new Set<Worker>();
     const workersByPriceSource = new Map<string, Map<Bar, Worker>>();
@@ -48,12 +48,12 @@ export default class Live extends Base {
       });
 
       workersByPriceSource.forEach((workersByBar: Map<Bar, Worker>) =>
-        this.publishPricesUntilStopped(workersByBar, busyWorkers, stopped.signal),
+        this.publishPricesUntilStopped(workersByBar, busyWorkers, abortController.signal),
       );
 
       await Promise.race([once(clientDisconnected, 'abort'), workerFailed]);
     } finally {
-      stopped.abort();
+      abortController.abort();
       await Promise.all(workers.map((worker) => worker.terminate()));
     }
   }
@@ -74,9 +74,14 @@ export default class Live extends Base {
 
   private answerRequests(port: MessagePort, getAnswer: (request: number) => Promise<unknown>, description: string): void {
     port.on('message', async (request: number) => {
+      const abortController = new AbortController();
+      const requestSignal: AbortSignal = AbortSignal.any([clientDisconnect.signal, abortController.signal]);
+
       try {
-        port.postMessage(await getWithinTimeout(getAnswer(request), this.requestTimeoutMs));
+        const answer: Promise<unknown> = clientDisconnect.run(requestSignal, () => getAnswer(request));
+        port.postMessage(await getWithinTimeout(answer, this.requestTimeoutMs));
       } catch (err: any) {
+        abortController.abort();
         this.logErr(`${description} failed: ${this.getErrorMessage(err)}`);
         port.postMessage(null);
       }

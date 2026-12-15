@@ -91,11 +91,11 @@ describe('live', () => {
     };
 
     const Live = loadLive(workers, binance, {});
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
     const forwardedBars: Bar[][] = [];
     jest.useFakeTimers();
 
-    const running: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
+    const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
       new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, (bars: Bar[]) => forwardedBars.push(bars)),
     );
 
@@ -125,7 +125,7 @@ describe('live', () => {
     expect(await missingBars).toEqual([createBar(60_000), createBar(120_000)]);
     expect(binance.getBarsFromStartUntilNow).toHaveBeenCalledWith('BTCUSDT', 60_000, Timeframe._1Minute);
 
-    clientDisconnected.abort();
+    abortController.abort();
     await running;
     expect(workers[0].terminated).toBe(true);
   });
@@ -141,10 +141,10 @@ describe('live', () => {
     };
 
     const Live = loadLive(workers, binance, {});
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
-    const running: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
+    const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
       new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
@@ -154,7 +154,7 @@ describe('live', () => {
 
     expect(await missingBars).toBeNull();
 
-    clientDisconnected.abort();
+    abortController.abort();
     await running;
   });
 
@@ -167,9 +167,9 @@ describe('live', () => {
     };
 
     const Live = loadLive(workers, binance, {});
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
     jest.useFakeTimers();
-    const running: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
+    const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
       new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
@@ -180,7 +180,7 @@ describe('live', () => {
     expect(await fundingRate).toBe(0.001);
     expect(binance.getFundingRate).toHaveBeenCalledWith('BTCUSDT', 60_000, Timeframe._1Minute);
 
-    clientDisconnected.abort();
+    abortController.abort();
     await running;
   });
 
@@ -195,10 +195,10 @@ describe('live', () => {
     };
 
     const Live = loadLive(workers, binance, {});
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
-    const running: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
+    const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
       new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
@@ -208,28 +208,30 @@ describe('live', () => {
 
     expect(await fundingRate).toBeNull();
 
-    clientDisconnected.abort();
+    abortController.abort();
     await running;
   });
 
-  it('tells the worker when the funding of its closed bar does not arrive within 30 seconds', async () => {
+  it('tells the worker when the funding of its closed bar does not arrive within 30 seconds and cancels the request', async () => {
     const workers: FakeWorker[] = [];
     let markRequested: () => void;
     const requested = new Promise<void>((resolve) => (markRequested = resolve));
+    let fundingRequestSignal: AbortSignal | undefined;
 
     const binance = {
       fetchLatestPrices: () => new Promise(() => undefined),
       getFundingRate: () => {
+        fundingRequestSignal = clientDisconnect.signal;
         markRequested();
         return new Promise(() => undefined);
       },
     };
 
     const Live = loadLive(workers, binance, {});
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
-    const running: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
+    const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
       new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
@@ -237,11 +239,16 @@ describe('live', () => {
     const fundingRate = new Promise<number | null>((resolve) => workers[0].options.workerData.fundingPort.once('message', resolve));
     workers[0].options.workerData.fundingPort.postMessage(60_000);
     await requested;
-    await jest.advanceTimersByTimeAsync(30_000);
+    await jest.advanceTimersByTimeAsync(29_999);
+
+    expect(fundingRequestSignal!.aborted).toBe(false);
+
+    await jest.advanceTimersByTimeAsync(1);
 
     expect(await fundingRate).toBeNull();
+    expect(fundingRequestSignal!.aborted).toBe(true);
 
-    clientDisconnected.abort();
+    abortController.abort();
     await running;
   });
 
@@ -256,10 +263,10 @@ describe('live', () => {
     const binance = { fetchLatestPrices: () => new Promise(() => undefined) };
     const kucoin = { fetchLatestPrices: async () => new Map([['XBTUSDTM', { price: 11, time: 60_500 }]]) };
     const Live = loadLive(workers, binance, kucoin);
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
     jest.useFakeTimers();
 
-    const running: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
+    const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
       new Live().run(
         [[createBar(0)], [{ ...createBar(0), symbol: 'XBTUSDTM', exchange: Exchange.Kucoin }]],
         'strategies/ema.js',
@@ -274,7 +281,7 @@ describe('live', () => {
     await jest.advanceTimersByTimeAsync(1000);
     workers[1].emit('message', []);
     await jest.advanceTimersByTimeAsync(1000);
-    clientDisconnected.abort();
+    abortController.abort();
     await running;
 
     expect(workers[1].messages).toHaveLength(2);

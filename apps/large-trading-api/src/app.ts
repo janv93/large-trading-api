@@ -83,19 +83,19 @@ class App extends Base {
   private handle(fn: (req: Request, res: Response) => void | Promise<void>) {
     return async (req: Request, res: Response): Promise<void> => {
       this.log(req.originalUrl);
-      const clientDisconnected = new AbortController();
-      res.once('close', () => clientDisconnected.abort());
+      const abortController = new AbortController();
+      res.once('close', () => abortController.abort());
 
       try {
-        await clientDisconnect.run(clientDisconnected.signal, () => fn(req, res));
+        await clientDisconnect.run(abortController.signal, () => fn(req, res));
       } catch (err) {
-        if (!clientDisconnected.signal.aborted) {
+        if (!abortController.signal.aborted) {
           const origin = err instanceof Error ? err.stack?.split('\n')[1]?.trim() : undefined;
           this.log(`Error on ${req.originalUrl}: ${err}${origin ? ` (${origin})` : ''}`);
           res.write(JSON.stringify({ error: this.getErrorMessage(err) }) + '\n');
         }
       } finally {
-        if (clientDisconnected.signal.aborted && !res.writableEnded) this.log(`Stopped ${req.originalUrl}`);
+        if (abortController.signal.aborted && !res.writableEnded) this.log(`Stopped ${req.originalUrl}`);
         res.end();
       }
     };

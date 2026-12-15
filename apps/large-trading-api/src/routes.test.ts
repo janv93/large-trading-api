@@ -75,16 +75,14 @@ describe('routes', () => {
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
 
     const res: EventEmitter = createResponse(() => {
-      setImmediate(() => clientDisconnected.abort());
+      setImmediate(() => abortController.abort());
       return false;
     });
 
-    const backtest: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
-      runBacktest(routes, Exchange.Alpaca, 'AAPL', res),
-    );
+    const backtest: Promise<void> = clientDisconnect.run(abortController.signal, () => runBacktest(routes, Exchange.Alpaca, 'AAPL', res));
     await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
   });
 
@@ -92,15 +90,15 @@ describe('routes', () => {
     const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0), createBar(1), createBar(2)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    const clientDisconnected = new AbortController();
+    const abortController = new AbortController();
 
     const stepSetSignals = jest.fn((_bars: Bar[], _state: any, _config: any): void => {
-      clientDisconnected.abort();
+      abortController.abort();
     });
 
     routes.strategies.test = { stepSetSignals };
 
-    const backtest: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () => runBacktest(routes, Exchange.Alpaca, 'AAPL'));
+    const backtest: Promise<void> = clientDisconnect.run(abortController.signal, () => runBacktest(routes, Exchange.Alpaca, 'AAPL'));
     await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
     expect(stepSetSignals).toHaveBeenCalledTimes(1);
   });
