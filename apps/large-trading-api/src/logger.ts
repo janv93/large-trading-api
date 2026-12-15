@@ -1,6 +1,6 @@
 import { LogLevel } from '@interfaces';
 
-export default class Logger {
+class Logger {
   private logLevel: LogLevel = LogLevel.Default;
   private progressActive = false;
   private lastLoggedPercent = -1;
@@ -134,3 +134,5 @@ export default class Logger {
     } else return true;
   }
 }
+
+export default new Logger(); // singleton

@@ -1,27 +1,26 @@
 import clientDisconnect from './client-disconnect';
-import Logger from './logger';
+import logger from './logger';
 
 export default class Base {
   public silent = false;
-  private logger = new Logger();
   private stepsDone = 0;
   private stepsTotal = 0;
 
   protected log(...args: any[]): void {
-    this.logger.log(...args, this.constructor.name);
+    logger.log(...args, this.constructor.name);
   }
 
   protected logWarn(...args: any[]): void {
-    this.logger.logWarn(...args, this.constructor.name);
+    logger.logWarn(...args, this.constructor.name);
   }
 
   protected logErr(...args: any[]): void {
-    if (!clientDisconnect.signal.aborted) this.logger.logErr(...args, this.constructor.name);
+    if (!clientDisconnect.signal.aborted) logger.logErr(...args, this.constructor.name);
   }
 
   protected logProgress(percent: number): void {
     if (this.silent) return;
-    this.logger.logProgress(percent, this.constructor.name);
+    logger.logProgress(percent, this.constructor.name);
   }
 
   /** every phase counts one step per bar it walks, so no phase needs a weight of its own */
