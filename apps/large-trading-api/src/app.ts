@@ -56,7 +56,13 @@ class App extends Base {
       next();
     });
 
-    axios.interceptors.request.use((requestConfig: InternalAxiosRequestConfig) => ({ ...requestConfig, signal: clientDisconnect.signal }));
+    axios.interceptors.request.use((requestConfig: InternalAxiosRequestConfig) => ({
+      ...requestConfig,
+      signal:
+        requestConfig.signal instanceof AbortSignal
+          ? AbortSignal.any([requestConfig.signal, clientDisconnect.signal])
+          : clientDisconnect.signal,
+    }));
   }
 
   private route(): void {
