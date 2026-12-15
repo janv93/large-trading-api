@@ -48,8 +48,9 @@ Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides
 ## Notes
 
 - This repo has merged into a monorepo with the frontend
-- On June 14 2026 breaking changes occurred regarding storing bars (now stores with exchange, "bar" instead of "kline"). Drop your database and re-init it if you had it before this date.
-- Breaking changes on August 2. Everything is now stepified, a backtest only calculates 1 step at a time and only has access to past bars. This prevents lookahead and increases performance. Also enables eventual live trading/screener.
+- Breaking changes on June 14 2026: Bars now store with exchange as "bar" instead of "kline". Drop your database and re-init it if you had it before this date.
+- Breaking changes on August 2 2026: Everything is now stepified, a backtest only calculates 1 step at a time and only has access to past bars. This prevents lookahead and increases performance. Also enables eventual live trading/screener.
+- Breaking changes on December 16 2026: Introduced live mode, funding rate and various other improvements. You can keep your mongo data from before. Live mode shares the code with backtests in order to be aligned and not having to write separate logic for trading.
 
 ## Questions
 
