@@ -59,7 +59,7 @@ function getUnsupportedTimeframes(exchange: Exchange): Timeframe[] {
     case Exchange.Binance:
       return [Timeframe._3Months, Timeframe._6Months];
     case Exchange.Kucoin:
-      return [Timeframe._6Hours, Timeframe._3Days, Timeframe._3Months, Timeframe._6Months];
+      return [Timeframe._6Hours, Timeframe._3Days, Timeframe._1Month, Timeframe._3Months, Timeframe._6Months];
   }
 }
 
