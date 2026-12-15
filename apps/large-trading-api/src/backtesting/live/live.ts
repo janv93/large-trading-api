@@ -111,7 +111,7 @@ export default class Live extends Base {
         }
       });
     } catch (err: any) {
-      this.logErr(`Live prices from ${bars[0].exchange} failed: ${err.message}`);
+      this.logErr(`Live prices from ${bars[0].exchange} failed: ${this.getErrorMessage(err)}`);
     }
   }
 
