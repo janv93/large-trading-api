@@ -230,7 +230,7 @@ export function calcTickerMetrics(bars: Bar[]): TickerMetrics {
 
   for (const bar of bars) {
     const profit = bar.backtest.profitWithCosts ?? 0;
-    profitChanges.push(profit - previousProfit);
+    if (profit !== previousProfit) profitChanges.push(profit - previousProfit);
     previousProfit = profit;
     signalCount += bar.backtest.signals?.length ?? 0;
   }
