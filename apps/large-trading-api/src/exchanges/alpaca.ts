@@ -138,7 +138,7 @@ class Alpaca extends Base {
 
       const newStart: number = hasNewStockSplits ? startTime : lastBarTime;
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, newStart, timeframe, feed);
-      newBars.shift(); // remove first bar, since it's the same as last of dbBars
+      if (!hasNewStockSplits) newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`${newBars.length} new ${symbol} bars added to database`);
       this.lastFetchTime.set(cacheKey, Date.now());
       await database.updateBarFetchTime(symbol, timeframe, this.exchange, feed);
