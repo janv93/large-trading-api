@@ -11,7 +11,6 @@ import kucoin from '../../exchanges/kucoin';
 
 export default class Live extends Base {
   private readonly pollingIntervalMs = 1000;
-  private readonly requestTimeoutMs = 30_000;
 
   public async run(
     tickers: Bar[][],
@@ -79,7 +78,7 @@ export default class Live extends Base {
 
       try {
         const answer: Promise<unknown> = clientDisconnect.run(requestSignal, () => getAnswer(request));
-        port.postMessage(await getWithinTimeout(answer, this.requestTimeoutMs));
+        port.postMessage(await getWithinTimeout(answer, 30_000));
       } catch (err: any) {
         abortController.abort();
         this.logErr(`${description} failed: ${this.getErrorMessage(err)}`);
