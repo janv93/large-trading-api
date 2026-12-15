@@ -245,6 +245,8 @@ export function calcTickerMetrics(bars: Bar[]): TickerMetrics {
 function calcSharpe(changes: number[]): number {
   const averageChange: number = calcAverage(changes);
   const variance: number = calcAverage(changes.map((change: number) => (change - averageChange) ** 2));
+  if (variance === 0) return 0;
+
   return averageChange / Math.sqrt(variance);
 }
 
