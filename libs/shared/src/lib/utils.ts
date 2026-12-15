@@ -1,5 +1,5 @@
 ﻿import { cloneDeep } from 'lodash';
-import { BacktestSignal, Bar, Exchange, Signal, TickerMetrics, Timeframe } from './interfaces';
+import { BacktestSignal, Bar, Exchange, PeriodValue, Signal, TickerMetrics, Timeframe } from './interfaces';
 
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -265,6 +265,10 @@ export function formatDuration(ms: number): string {
 
 export function countBars(tickers: Bar[][]): number {
   return tickers.reduce((sum, bars) => sum + bars.length, 0);
+}
+
+export function getPeriodValue(periodValues: PeriodValue[] | undefined, period: number): number | undefined {
+  return periodValues?.find((periodValue: PeriodValue) => periodValue.period === period)?.value;
 }
 
 export function clone<T>(original: T): T {

@@ -184,13 +184,18 @@ export interface MarketStructureStats {
 }
 
 export interface BarIndicators {
-  ema?: Record<number, number>; // keyed by period, e.g. ema[20] = value
-  sma?: Record<number, number>; // keyed by period, e.g. sma[50] = value
+  ema?: PeriodValue[]; // one entry per period, e.g. { period: 20, value }
+  sma?: PeriodValue[]; // one entry per period, e.g. { period: 50, value }
   macd?: MacdValues;
   rsi?: RsiValues;
   bb?: BollingerBands;
   atr?: number;
   rsiDivergence?: RsiDivergenceData;
+}
+
+export interface PeriodValue {
+  period: number;
+  value: number;
 }
 
 export interface MacdValues {

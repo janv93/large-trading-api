@@ -61,10 +61,10 @@ describe('stepAtr', () => {
 
   it('preserves other indicators of the closed bar', () => {
     const bars: Bar[] = historicalPrices.map((prices, index) => createBar(index * 60_000, prices));
-    bars[2].indicators = { ema: { 3: 100 } };
+    bars[2].indicators = { ema: [{ period: 3, value: 100 }] };
 
     stepAtr(bars, 2);
 
-    expect(bars[2].indicators).toEqual({ ema: { 3: 100 }, atr: 2.5 });
+    expect(bars[2].indicators).toEqual({ ema: [{ period: 3, value: 100 }], atr: 2.5 });
   });
 });

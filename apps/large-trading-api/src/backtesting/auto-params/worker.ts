@@ -1,39 +1,33 @@
-import { workerData, parentPort } from 'worker_threads';
+import { readFileSync } from 'fs';
 import { Bar, calcScore } from '@shared';
 import { MultiBenchmark } from '@interfaces';
 import Backtester from '../backtester/backtester';
 
-const { sharedBuffer, bufferLength, combo, strategyModulePath, commission } = workerData;
-
-const bytes = new Uint8Array(sharedBuffer, 0, bufferLength);
+const [tickersPath, strategyModulePath, commissionText] = process.argv.slice(2);
+const commission: number = Number(commissionText);
 
 const StrategyClass = require(strategyModulePath).default;
-const strategyInstance = new StrategyClass();
-const backtester = new Backtester();
-strategyInstance.silent = true;
-backtester.silent = true;
 
-const tickers: Bar[][] = JSON.parse(Buffer.from(bytes).toString('utf-8'));
-// Capture RSS here — after deserialization (the dominant allocation) and before
+const tickers: Bar[][] = JSON.parse(readFileSync(tickersPath, 'utf-8'));
+// Capture memory here — after deserialization (the dominant allocation) and before
 // processing, so GC has not had a chance to deflate the value yet.
-const peakRss = process.memoryUsage().rss;
+let peakMemory: number = getWorkerMemory();
 
-tickers.forEach((currentTicker: Bar[]) => {
-  currentTicker.forEach((bar: Bar) => {
-    bar.candlestickPatterns = undefined;
-    bar.backtest = { signals: [] };
-    bar.indicators = undefined;
-    bar.chart = undefined;
-  });
-});
+process.on('message', evaluateCombo);
 
-async function run() {
+async function evaluateCombo(combo: Record<string, number>): Promise<void> {
   let steps = 0;
 
   const reportProgress = () => {
     // batched so a long run does not flood the main thread
-    if (++steps % 1000 === 0) parentPort!.postMessage({ steps: 1000 });
+    if (++steps % 1000 === 0) process.send!({ steps: 1000 });
   };
+
+  const strategyInstance = new StrategyClass();
+  const backtester = new Backtester();
+  strategyInstance.silent = true;
+  backtester.silent = true;
+  resetBars();
 
   for (const currentTicker of tickers) {
     const signalState: any = {};
@@ -53,12 +47,28 @@ async function run() {
       backtester.stepCalcBacktestPerformance(backtesterWindow, backtesterState, commission);
       reportProgress();
     }
+
+    peakMemory = Math.max(peakMemory, getWorkerMemory());
   }
 
   const score: number = calcScore(tickers);
   const result: MultiBenchmark = { score, params: combo };
 
-  parentPort!.postMessage({ steps: steps % 1000, result, peakRss });
+  process.send!({ steps: steps % 1000, result, peakMemory });
 }
 
-run();
+function resetBars(): void {
+  tickers.forEach((currentTicker: Bar[]) => {
+    currentTicker.forEach((bar: Bar) => {
+      bar.candlestickPatterns = undefined;
+      bar.backtest = { signals: [] };
+      bar.indicators = undefined;
+      bar.chart = undefined;
+    });
+  });
+}
+
+function getWorkerMemory(): number {
+  const { heapTotal, external } = process.memoryUsage();
+  return heapTotal + external;
+}

@@ -1,4 +1,4 @@
-import { Bar } from '@shared';
+import { Bar, PeriodValue, getPeriodValue } from '@shared';
 import {
   BaselineSeries,
   IChartApi,
@@ -177,8 +177,8 @@ export class IndicatorSeriesService {
     };
 
     for (const bar of bars) {
-      Object.keys(bar.indicators?.ema ?? {}).forEach((period: string) => presence.emaPeriods.add(Number(period)));
-      Object.keys(bar.indicators?.sma ?? {}).forEach((period: string) => presence.smaPeriods.add(Number(period)));
+      bar.indicators?.ema?.forEach((ema: PeriodValue) => presence.emaPeriods.add(ema.period));
+      bar.indicators?.sma?.forEach((sma: PeriodValue) => presence.smaPeriods.add(sma.period));
       if (bar.indicators?.rsi !== undefined) presence.hasRsi = true;
       if (bar.indicators?.atr !== undefined) presence.hasAtr = true;
       if (bar.indicators?.macd) presence.hasMacd = true;
@@ -202,8 +202,8 @@ export class IndicatorSeriesService {
   private forEachSeries(
     callback: (series: ISeriesApi<'Line'> | ISeriesApi<'Baseline'>, getValue: (bar: Bar) => number | undefined) => void,
   ): void {
-    this.emaSeries.forEach((series, period) => callback(series, (bar: Bar) => bar.indicators?.ema?.[period]));
-    this.smaSeries.forEach((series, period) => callback(series, (bar: Bar) => bar.indicators?.sma?.[period]));
+    this.emaSeries.forEach((series, period) => callback(series, (bar: Bar) => getPeriodValue(bar.indicators?.ema, period)));
+    this.smaSeries.forEach((series, period) => callback(series, (bar: Bar) => getPeriodValue(bar.indicators?.sma, period)));
 
     if (this.bbSeries) {
       callback(this.bbSeries.upper, (bar: Bar) => bar.indicators?.bb?.upper);

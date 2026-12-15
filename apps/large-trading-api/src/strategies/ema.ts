@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal } from '@shared';
+﻿import { BacktestSignal, Bar, Signal, getPeriodValue } from '@shared';
 import Base from '../base';
 import { stepEma } from '../patterns/indicators/ema';
 
@@ -10,12 +10,12 @@ export default class Ema extends Base {
     stepEma(bars, periodClose);
 
     const bar: Bar = bars[bars.length - 1];
-    const eOpen: number | undefined = bar.indicators?.ema?.[periodOpen];
-    const eClose: number | undefined = bar.indicators?.ema?.[periodClose];
-    const previousEmaOpen: number | undefined = bars.at(-2)?.indicators?.ema?.[periodOpen];
-    const previousEmaClose: number | undefined = bars.at(-2)?.indicators?.ema?.[periodClose];
-    const earlierEmaOpen: number | undefined = bars.at(-3)?.indicators?.ema?.[periodOpen];
-    const earlierEmaClose: number | undefined = bars.at(-3)?.indicators?.ema?.[periodClose];
+    const eOpen: number | undefined = getPeriodValue(bar.indicators?.ema, periodOpen);
+    const eClose: number | undefined = getPeriodValue(bar.indicators?.ema, periodClose);
+    const previousEmaOpen: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, periodOpen);
+    const previousEmaClose: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, periodClose);
+    const earlierEmaOpen: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, periodOpen);
+    const earlierEmaClose: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, periodClose);
 
     if ([eOpen, eClose, previousEmaOpen, previousEmaClose, earlierEmaOpen, earlierEmaClose].includes(undefined)) return;
 

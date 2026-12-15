@@ -1,4 +1,4 @@
-import { Bar } from '@shared';
+import { Bar, getPeriodValue } from '@shared';
 import { stepEma } from './ema';
 
 export function stepMacd(bars: Bar[], fast: number, slow: number, signal: number): void {
@@ -14,8 +14,8 @@ function calcMacd(bars: Bar[], fast: number, slow: number, signal: number, index
   if (index < Math.max(fast, slow) - 1) return;
 
   const bar: Bar = bars[index];
-  const fastEmaValue: number | undefined = bar.indicators?.ema?.[fast];
-  const slowEmaValue: number | undefined = bar.indicators?.ema?.[slow];
+  const fastEmaValue: number | undefined = getPeriodValue(bar.indicators?.ema, fast);
+  const slowEmaValue: number | undefined = getPeriodValue(bar.indicators?.ema, slow);
 
   if (fastEmaValue === undefined || slowEmaValue === undefined) return;
 
@@ -35,7 +35,7 @@ function calcSignal(bars: Bar[], macdLineValue: number, fast: number, slow: numb
 
     const macdLines: number[] = bars
       .slice(firstMacdIndex, firstMacdIndex + signal)
-      .map((bar: Bar) => bar.indicators!.ema![fast] - bar.indicators!.ema![slow]);
+      .map((bar: Bar) => getPeriodValue(bar.indicators!.ema, fast)! - getPeriodValue(bar.indicators!.ema, slow)!);
 
     return macdLines.reduce((sum, value) => sum + value, 0) / signal;
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, Timeframe } from '@shared';
+import { Bar, Exchange, Timeframe, getPeriodValue } from '@shared';
 import { stepEma } from './ema';
 
 function createBar(openTime: number, price: number): Bar {
@@ -24,20 +24,20 @@ describe('stepEma', () => {
     prices.forEach((price, index) => {
       bars.push(createBar(index * 60_000, price));
       stepEma(bars, 3);
-      expect(bars.at(-1)!.indicators?.ema?.[3]).toBe(expected[index]);
+      expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBe(expected[index]);
     });
 
-    expect(bars.map((bar) => bar.indicators?.ema?.[3])).toEqual(expected);
+    expect(bars.map((bar) => getPeriodValue(bar.indicators?.ema, 3))).toEqual(expected);
   });
 
   it('recalculates the initial average while its last bar is ongoing', () => {
     const bars: Bar[] = [createBar(0, 100), createBar(60_000, 100), createBar(120_000, 110)];
     stepEma(bars, 3);
-    expect(bars.at(-1)!.indicators?.ema?.[3]).toBeCloseTo(310 / 3);
+    expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBeCloseTo(310 / 3);
 
     bars.at(-1)!.prices.close = 120;
     stepEma(bars, 3);
-    expect(bars.at(-1)!.indicators?.ema?.[3]).toBeCloseTo(320 / 3);
+    expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBeCloseTo(320 / 3);
   });
 
   it('uses the previous completed EMA for every tick and advances only with a new bar', () => {
@@ -51,14 +51,14 @@ describe('stepEma', () => {
     prices.forEach((price, index) => {
       bars.at(-1)!.prices.close = price;
       stepEma(bars, 3);
-      expect(bars.at(-1)!.indicators?.ema?.[3]).toBe(expected[index]);
-      expect(bars.at(-2)!.indicators?.ema?.[3]).toBe(100);
+      expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBe(expected[index]);
+      expect(getPeriodValue(bars.at(-2)!.indicators?.ema, 3)).toBe(100);
     });
 
     bars.push(createBar(240_000, 130));
     stepEma(bars, 3);
-    expect(bars.at(-1)!.indicators?.ema?.[3]).toBe(120);
-    expect(bars.at(-2)!.indicators?.ema?.[3]).toBe(110);
+    expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBe(120);
+    expect(getPeriodValue(bars.at(-2)!.indicators?.ema, 3)).toBe(110);
   });
 
   it.each([
@@ -75,26 +75,26 @@ describe('stepEma', () => {
 
     bars.push(createBar(warmup * 60_000, 110));
     stepEma(bars, period);
-    expect(bars.at(-1)!.indicators?.ema?.[period]).not.toBe(closedEma);
+    expect(getPeriodValue(bars.at(-1)!.indicators?.ema, period)).not.toBe(closedEma);
 
     bars.at(-1)!.prices.close = 130;
     bars.push(createBar((warmup + 1) * 60_000, 140));
-    bars.at(-1)!.indicators = { ema: { 99: 100 } };
+    bars.at(-1)!.indicators = { ema: [{ period: 99, value: 100 }] };
     stepEma(bars, period);
     const closedIndicators = bars.at(-2)!.indicators;
 
     for (let tick = 0; tick < 3; tick++) {
       stepEma(bars, period);
       expect(bars.at(-2)!.indicators).toBe(closedIndicators);
-      expect(bars.at(-2)!.indicators?.ema?.[period]).toBeCloseTo(closedEma);
-      expect(bars.at(-1)!.indicators?.ema?.[period]).toBeCloseTo(currentEma);
+      expect(getPeriodValue(bars.at(-2)!.indicators?.ema, period)).toBeCloseTo(closedEma);
+      expect(getPeriodValue(bars.at(-1)!.indicators?.ema, period)).toBeCloseTo(currentEma);
     }
 
     bars.at(-1)!.prices.close = 160;
     stepEma(bars, period);
     expect(bars.at(-2)!.indicators).toBe(closedIndicators);
-    expect(bars.at(-2)!.indicators?.ema?.[period]).toBeCloseTo(closedEma);
-    expect(bars.at(-1)!.indicators?.ema?.[period]).toBeCloseTo(currentEma + 40 / (period + 1));
+    expect(getPeriodValue(bars.at(-2)!.indicators?.ema, period)).toBeCloseTo(closedEma);
+    expect(getPeriodValue(bars.at(-1)!.indicators?.ema, period)).toBeCloseTo(currentEma + 40 / (period + 1));
   });
 
   it('recognizes zero as an already calculated EMA', () => {
@@ -107,15 +107,21 @@ describe('stepEma', () => {
     stepEma(bars, 1);
 
     expect(bars[0].indicators).toBe(closedIndicators);
-    expect(bars[1].indicators?.ema?.[1]).toBe(0);
+    expect(getPeriodValue(bars[1].indicators?.ema, 1)).toBe(0);
   });
 
   it('preserves other indicators and EMA periods', () => {
     const bars: Bar[] = [createBar(0, 100), createBar(60_000, 110), createBar(120_000, 120)];
-    bars.at(-1)!.indicators = { rsi: { value: 50, avgGain: 1, avgLoss: 1 }, ema: { 5: 115 } };
+    bars.at(-1)!.indicators = { rsi: { value: 50, avgGain: 1, avgLoss: 1 }, ema: [{ period: 5, value: 115 }] };
 
     stepEma(bars, 3);
 
-    expect(bars.at(-1)!.indicators).toEqual({ rsi: { value: 50, avgGain: 1, avgLoss: 1 }, ema: { 3: 110, 5: 115 } });
+    expect(bars.at(-1)!.indicators).toEqual({
+      rsi: { value: 50, avgGain: 1, avgLoss: 1 },
+      ema: [
+        { period: 5, value: 115 },
+        { period: 3, value: 110 },
+      ],
+    });
   });
 });

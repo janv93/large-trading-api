@@ -126,10 +126,10 @@ describe('stepRsi', () => {
     { prices: [100, 100, 100], expected: 100 },
   ])('preserves boundary values and other indicators for $prices', ({ prices, expected }) => {
     const bars: Bar[] = prices.map((price, index) => createBar(index * 60_000, price));
-    bars.at(-1)!.indicators = { ema: { 3: 100 }, atr: 2 };
+    bars.at(-1)!.indicators = { ema: [{ period: 3, value: 100 }], atr: 2 };
 
     stepRsi(bars, 2);
 
-    expect(bars.at(-1)!.indicators).toMatchObject({ ema: { 3: 100 }, atr: 2, rsi: { value: expected } });
+    expect(bars.at(-1)!.indicators).toMatchObject({ ema: [{ period: 3, value: 100 }], atr: 2, rsi: { value: expected } });
   });
 });

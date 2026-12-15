@@ -10,6 +10,7 @@ import {
   TrendLine,
   TrendLinePosition,
   createSignal,
+  getPeriodValue,
 } from '@shared';
 import { BacktesterState, LiveStrategyState } from '@interfaces';
 import TrendLineController from '../../patterns/trend-line/trend-line';
@@ -97,7 +98,7 @@ class FreezingStrategy {
     state.marker = bar.prices.close;
 
     if (bar.prices.close === 13) {
-      bar.indicators = { ema: { 1: bar.prices.close } };
+      bar.indicators = { ema: [{ period: 1, value: bar.prices.close }] };
 
       bar.backtest.signals.push({
         signal: Signal.Buy,
@@ -113,7 +114,7 @@ class FreezingStrategy {
 class EarlierBarWriterStrategy {
   public stepSetSignals(bars: Bar[]): void {
     const price: number = bars.at(-1)!.prices.close;
-    if (price === 13) bars[0].indicators = { sma: { 2: price } };
+    if (price === 13) bars[0].indicators = { sma: [{ period: 2, value: price }] };
     if (price === 14) bars[0].indicators = undefined;
   }
 }
@@ -1043,7 +1044,7 @@ describe('live worker lifecycle', () => {
 
     expect(continued).toBe(frozen);
     expect(continued.prices.close).toBe(14);
-    expect(continued.indicators?.ema?.[1]).toBe(13);
+    expect(getPeriodValue(continued.indicators?.ema, 1)).toBe(13);
     expect(continued.backtest.signals[0].price).toBe(13);
     expect(strategy.calls).toBe(strategyCallsAtFreeze);
     expect(strategy.incomingMarkers).toEqual([0, 12]);

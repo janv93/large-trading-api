@@ -1,6 +1,11 @@
+export interface AutoParamsWorkerResult {
+  result: MultiBenchmark;
+  peakMemory: number;
+}
+
 export interface MultiBenchmark {
   score: number;
-  params?: MultiBenchmarkParams;
+  params: MultiBenchmarkParams;
 }
 
 // custom params for each strategy

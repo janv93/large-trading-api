@@ -1,19 +1,21 @@
 import { Bar, StrategyConfigMulti, countBars } from '@shared';
-import { MultiBenchmark } from '@interfaces';
+import { AutoParamsWorkerResult, MultiBenchmark } from '@interfaces';
+import { ChildProcess, fork } from 'child_process';
 import deepmerge from 'deepmerge';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Worker } from 'worker_threads';
 import Base from '../../base';
 
 type ParamRange = { key: string; values: number[] };
 
 export default class AutoParams extends Base {
   private readonly maxParallelWorkers = Math.max(1, os.cpus().length - 2); // reserve 2 cores for MongoDB/OS
+  private readonly workerHeapHeadroom = 1.5;
 
   /** every combo walks all bars twice, once for the signals and once for the backtest, plus a final signal pass with the best params */
   public countSteps(tickers: Bar[][], config: Record<string, StrategyConfigMulti>): number {
-    const combos: number = this.buildRanges(config).reduce((count, range) => count * range.values.length, 1);
+    const combos: number = this.countCombinations(this.buildRanges(config));
     return (combos * 2 + 1) * countBars(tickers);
   }
 
@@ -24,32 +26,42 @@ export default class AutoParams extends Base {
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
+    clientDisconnected: AbortSignal,
   ): Promise<Bar[][]> {
     const ranges: ParamRange[] = this.buildRanges(config);
-    const benchmarks: MultiBenchmark[] = [];
-    let bestTickers: Bar[][] = [];
+    const benchmarks: MultiBenchmark[] = await this.runWithWorkers(
+      tickers,
+      ranges,
+      strategyModulePath,
+      commission,
+      onProgress,
+      clientDisconnected,
+    );
 
-    const workerBenchmarks = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
-    benchmarks.push(...workerBenchmarks);
+    const bestBenchmark: MultiBenchmark = benchmarks.reduce((best: MultiBenchmark, benchmark: MultiBenchmark) =>
+      benchmark.score > best.score ? benchmark : best,
+    );
 
-    const best = workerBenchmarks.reduce((b, c) => (c.score > b.score ? c : b), workerBenchmarks[0]);
+    const bestTickers: Bar[][] = await this.runStrategy(tickers, bestBenchmark.params, strategyInstance, onProgress);
+    this.logTopBenchmarks(benchmarks);
+    return bestTickers;
+  }
 
-    if (best?.params) {
-      bestTickers = await this.runStrategy(tickers, best.params, strategyInstance, onProgress);
-    }
+  private logTopBenchmarks(benchmarks: MultiBenchmark[]): void {
+    const topBenchmarks: MultiBenchmark[] = [...benchmarks]
+      .sort((left: MultiBenchmark, right: MultiBenchmark) => left.score - right.score)
+      .slice(-10);
 
-    benchmarks.sort((a, b) => a.score - b.score);
     this.log();
 
-    benchmarks.slice(-10).forEach((b) => {
-      const paramStr: string = Object.entries(b.params ?? {})
-        .map(([k, v]) => `${k}=${v}`)
+    topBenchmarks.forEach((benchmark: MultiBenchmark) => {
+      const paramsText: string = Object.entries(benchmark.params)
+        .map(([key, value]) => `${key}=${value}`)
         .join(' ');
-      this.log(paramStr, 'score:', Math.round(b.score * 1000) / 1000);
+      this.log(paramsText, 'score:', Math.round(benchmark.score * 1000) / 1000);
     });
 
     this.log();
-    return bestTickers;
   }
 
   private async runWithWorkers(
@@ -58,64 +70,137 @@ export default class AutoParams extends Base {
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
+    clientDisconnected: AbortSignal,
+  ): Promise<MultiBenchmark[]> {
+    const tickersDir: string = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'auto-params-'));
+    const tickersPath: string = path.join(tickersDir, 'tickers.json');
+
+    try {
+      await fs.promises.writeFile(tickersPath, JSON.stringify(tickers));
+      return await this.evaluateAllCombos(ranges, [tickersPath, strategyModulePath, String(commission)], onProgress, clientDisconnected);
+    } finally {
+      await fs.promises.rm(tickersDir, { recursive: true, force: true });
+    }
+  }
+
+  private async evaluateAllCombos(
+    ranges: ParamRange[],
+    workerArgs: string[],
+    onProgress: (steps: number) => void,
+    clientDisconnected: AbortSignal,
   ): Promise<MultiBenchmark[]> {
     const combinations = this.generateCombinations(ranges);
-    const encoded = Buffer.from(JSON.stringify(tickers), 'utf-8');
-    const sharedBuffer = new SharedArrayBuffer(encoded.byteLength);
-    new Uint8Array(sharedBuffer).set(encoded);
-
-    const spawnWorker = (combo: Record<string, number>): Promise<{ result: MultiBenchmark; peakRss: number }> =>
-      new Promise((resolve, reject) => {
-        const worker = new Worker(path.join(__dirname, 'worker.js'), {
-          workerData: { sharedBuffer, bufferLength: encoded.byteLength, combo, strategyModulePath, commission },
-        });
-
-        worker.on('message', (message: any) => {
-          if (message.steps) onProgress(message.steps);
-          if (message.result) resolve(message);
-        });
-
-        worker.on('error', reject);
-
-        worker.on('exit', (code) => {
-          if (code !== 0) reject(new Error(`Worker exited with code ${code}`));
-        });
-      });
-
-    // Probe a single worker to measure its real RSS — all workers are identical so this is exact.
     const firstCombo = combinations.next();
     if (firstCombo.done) return [];
-    const probe = await spawnWorker(firstCombo.value);
-    const memPerWorker = probe.peakRss;
-    const allResults: MultiBenchmark[] = [probe.result];
 
-    while (true) {
-      // Derive concurrency from current free memory — reserve 2 cores for MongoDB/OS.
-      const maxWorkers = Math.max(1, Math.min(this.maxParallelWorkers, Math.floor((os.freemem() * 0.85) / memPerWorker)));
-      const batch: Record<string, number>[] = [];
-      let exhausted = false;
+    const workerMemoryBudget: number = os.freemem() * 0.85;
+    const probeWorker: ChildProcess = this.startWorker(workerArgs, process.execArgv);
+    let probe: AutoParamsWorkerResult;
 
-      for (let i = 0; i < maxWorkers; i++) {
-        const next = combinations.next();
-
-        if (next.done) {
-          exhausted = true;
-          break;
-        }
-
-        batch.push(next.value);
-      }
-
-      if (batch.length === 0) break;
-
-      // Spawn this wave, await all — workers die afterwards and memory is freed.
-      const results = await Promise.all(batch.map((combo) => spawnWorker(combo)));
-
-      allResults.push(...results.map((r) => r.result));
-      if (exhausted) break;
+    try {
+      // Probe a single worker to measure its real memory — every worker loads the same bars.
+      probe = await this.evaluateCombo(probeWorker, firstCombo.value, onProgress, clientDisconnected);
+    } finally {
+      probeWorker.kill();
     }
 
-    return allResults;
+    const remainingCombos: number = this.countCombinations(ranges) - 1;
+    if (remainingCombos === 0) return [probe.result];
+
+    // V8 lets a heap grow up to its limit before it collects garbage, so each worker gets a limit and the budget is split by it.
+    // Derive concurrency from free memory before any worker ran — reserve 2 cores for MongoDB/OS.
+    const workersInMemory: number = Math.floor(workerMemoryBudget / (probe.peakMemory * this.workerHeapHeadroom));
+    const workerCount: number = Math.min(this.maxParallelWorkers, Math.max(1, workersInMemory), remainingCombos);
+    const heapLimitMb: number = Math.floor(workerMemoryBudget / workerCount / 2 ** 20);
+    const heapLimitFlags: string[] = this.getHeapLimitFlags(heapLimitMb);
+    const workers: ChildProcess[] = Array.from({ length: workerCount }, () => this.startWorker(workerArgs, heapLimitFlags));
+
+    try {
+      const workerBenchmarks: MultiBenchmark[][] = await Promise.all(
+        workers.map((worker: ChildProcess) => this.evaluateRemainingCombos(worker, combinations, onProgress, clientDisconnected)),
+      );
+
+      return [probe.result, ...workerBenchmarks.flat()];
+    } finally {
+      workers.forEach((worker: ChildProcess) => worker.kill());
+    }
+  }
+
+  private getHeapLimitFlags(heapLimitMb: number): string[] {
+    const flagsWithoutOldSpaceLimit: string[] = process.execArgv.filter((flag: string) => !flag.startsWith('--max-old-space-size'));
+    return [...flagsWithoutOldSpaceLimit, `--max-heap-size=${heapLimitMb}`];
+  }
+
+  private startWorker(workerArgs: string[], execArgv: string[]): ChildProcess {
+    return fork(path.join(__dirname, 'worker.js'), workerArgs, { execArgv });
+  }
+
+  private async evaluateRemainingCombos(
+    worker: ChildProcess,
+    combinations: Generator<Record<string, number>>,
+    onProgress: (steps: number) => void,
+    clientDisconnected: AbortSignal,
+  ): Promise<MultiBenchmark[]> {
+    const benchmarks: MultiBenchmark[] = [];
+
+    for (let combo = combinations.next(); !combo.done; combo = combinations.next()) {
+      const workerResult: AutoParamsWorkerResult = await this.evaluateCombo(worker, combo.value, onProgress, clientDisconnected);
+      benchmarks.push(workerResult.result);
+    }
+
+    return benchmarks;
+  }
+
+  private evaluateCombo(
+    worker: ChildProcess,
+    combo: Record<string, number>,
+    onProgress: (steps: number) => void,
+    clientDisconnected: AbortSignal,
+  ): Promise<AutoParamsWorkerResult> {
+    return new Promise((resolve, reject) => {
+      clientDisconnected.throwIfAborted();
+
+      const removeListeners = () => {
+        worker.off('message', onMessage);
+        worker.off('error', onError);
+        worker.off('exit', onExit);
+        clientDisconnected.removeEventListener('abort', onAbort);
+      };
+
+      const onMessage = (message: any) => {
+        if (message.steps) onProgress(message.steps);
+
+        if (message.result) {
+          removeListeners();
+          resolve(message);
+        }
+      };
+
+      const onError = (error: Error) => {
+        removeListeners();
+        reject(error);
+      };
+
+      const onExit = (code: number | null) => {
+        removeListeners();
+        reject(new Error(`Worker exited with code ${code}`));
+      };
+
+      const onAbort = () => {
+        removeListeners();
+        reject(clientDisconnected.reason);
+      };
+
+      worker.on('message', onMessage);
+      worker.on('error', onError);
+      worker.on('exit', onExit);
+      clientDisconnected.addEventListener('abort', onAbort);
+      worker.send(combo);
+    });
+  }
+
+  private countCombinations(ranges: ParamRange[]): number {
+    return ranges.reduce((count: number, range: ParamRange) => count * range.values.length, 1);
   }
 
   private buildRanges(configs: Record<string, StrategyConfigMulti>): ParamRange[] {

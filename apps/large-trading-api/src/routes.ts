@@ -42,7 +42,7 @@ export default class Routes extends Base {
       let tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times);
 
       this.startProgress(this.countSteps(tickers, strategy));
-      tickers = await this.handleStrategies(tickers, strategy, commission);
+      tickers = await this.handleStrategies(tickers, strategy, commission, clientDisconnected.signal);
 
       for (let i = 0; i < tickers.length; i++) {
         const bars: Bar[] = tickers[i];
@@ -132,7 +132,7 @@ export default class Routes extends Base {
     return signalSteps + bars;
   }
 
-  private async handleStrategies(tickers: Bar[][], strategy: any, commission: number): Promise<Bar[][]> {
+  private async handleStrategies(tickers: Bar[][], strategy: any, commission: number, clientDisconnected: AbortSignal): Promise<Bar[][]> {
     if (strategy.autoParams) {
       tickers = await this.autoParams.handleStrategy(
         tickers,
@@ -141,6 +141,7 @@ export default class Routes extends Base {
         this.strategyModulePaths[strategy.strategy],
         commission,
         (steps: number) => this.addProgress(steps),
+        clientDisconnected,
       );
     } else {
       await Promise.all(tickers.map((bars: Bar[]) => this.handleStrategy(bars, strategy.strategy, strategy.config)));

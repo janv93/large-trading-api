@@ -1,5 +1,5 @@
 const { afterAll, beforeAll, describe, expect, it } = require('@jest/globals');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, fork } = require('node:child_process');
 const { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const { join, relative, resolve } = require('node:path');
 const { MessageChannel, Worker } = require('node:worker_threads');
@@ -174,25 +174,16 @@ describe('bundled backend', () => {
   });
 
   it('runs the bundled parameter-search worker with a dynamically loaded strategy', async () => {
-    const encoded = Buffer.from(JSON.stringify([[createHistoricalBar()]]));
-    const sharedBuffer = new SharedArrayBuffer(encoded.byteLength);
-    new Uint8Array(sharedBuffer).set(encoded);
-
-    const worker = new Worker(join(outputDir, 'backtesting/auto-params/worker.js'), {
-      workerData: {
-        sharedBuffer,
-        bufferLength: encoded.byteLength,
-        combo: { size: 1 },
-        strategyModulePath: join(outputDir, 'strategies/example.js'),
-        commission: 0,
-      },
-    });
+    const tickersPath = join(outputDir, 'tickers.json');
+    writeFileSync(tickersPath, JSON.stringify([[createHistoricalBar()]]));
+    const worker = fork(join(outputDir, 'backtesting/auto-params/worker.js'), [tickersPath, join(outputDir, 'strategies/example.js'), '0']);
 
     try {
+      worker.send({ size: 1 });
       const message = await waitForWorkerMessage(worker, (message) => Boolean(message.result));
       expect(message.result).toEqual({ score: 0, params: { size: 1 } });
     } finally {
-      await worker.terminate();
+      worker.kill();
     }
   });
 });
