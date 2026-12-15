@@ -147,8 +147,9 @@ export class IndicatorSeriesService {
     const sortedPeriods: number[] = [...periods].sort((a: number, b: number) => a - b);
 
     sortedPeriods.forEach((period: number, index: number) => {
-      if (seriesByPeriod.has(period)) return;
-      seriesByPeriod.set(period, this.createLineSeries({ priceScaleId: 'right', color: colors[index % colors.length] }));
+      if (!seriesByPeriod.has(period)) {
+        seriesByPeriod.set(period, this.createLineSeries({ priceScaleId: 'right', color: colors[index % colors.length] }));
+      }
     });
   }
 
