@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import Base from '../../base';
+import clientDisconnect from '../../client-disconnect';
 
 type ParamRange = { key: string; values: number[] };
 
@@ -26,17 +27,9 @@ export default class AutoParams extends Base {
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
-    clientDisconnected: AbortSignal,
   ): Promise<Bar[][]> {
     const ranges: ParamRange[] = this.buildRanges(config);
-    const benchmarks: MultiBenchmark[] = await this.runWithWorkers(
-      tickers,
-      ranges,
-      strategyModulePath,
-      commission,
-      onProgress,
-      clientDisconnected,
-    );
+    const benchmarks: MultiBenchmark[] = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
 
     const bestBenchmark: MultiBenchmark = benchmarks.reduce((best: MultiBenchmark, benchmark: MultiBenchmark) =>
       benchmark.score > best.score ? benchmark : best,
@@ -70,14 +63,13 @@ export default class AutoParams extends Base {
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
-    clientDisconnected: AbortSignal,
   ): Promise<MultiBenchmark[]> {
     const tickersDir: string = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'auto-params-'));
     const tickersPath: string = path.join(tickersDir, 'tickers.json');
 
     try {
       await fs.promises.writeFile(tickersPath, JSON.stringify(tickers));
-      return await this.evaluateAllCombos(ranges, [tickersPath, strategyModulePath, String(commission)], onProgress, clientDisconnected);
+      return await this.evaluateAllCombos(ranges, [tickersPath, strategyModulePath, String(commission)], onProgress);
     } finally {
       await fs.promises.rm(tickersDir, { recursive: true, force: true });
     }
@@ -87,7 +79,6 @@ export default class AutoParams extends Base {
     ranges: ParamRange[],
     workerArgs: string[],
     onProgress: (steps: number) => void,
-    clientDisconnected: AbortSignal,
   ): Promise<MultiBenchmark[]> {
     const combinations = this.generateCombinations(ranges);
     const firstCombo = combinations.next();
@@ -99,7 +90,7 @@ export default class AutoParams extends Base {
 
     try {
       // Probe a single worker to measure its real memory — every worker loads the same bars.
-      probe = await this.evaluateCombo(probeWorker, firstCombo.value, onProgress, clientDisconnected);
+      probe = await this.evaluateCombo(probeWorker, firstCombo.value, onProgress);
     } finally {
       probeWorker.kill();
     }
@@ -117,7 +108,7 @@ export default class AutoParams extends Base {
 
     try {
       const workerBenchmarks: MultiBenchmark[][] = await Promise.all(
-        workers.map((worker: ChildProcess) => this.evaluateRemainingCombos(worker, combinations, onProgress, clientDisconnected)),
+        workers.map((worker: ChildProcess) => this.evaluateRemainingCombos(worker, combinations, onProgress)),
       );
 
       return [probe.result, ...workerBenchmarks.flat()];
@@ -139,12 +130,11 @@ export default class AutoParams extends Base {
     worker: ChildProcess,
     combinations: Generator<Record<string, number>>,
     onProgress: (steps: number) => void,
-    clientDisconnected: AbortSignal,
   ): Promise<MultiBenchmark[]> {
     const benchmarks: MultiBenchmark[] = [];
 
     for (let combo = combinations.next(); !combo.done; combo = combinations.next()) {
-      const workerResult: AutoParamsWorkerResult = await this.evaluateCombo(worker, combo.value, onProgress, clientDisconnected);
+      const workerResult: AutoParamsWorkerResult = await this.evaluateCombo(worker, combo.value, onProgress);
       benchmarks.push(workerResult.result);
     }
 
@@ -155,8 +145,9 @@ export default class AutoParams extends Base {
     worker: ChildProcess,
     combo: Record<string, number>,
     onProgress: (steps: number) => void,
-    clientDisconnected: AbortSignal,
   ): Promise<AutoParamsWorkerResult> {
+    const clientDisconnected: AbortSignal = clientDisconnect.signal;
+
     return new Promise((resolve, reject) => {
       clientDisconnected.throwIfAborted();
 
@@ -263,6 +254,7 @@ export default class AutoParams extends Base {
       const signalWindow: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
 
       for (let i = 0; i < currentTicker.length; i++) {
+        await clientDisconnect.throwIfDisconnected();
         signalWindow.push(currentTicker[i]);
         await strategyInstance.stepSetSignals(signalWindow, signalState, params);
         onProgress(1);

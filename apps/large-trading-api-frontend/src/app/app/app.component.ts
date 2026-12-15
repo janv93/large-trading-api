@@ -22,7 +22,6 @@ export class AppComponent {
   public readonly isRunning = signal(false);
   public readonly activeConfig = signal(loadChartConfig());
   public readonly isMulti = computed(() => isMultiConfig(this.activeConfig()));
-  public readonly isLiveRunning = computed(() => this.isRunning() && this.activeConfig().live);
   public readonly currentPage = signal(0);
   public readonly totalPages = computed(() => Math.ceil(this.tickers().length / this.pageSize));
 
@@ -32,7 +31,7 @@ export class AppComponent {
   });
 
   protected readonly getTickerKey = getTickerKey;
-  private liveSubscription: Subscription;
+  private runSubscription: Subscription;
   private readonly newestSignalTimes = new WeakMap<Bar[], number>();
 
   constructor(
@@ -63,15 +62,15 @@ export class AppComponent {
     }
   }
 
-  public stopLive(): void {
-    this.liveSubscription.unsubscribe();
+  public stop(): void {
+    this.runSubscription.unsubscribe();
     this.loadingService.hide();
   }
 
   private runBacktest(config: ChartConfig): void {
     this.loadingService.showLoading('Fetching backtest', '/backtest');
 
-    this.httpService
+    this.runSubscription = this.httpService
       .fetchBacktestBars(config)
       .pipe(finalize(() => this.isRunning.set(false)))
       .subscribe({
@@ -95,7 +94,7 @@ export class AppComponent {
   private runLive(config: ChartConfig): void {
     this.loadingService.showLoading('Fetching live', '/live');
 
-    this.liveSubscription = this.httpService
+    this.runSubscription = this.httpService
       .fetchLiveBars(config)
       .pipe(finalize(() => this.isRunning.set(false)))
       .subscribe({

@@ -13,7 +13,6 @@ import { copyChartConfig, normalizeChartConfig } from './chart-config';
 export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly initialConfig = input.required<ChartConfig>();
   public readonly disabled = input(false);
-  public readonly isLiveRunning = input(false);
   public readonly runRequested = output<ChartConfig>();
   public readonly stopRequested = output<void>();
   public readonly strategies = Object.values(Strategy).sort((a: Strategy, b: Strategy) => a.localeCompare(b));

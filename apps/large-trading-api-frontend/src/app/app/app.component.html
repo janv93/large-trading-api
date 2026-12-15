@@ -1,9 +1,8 @@
 <chart-config
   [initialConfig]="activeConfig()"
   [disabled]="isRunning()"
-  [isLiveRunning]="isLiveRunning()"
   (runRequested)="run($event)"
-  (stopRequested)="stopLive()"
+  (stopRequested)="stop()"
 ></chart-config>
 <div class="app-content">
   @if (loadingService.status(); as status) {

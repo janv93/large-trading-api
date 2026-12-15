@@ -124,9 +124,9 @@
     }
   </fieldset>
 
-  @if (isLiveRunning()) {
+  @if (disabled()) {
     <button class="run-button" type="button" (click)="stopRequested.emit()">Stop</button>
   } @else {
-    <button #runButton class="run-button" type="button" [disabled]="disabled() || !canRun" (click)="run()">Run</button>
+    <button #runButton class="run-button" type="button" [disabled]="!canRun" (click)="run()">Run</button>
   }
 </div>

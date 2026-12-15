@@ -1,5 +1,6 @@
 ﻿import mongoose from 'mongoose';
 import Base from '../base';
+import clientDisconnect from '../client-disconnect';
 import { calcStartTime } from '@shared';
 import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
 import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
@@ -16,6 +17,12 @@ import {
 import { DeleteResult } from 'mongodb';
 
 mongoose.set('strictQuery', true);
+
+mongoose.plugin((schema: mongoose.Schema) =>
+  schema.pre('find', function () {
+    this.setOptions({ signal: clientDisconnect.signal });
+  }),
+);
 
 class Database extends Base {
   private bar: mongoose.Model<any>;

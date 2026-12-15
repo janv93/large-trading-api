@@ -1,9 +1,10 @@
 import { Bar, Exchange, getWithinTimeout, sleep } from '@shared';
 import { LiveLatestPrice } from '@interfaces';
-import { Response } from 'express';
+import { once } from 'events';
 import * as path from 'path';
 import { MessageChannel, MessagePort, Worker } from 'worker_threads';
 import Base from '../../base';
+import clientDisconnect from '../../client-disconnect';
 import alpaca from '../../exchanges/alpaca';
 import binance from '../../exchanges/binance';
 import kucoin from '../../exchanges/kucoin';
@@ -18,10 +19,9 @@ export default class Live extends Base {
     strategyConfig: any,
     commission: number,
     onBars: (bars: Bar[]) => void,
-    res: Response,
   ): Promise<void> {
-    if (!tickers.length || res.destroyed || res.writableEnded) return;
-    const clientDisconnected = new Promise<void>((resolve) => res.once('close', resolve));
+    const clientDisconnected: AbortSignal = clientDisconnect.signal;
+    if (!tickers.length || clientDisconnected.aborted) return;
     const stopped = new AbortController();
     const workers: Worker[] = [];
     const busyWorkers = new Set<Worker>();
@@ -51,7 +51,7 @@ export default class Live extends Base {
         this.publishPricesUntilStopped(workersByBar, busyWorkers, stopped.signal),
       );
 
-      await Promise.race([clientDisconnected, workerFailed]);
+      await Promise.race([once(clientDisconnected, 'abort'), workerFailed]);
     } finally {
       stopped.abort();
       await Promise.all(workers.map((worker) => worker.terminate()));

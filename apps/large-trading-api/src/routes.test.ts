@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Bar, Exchange, Timeframe } from '@shared';
 import { EventEmitter } from 'events';
 
+let clientDisconnect: any;
+
 function loadRoutes(binance: object, alpaca: object): any {
   jest.doMock('./exchanges/binance', () => ({ __esModule: true, default: binance }));
   jest.doMock('./exchanges/kucoin', () => ({ __esModule: true, default: {} }));
@@ -11,6 +13,7 @@ function loadRoutes(binance: object, alpaca: object): any {
 
   jest.isolateModules(() => {
     Routes = require('./routes').default;
+    clientDisconnect = require('./client-disconnect').default;
   });
 
   return new Routes();
@@ -68,27 +71,50 @@ describe('routes', () => {
   });
 
   it('stops when the client disconnects while the backtest waits to send bars', async () => {
-    const bar: Bar = {
-      symbol: 'AAPL',
-      exchange: Exchange.Alpaca,
-      timeframe: Timeframe._1Hour,
-      times: { open: 0 },
-      prices: { open: 10, high: 10, low: 10, close: 10 },
-      volume: 100,
-      fundingRate: 0,
-      backtest: { signals: [] },
-    };
-
-    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [bar] };
+    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
+    const clientDisconnected = new AbortController();
 
     const res: EventEmitter = createResponse(() => {
-      setImmediate(() => res.emit('close'));
+      setImmediate(() => clientDisconnected.abort());
       return false;
     });
 
-    await expect(runBacktest(routes, Exchange.Alpaca, 'AAPL', res)).rejects.toMatchObject({ name: 'AbortError' });
+    const backtest: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () =>
+      runBacktest(routes, Exchange.Alpaca, 'AAPL', res),
+    );
+    await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('stops the strategy in the middle of its bars when the client disconnects', async () => {
+    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0), createBar(1), createBar(2)] };
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const routes = loadRoutes({}, alpaca);
+    const clientDisconnected = new AbortController();
+
+    const stepSetSignals = jest.fn((_bars: Bar[], _state: any, _config: any): void => {
+      clientDisconnected.abort();
+    });
+
+    routes.strategies.test = { stepSetSignals };
+
+    const backtest: Promise<void> = clientDisconnect.run(clientDisconnected.signal, () => runBacktest(routes, Exchange.Alpaca, 'AAPL'));
+    await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
+    expect(stepSetSignals).toHaveBeenCalledTimes(1);
   });
 });
+
+function createBar(openTime: number): Bar {
+  return {
+    symbol: 'AAPL',
+    exchange: Exchange.Alpaca,
+    timeframe: Timeframe._1Hour,
+    times: { open: openTime },
+    prices: { open: 10, high: 10, low: 10, close: 10 },
+    volume: 100,
+    fundingRate: 0,
+    backtest: { signals: [] },
+  };
+}

@@ -1,3 +1,4 @@
+import clientDisconnect from './client-disconnect';
 import Logger from './logger';
 
 export default class Base {
@@ -15,7 +16,7 @@ export default class Base {
   }
 
   protected logErr(...args: any[]): void {
-    this.logger.logErr(...args, this.constructor.name);
+    if (!clientDisconnect.signal.aborted) this.logger.logErr(...args, this.constructor.name);
   }
 
   protected logProgress(percent: number): void {

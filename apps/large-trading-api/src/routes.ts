@@ -8,6 +8,7 @@ import AutoParams from './backtesting/auto-params/auto-params';
 import Backtester from './backtesting/backtester/backtester';
 import Live from './backtesting/live/live';
 import Base from './base';
+import clientDisconnect from './client-disconnect';
 import alpaca from './exchanges/alpaca';
 import binance from './exchanges/binance';
 import kucoin from './exchanges/kucoin';
@@ -34,22 +35,20 @@ export default class Routes extends Base {
     res.setHeader('Transfer-Encoding', 'chunked');
     req.headers['accept-encoding'] = 'identity'; // disable gzip for this streaming response
     const heartbeat = setInterval(() => res.write('\n'), 20_000); // Keep the connection alive during long processing to prevent idle timeouts (~60s in Chrome/OS)
-    const clientDisconnected = new AbortController();
-    res.once('close', () => clientDisconnected.abort());
 
     try {
       const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, false, symbols, rank);
       let tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times);
 
       this.startProgress(this.countSteps(tickers, strategy));
-      tickers = await this.handleStrategies(tickers, strategy, commission, clientDisconnected.signal);
+      tickers = await this.handleStrategies(tickers, strategy, commission);
 
       for (let i = 0; i < tickers.length; i++) {
         const bars: Bar[] = tickers[i];
         (tickers[i] as any) = null; // free memory as frontend allocates it
 
-        this.backtestTicker(bars, commission);
-        await this.streamBars(bars, res, clientDisconnected.signal);
+        await this.backtestTicker(bars, commission);
+        await this.streamBars(bars, res);
       }
 
       this.log(`Run finished in ${formatDuration(Date.now() - startTime)}`);
@@ -75,7 +74,7 @@ export default class Routes extends Base {
         if (!res.writableEnded) res.write(JSON.stringify(bars) + '\n');
       };
 
-      await this.live.run(tickers, this.strategyModulePaths[strategy.strategy], strategy.config, commission, onBars, res);
+      await this.live.run(tickers, this.strategyModulePaths[strategy.strategy], strategy.config, commission, onBars);
     } finally {
       clearInterval(heartbeat);
     }
@@ -132,7 +131,7 @@ export default class Routes extends Base {
     return signalSteps + bars;
   }
 
-  private async handleStrategies(tickers: Bar[][], strategy: any, commission: number, clientDisconnected: AbortSignal): Promise<Bar[][]> {
+  private async handleStrategies(tickers: Bar[][], strategy: any, commission: number): Promise<Bar[][]> {
     if (strategy.autoParams) {
       tickers = await this.autoParams.handleStrategy(
         tickers,
@@ -141,7 +140,6 @@ export default class Routes extends Base {
         this.strategyModulePaths[strategy.strategy],
         commission,
         (steps: number) => this.addProgress(steps),
-        clientDisconnected,
       );
     } else {
       await Promise.all(tickers.map((bars: Bar[]) => this.handleStrategy(bars, strategy.strategy, strategy.config)));
@@ -150,21 +148,22 @@ export default class Routes extends Base {
     return tickers;
   }
 
-  private backtestTicker(bars: Bar[], commission: number): void {
+  private async backtestTicker(bars: Bar[], commission: number): Promise<void> {
     const state: BacktesterState = {};
     const window: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
 
     for (const bar of bars) {
+      await clientDisconnect.throwIfDisconnected();
       window.push(bar);
       this.backtester.stepCalcBacktestPerformance(window, state, commission);
       this.addProgress(1);
     }
   }
 
-  private async streamBars(bars: Bar[], res: Response, clientDisconnected: AbortSignal): Promise<void> {
+  private async streamBars(bars: Bar[], res: Response): Promise<void> {
     const line: string = JSON.stringify(bars) + '\n';
     const isDrained: boolean = res.write(line);
-    if (!isDrained) await once(res, 'drain', { signal: clientDisconnected });
+    if (!isDrained) await once(res, 'drain', { signal: clientDisconnect.signal });
   }
 
   private async handleStrategy(bars: Bar[], strategy: Strategy, config: any): Promise<void> {
@@ -179,6 +178,7 @@ export default class Routes extends Base {
     const window: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
 
     for (let i = 0; i < bars.length; i++) {
+      await clientDisconnect.throwIfDisconnected();
       window.push(bars[i]);
       await strategyInstance.stepSetSignals(window, state, config);
       this.addProgress(1);

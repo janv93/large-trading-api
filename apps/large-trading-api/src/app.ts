@@ -1,4 +1,4 @@
-﻿import axios, { AxiosResponse } from 'axios';
+﻿import axios, { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import compression from 'compression';
 import config from 'config';
 import 'dotenv/config';
@@ -6,6 +6,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import { Server } from 'http';
 import { AddressInfo } from 'net';
 import Base from './base';
+import clientDisconnect from './client-disconnect';
 import database from './data/database';
 import alpaca from './exchanges/alpaca';
 import Routes from './routes';
@@ -54,6 +55,8 @@ class App extends Base {
       res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
       next();
     });
+
+    axios.interceptors.request.use((requestConfig: InternalAxiosRequestConfig) => ({ ...requestConfig, signal: clientDisconnect.signal }));
   }
 
   private route(): void {
@@ -74,13 +77,19 @@ class App extends Base {
   private handle(fn: (req: Request, res: Response) => void | Promise<void>) {
     return async (req: Request, res: Response): Promise<void> => {
       this.log(req.originalUrl);
+      const clientDisconnected = new AbortController();
+      res.once('close', () => clientDisconnected.abort());
 
       try {
-        await fn(req, res);
+        await clientDisconnect.run(clientDisconnected.signal, () => fn(req, res));
       } catch (err) {
-        const origin = err instanceof Error ? err.stack?.split('\n')[1]?.trim() : undefined;
-        this.log(`Error on ${req.originalUrl}: ${err}${origin ? ` (${origin})` : ''}`);
-        res.write(JSON.stringify({ error: this.getErrorMessage(err) }) + '\n');
+        if (clientDisconnected.signal.aborted) {
+          this.log(`Stopped ${req.originalUrl}`);
+        } else {
+          const origin = err instanceof Error ? err.stack?.split('\n')[1]?.trim() : undefined;
+          this.log(`Error on ${req.originalUrl}: ${err}${origin ? ` (${origin})` : ''}`);
+          res.write(JSON.stringify({ error: this.getErrorMessage(err) }) + '\n');
+        }
       } finally {
         res.end();
       }
