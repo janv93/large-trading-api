@@ -113,8 +113,7 @@ export default abstract class TrendLineBase extends Base {
 
   protected removeTrendLine(bars: Bar[], trendLine: TrendLine): void {
     const chart = bars[trendLine.startIndex]?.chart;
-    if (!chart?.trendLines) return;
-    chart.trendLines = chart.trendLines.filter((existing) => !this.isSameTrendLine(existing, trendLine));
+    if (chart?.trendLines) chart.trendLines = chart.trendLines.filter((existing) => !this.isSameTrendLine(existing, trendLine));
   }
 
   protected updatePendingTrendLines(bars: Bar[], state: TrendLineStepState | TrendLinesFromPivotPointsStepState, lastIndex: number): void {
