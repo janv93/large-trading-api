@@ -245,9 +245,11 @@ export function calcTickerMetrics(bars: Bar[]): TickerMetrics {
 function calcSharpe(changes: number[]): number {
   const averageChange: number = calcAverage(changes);
   const variance: number = calcAverage(changes.map((change: number) => (change - averageChange) ** 2));
-  if (variance === 0) return 0;
+  const deviation: number = Math.sqrt(variance);
+  const isWithoutNoise: boolean = deviation <= Math.abs(averageChange) * 1e-9;
+  if (isWithoutNoise) return 0;
 
-  return averageChange / Math.sqrt(variance);
+  return averageChange / deviation;
 }
 
 export function calcScore(tickers: Bar[][]): number {
@@ -256,14 +258,16 @@ export function calcScore(tickers: Bar[][]): number {
   if (totalWeight === 0) return 0;
 
   // less signals = less weight
-  const profitableWeight: number = metrics.reduce((sum, m) => sum + (m.sqrtProfit > 0 ? Math.sqrt(m.signalCount) : 0), 0);
-  const avgProfitableSharpe: number =
-    profitableWeight === 0
-      ? 0
-      : metrics.reduce((sum, m) => sum + (m.sqrtProfit > 0 ? m.sharpe * Math.sqrt(m.signalCount) : 0), 0) / profitableWeight;
   const avgSqrtProfit: number = metrics.reduce((sum, m) => sum + m.sqrtProfit * Math.sqrt(m.signalCount), 0) / totalWeight;
-  const profitableRatio: number = profitableWeight / totalWeight;
-  return avgSqrtProfit * profitableRatio * avgProfitableSharpe;
+  const direction: number = avgSqrtProfit < 0 ? -1 : 1;
+  const sameDirectionWeight: number = metrics.reduce((sum, m) => sum + (m.sqrtProfit * direction > 0 ? Math.sqrt(m.signalCount) : 0), 0);
+  const avgSameDirectionSharpe: number =
+    sameDirectionWeight === 0
+      ? 0
+      : metrics.reduce((sum, m) => sum + (m.sqrtProfit * direction > 0 ? m.sharpe * direction * Math.sqrt(m.signalCount) : 0), 0) /
+        sameDirectionWeight;
+  const sameDirectionRatio: number = sameDirectionWeight / totalWeight;
+  return avgSqrtProfit * sameDirectionRatio * avgSameDirectionSharpe;
 }
 
 export function formatDuration(ms: number): string {

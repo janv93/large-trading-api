@@ -11,7 +11,6 @@ const breakEvenStart: number[] = createCurve(0, 0.01, 999);
 const breakEven: number[] = [...breakEvenStart, -breakEvenStart.reduce((sum: number, profitChange: number) => sum + profitChange, 0)];
 
 const profitableCurves: Record<string, number[]> = {
-  'equal steps staircase $1': Array.from({ length: 10 }, () => [0.1, 0, 0, 0, 0]).flat(),
   'steady rise $2': createCurve(2, 0.02),
   'steady rise $1': steadyWinner,
   'accelerating rise $1': createNoise(1000).map((noiseValue: number, index: number) => index * (2 / 999000) + noiseValue * 0.01),
@@ -25,12 +24,11 @@ const profitableCurves: Record<string, number[]> = {
   'very choppy rise $1': veryChoppyWinner,
 };
 
-const unprofitableCurves: Record<string, number[]> = {
-  'break even': breakEven,
+const losingCurves: Record<string, number[]> = {
+  'steady rise then crash into a loss': [...createCurve(0.99, 0.01, 999), -2],
+  'choppy loss $1': choppyLoser,
   'steady loss $1': steadyLoser,
   'steady loss $10': steadyLoser.map((profitChange: number) => profitChange * 10),
-  'choppy loss $1': choppyLoser,
-  'steady rise then crash into a loss': [...createCurve(0.99, 0.01, 999), -2],
 };
 
 const combos: Record<string, Bar[][]> = {
@@ -63,7 +61,6 @@ const combos: Record<string, Bar[][]> = {
     steadyLoser,
   ].map((curve: number[]) => createTicker(curve)),
   '2 steady winners and 2 losers': [steadyWinner, steadyWinner, steadyLoser, steadyLoser].map((curve: number[]) => createTicker(curve)),
-  '4 losers': [steadyLoser, steadyLoser, steadyLoser, steadyLoser].map((curve: number[]) => createTicker(curve)),
   '3 steady winners and 1 big loser $10': [
     steadyWinner,
     steadyWinner,
@@ -71,6 +68,7 @@ const combos: Record<string, Bar[][]> = {
     steadyLoser.map((profitChange: number) => profitChange * 10),
   ].map((curve: number[]) => createTicker(curve)),
   '1 steady winner and 3 losers': [steadyWinner, steadyLoser, steadyLoser, steadyLoser].map((curve: number[]) => createTicker(curve)),
+  '4 losers': [steadyLoser, steadyLoser, steadyLoser, steadyLoser].map((curve: number[]) => createTicker(curve)),
 };
 
 describe('calcScore', () => {
@@ -80,8 +78,14 @@ describe('calcScore', () => {
     expect(ranking).toEqual(Object.keys(profitableCurves));
   });
 
-  it.each(Object.entries(unprofitableCurves))('scores the curve "%s" as 0', (_name: string, curve: number[]) => {
-    expect(calcScore([createTicker(curve)])).toBeCloseTo(0, 10);
+  it.each(Object.entries(losingCurves))('scores the curve "%s" below 0', (_name: string, curve: number[]) => {
+    expect(calcScore([createTicker(curve)])).toBeLessThan(0);
+  });
+
+  it('ranks losing curves', () => {
+    const scores: [string, number][] = Object.entries(losingCurves).map(([name, curve]) => [name, calcScore([createTicker(curve)])]);
+    const ranking: string[] = getRanking(scores);
+    expect(ranking).toEqual(Object.keys(losingCurves));
   });
 
   it('ranks combos of several tickers', () => {
@@ -124,6 +128,11 @@ describe('calcScore', () => {
     expect(calcScore([createTicker([0.5])])).toBe(0);
   });
 
+  it('is 0 for a profitable ticker whose profit rises in equal steps', () => {
+    const equalStepsStaircase: number[] = Array.from({ length: 10 }, () => [0.1, 0, 0, 0, 0]).flat();
+    expect(calcScore([createTicker(equalStepsStaircase)])).toBe(0);
+  });
+
   it('is 0 for a ticker that trades but ends without profit', () => {
     expect(calcScore([createTicker(breakEven)])).toBeCloseTo(0, 10);
   });
@@ -160,16 +169,35 @@ describe('calcScore', () => {
     expect(calcScore([createTicker(steadyWinner), createTicker(steadyLoser), createTicker(steadyLoser)])).toBeLessThan(0);
   });
 
-  it('is 0 when no ticker is profitable, however large the losses are', () => {
+  it('ranks a larger loss below a smaller one when no ticker is profitable', () => {
     const largeLoser: number[] = steadyLoser.map((profitChange: number) => profitChange * 10);
-    expect(calcScore([createTicker(steadyLoser)])).toBeCloseTo(0, 10);
-    expect(calcScore([createTicker(largeLoser)])).toBeCloseTo(0, 10);
+    expect(calcScore([createTicker(largeLoser)])).toBeLessThan(calcScore([createTicker(steadyLoser)]));
   });
 
-  it('ranks a combo without profitable tickers above a losing combo with some', () => {
-    const onlyLosers: number = calcScore([createTicker(steadyLoser), createTicker(steadyLoser)]);
-    const someWinners: number = calcScore([createTicker(steadyWinner), createTicker(steadyLoser), createTicker(steadyLoser)]);
-    expect(onlyLosers).toBeGreaterThan(someWinners);
+  it('ranks a choppy loss above a steady one of the same size', () => {
+    expect(calcScore([createTicker(choppyLoser)])).toBeGreaterThan(calcScore([createTicker(steadyLoser)]));
+  });
+
+  it('ranks the same average loss lower when more tickers lose', () => {
+    const fourTimesLoser: number[] = steadyLoser.map((profitChange: number) => profitChange * 4);
+    const twoLosers: number = calcScore([steadyLoser, steadyLoser, breakEven, breakEven].map((curve: number[]) => createTicker(curve)));
+    const oneLoser: number = calcScore([fourTimesLoser, breakEven, breakEven, breakEven].map((curve: number[]) => createTicker(curve)));
+    expect(twoLosers).toBeLessThan(oneLoser);
+  });
+
+  it('ignores how choppy the curves of profitable tickers in a losing combo are', () => {
+    const withSteadyWinner: number = calcScore([createTicker(steadyWinner), createTicker(steadyLoser), createTicker(steadyLoser)]);
+    const withChoppyWinner: number = calcScore([createTicker(veryChoppyWinner), createTicker(steadyLoser), createTicker(steadyLoser)]);
+    expect(withSteadyWinner).toBeCloseTo(withChoppyWinner, 10);
+  });
+
+  it('scores a losing combo as the negative of its mirrored profitable combo', () => {
+    const losingCombo: number[][] = [steadyWinner, veryChoppyWinner, steadyLoser, choppyLoser, choppyLoser];
+    const mirroredCombo: number[][] = losingCombo.map((curve: number[]) => curve.map((profitChange: number) => -profitChange));
+    const losingScore: number = calcScore(losingCombo.map((curve: number[]) => createTicker(curve)));
+    const mirroredScore: number = calcScore(mirroredCombo.map((curve: number[]) => createTicker(curve)));
+    expect(losingScore).toBeLessThan(0);
+    expect(losingScore).toBeCloseTo(-mirroredScore, 10);
   });
 });
 
