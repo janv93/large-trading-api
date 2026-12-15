@@ -162,7 +162,7 @@ export interface TrailingStopLoss {
 
 export interface TickerMetrics {
   sqrtProfit: number;
-  maxDrawdownRatio: number;
+  sharpe: number;
   signalCount: number;
 }
 

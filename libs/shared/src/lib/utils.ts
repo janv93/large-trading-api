@@ -224,23 +224,28 @@ export function findBarIndex(bars: Bar[], openTime: number): number {
 }
 
 export function calcTickerMetrics(bars: Bar[]): TickerMetrics {
-  let peak = 0;
-  let maxDrawdown = 0;
+  const profitChanges: number[] = [];
+  let previousProfit = 0;
   let signalCount = 0;
 
   for (const bar of bars) {
     const profit = bar.backtest.profitWithCosts ?? 0;
-    if (profit > peak) peak = profit;
-    const drawdown = peak - profit;
-    if (drawdown > maxDrawdown) maxDrawdown = drawdown;
+    profitChanges.push(profit - previousProfit);
+    previousProfit = profit;
     signalCount += bar.backtest.signals?.length ?? 0;
   }
 
   const rawProfit = bars.at(-1)?.backtest.profitWithCosts ?? 0;
   const sign = rawProfit >= 0 ? 1 : -1;
   const sqrtProfit = rawProfit === 0 ? 0 : sign * Math.sqrt(Math.abs(rawProfit));
-  const maxDrawdownRatio = peak <= 0 ? 1 : Math.min(maxDrawdown / peak, 1);
-  return { sqrtProfit, maxDrawdownRatio, signalCount };
+  const sharpe: number = calcSharpe(profitChanges);
+  return { sqrtProfit, sharpe, signalCount };
+}
+
+function calcSharpe(changes: number[]): number {
+  const averageChange: number = calcAverage(changes);
+  const variance: number = calcAverage(changes.map((change: number) => (change - averageChange) ** 2));
+  return averageChange / Math.sqrt(variance);
 }
 
 export function calcScore(tickers: Bar[][]): number {
@@ -250,10 +255,14 @@ export function calcScore(tickers: Bar[][]): number {
   const totalWeight = metrics.reduce((sum, m) => sum + Math.sqrt(m.signalCount), 0);
 
   // less signals = less weight
-  const avgMaxDrawdownRatio: number = metrics.reduce((sum, m) => sum + m.maxDrawdownRatio * Math.sqrt(m.signalCount), 0) / totalWeight;
+  const profitableWeight: number = metrics.reduce((sum, m) => sum + (m.sqrtProfit > 0 ? Math.sqrt(m.signalCount) : 0), 0);
+  const avgProfitableSharpe: number =
+    profitableWeight === 0
+      ? 0
+      : metrics.reduce((sum, m) => sum + (m.sqrtProfit > 0 ? m.sharpe * Math.sqrt(m.signalCount) : 0), 0) / profitableWeight;
   const avgSqrtProfit: number = metrics.reduce((sum, m) => sum + m.sqrtProfit * Math.sqrt(m.signalCount), 0) / totalWeight;
-  const profitableRatio: number = metrics.reduce((sum, m) => sum + (m.sqrtProfit > 0 ? Math.sqrt(m.signalCount) : 0), 0) / totalWeight;
-  return avgSqrtProfit * profitableRatio * (1 - avgMaxDrawdownRatio);
+  const profitableRatio: number = profitableWeight / totalWeight;
+  return avgSqrtProfit * profitableRatio * avgProfitableSharpe;
 }
 
 export function formatDuration(ms: number): string {
