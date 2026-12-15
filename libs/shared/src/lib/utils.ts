@@ -171,8 +171,21 @@ export function isBarOutdated(timeframe: Timeframe, lastOpen: number, lastFetch?
   }
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise<void>((r) => setTimeout(r, ms));
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 export async function getWithinTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {

@@ -2,6 +2,7 @@ import { sleep } from '@shared';
 import { RateLimitBudgetReport } from '@interfaces';
 import { AxiosResponse } from 'axios';
 import { EventEmitter, once } from 'events';
+import clientDisconnect from '../client-disconnect';
 
 export default class RateLimiter {
   private budgetReports: RateLimitBudgetReport[] = [];
@@ -21,14 +22,16 @@ export default class RateLimiter {
     while (!this.canSend(weight)) {
       this.waitingRequestCount++;
 
-      if (this.isBudgetKnown()) {
-        this.notifyWait();
-        await this.waitForBudgetReset();
-      } else {
-        await this.waitForBudgetReport();
+      try {
+        if (this.isBudgetKnown()) {
+          this.notifyWait();
+          await this.waitForBudgetReset();
+        } else {
+          await this.waitForBudgetReport();
+        }
+      } finally {
+        this.waitingRequestCount--;
       }
-
-      this.waitingRequestCount--;
     }
 
     this.runningWeight += weight;
@@ -59,11 +62,11 @@ export default class RateLimiter {
   }
 
   private async waitForBudgetReset(): Promise<void> {
-    await sleep(this.getNextResetTime() - Date.now());
+    await sleep(this.getNextResetTime() - Date.now(), clientDisconnect.signal);
   }
 
   private async waitForBudgetReport(): Promise<void> {
-    await once(this.requestEvents, 'finished');
+    await once(this.requestEvents, 'finished', { signal: clientDisconnect.signal });
   }
 
   private canSend(weight: number): boolean {

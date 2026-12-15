@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RateLimitBudgetReport } from '@interfaces';
 import { AxiosResponse } from 'axios';
+import clientDisconnect from '../client-disconnect';
 import RateLimiter from './rate-limiter';
 
 function createRandom(seed: number): () => number {
@@ -228,5 +229,34 @@ describe('rate limiter', () => {
 
     expect(exchange.getSentCount()).toBe(4);
     expect(onWait).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops waiting for the reset when the client disconnects and notifies the next wait again', async () => {
+    const exchange = createManualExchange();
+    const onWait = jest.fn();
+    const rateLimiter = new RateLimiter(getBudgetReport, onWait);
+    const clientDisconnected = new AbortController();
+    rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(0, { remaining: 0, resetIn: 1000 });
+    await jest.advanceTimersByTimeAsync(0);
+    const stoppedRequest: Promise<AxiosResponse> = clientDisconnect.run(clientDisconnected.signal, () =>
+      rateLimiter.send(1, exchange.send),
+    );
+    await jest.advanceTimersByTimeAsync(0);
+    clientDisconnected.abort();
+
+    await expect(stoppedRequest).rejects.toMatchObject({ name: 'AbortError' });
+    expect(exchange.getSentCount()).toBe(1);
+
+    await jest.advanceTimersByTimeAsync(1000);
+    rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(1, { remaining: 0, resetIn: 1000 });
+    await jest.advanceTimersByTimeAsync(0);
+    rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(onWait).toHaveBeenCalledTimes(2);
   });
 });
