@@ -1,5 +1,6 @@
 ﻿import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe, countBars, formatDuration } from '@shared';
 import { BacktesterState } from '@interfaces';
+import { once } from 'events';
 import { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -33,6 +34,8 @@ export default class Routes extends Base {
     res.setHeader('Transfer-Encoding', 'chunked');
     req.headers['accept-encoding'] = 'identity'; // disable gzip for this streaming response
     const heartbeat = setInterval(() => res.write('\n'), 20_000); // Keep the connection alive during long processing to prevent idle timeouts (~60s in Chrome/OS)
+    const clientDisconnected = new AbortController();
+    res.once('close', () => clientDisconnected.abort());
 
     try {
       const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, false, symbols, rank);
@@ -46,7 +49,7 @@ export default class Routes extends Base {
         (tickers[i] as any) = null; // free memory as frontend allocates it
 
         this.backtestTicker(bars, commission);
-        await this.streamBars(bars, res);
+        await this.streamBars(bars, res, clientDisconnected.signal);
       }
 
       this.log(`Run finished in ${formatDuration(Date.now() - startTime)}`);
@@ -157,24 +160,10 @@ export default class Routes extends Base {
     }
   }
 
-  private async streamBars(bars: Bar[], res: Response): Promise<void> {
+  private async streamBars(bars: Bar[], res: Response, clientDisconnected: AbortSignal): Promise<void> {
     const line: string = JSON.stringify(bars) + '\n';
-    const drained: boolean = res.write(line);
-    if (drained) return;
-
-    await new Promise<void>((resolve, reject) => {
-      const onDrain = () => {
-        res.removeListener('error', onError);
-        resolve();
-      };
-      const onError = (err: Error) => {
-        res.removeListener('drain', onDrain);
-        reject(err);
-      };
-
-      res.once('drain', onDrain);
-      res.once('error', onError);
-    });
+    const isDrained: boolean = res.write(line);
+    if (!isDrained) await once(res, 'drain', { signal: clientDisconnected });
   }
 
   private async handleStrategy(bars: Bar[], strategy: Strategy, config: any): Promise<void> {
