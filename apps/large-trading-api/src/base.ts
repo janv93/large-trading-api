@@ -19,8 +19,7 @@ export default class Base {
   }
 
   protected logProgress(percent: number): void {
-    if (this.silent) return;
-    logger.logProgress(percent, this.constructor.name);
+    if (!this.silent) logger.logProgress(percent, this.constructor.name);
   }
 
   /** every phase counts one step per bar it walks, so no phase needs a weight of its own */
