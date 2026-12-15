@@ -58,7 +58,7 @@ export default class AutoParams extends Base {
       const paramsText: string = Object.entries(benchmark.params)
         .map(([key, value]) => `${key}=${value}`)
         .join(' ');
-      this.log(paramsText, 'score:', Math.round(benchmark.score * 1000) / 1000);
+      this.log(paramsText, 'score:', Number(benchmark.score.toPrecision(3)));
     });
 
     this.log();
