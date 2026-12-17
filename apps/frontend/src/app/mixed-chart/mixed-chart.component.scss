@@ -79,13 +79,6 @@ $muted-text-color: #a6a6a6;
       color: $muted-text-color;
       font-size: 13px;
     }
-
-    .legend-time {
-      padding-top: 2px;
-      color: #ccc;
-      font-size: 13px;
-      white-space: pre;
-    }
   }
 
   .legend-right {
@@ -200,14 +193,6 @@ $muted-text-color: #a6a6a6;
         &:nth-child(n + 5) {
           border-top: 1px solid rgba(255, 255, 255, 0.07);
         }
-
-        &:last-child {
-          display: flex;
-          grid-column: 1 / -1;
-          align-items: center;
-          gap: 8px;
-          border-left: 0;
-        }
       }
 
       .legend-key {
@@ -216,17 +201,9 @@ $muted-text-color: #a6a6a6;
         line-height: 11px;
       }
 
-      .legend-unit,
-      .legend-time {
-        font-size: 11px;
-      }
-
       .legend-unit {
+        font-size: 11px;
         line-height: 1;
-      }
-
-      .legend-time {
-        padding-top: 0;
       }
     }
 

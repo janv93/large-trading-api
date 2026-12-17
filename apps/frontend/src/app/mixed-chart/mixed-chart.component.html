@@ -28,6 +28,10 @@
           <div [ngClass]="candleColorClass">{{ ohlc.close }}</div>
         </div>
         <div class="legend-cell">
+          <div class="legend-key">index</div>
+          <div>{{ currentIndex() }}</div>
+        </div>
+        <div class="legend-cell">
           <div class="legend-key">profit</div>
           <div>
             <span [ngClass]="getProfitColorClass(currentProfit())">{{ currentProfit() | number: '1.2-2' }}</span>
@@ -49,10 +53,6 @@
             <div>{{ indicator.value }}</div>
           </div>
         }
-        <div class="legend-cell">
-          <div class="legend-key">index {{ currentIndex() }}</div>
-          <div class="legend-time">{{ formatLegendTime(ohlc.time) }}</div>
-        </div>
       </div>
     }
     @if (crosshairPrice(); as priceLabel) {

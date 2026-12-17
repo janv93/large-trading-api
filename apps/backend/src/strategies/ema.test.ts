@@ -64,15 +64,7 @@ describe('EMA strategy', () => {
     const params = { periodEntry: 1, periodExit: 2 };
     const bars: Bar[] = [];
     const prices: number[] = [100, 102, 104, 101, 99, 103, 98];
-    const expected: Signal[][] = [
-      [],
-      [],
-      [],
-      [Signal.ExitAll, Signal.Sell],
-      [],
-      [Signal.ExitAll, Signal.ExitAll, Signal.Buy],
-      [Signal.ExitAll, Signal.ExitAll, Signal.Sell],
-    ];
+    const expected: Signal[][] = [[], [], [], [Signal.Sell], [], [Signal.ExitAll, Signal.Buy], [Signal.ExitAll, Signal.Sell]];
 
     prices.forEach((price, index) => {
       state.barDone = false;

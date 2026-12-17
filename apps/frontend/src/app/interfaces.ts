@@ -53,6 +53,53 @@ export interface ChartRenderedCompactCircle {
   color: string;
 }
 
+export interface ChartRenderedSignalMarker {
+  x: number;
+  barEdgeY: number;
+  marker: ChartSignalMarker;
+  isHighlighted: boolean;
+}
+
+export interface ChartSignalMarkerBox {
+  marker: ChartSignalMarker;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  labelWidth: number;
+}
+
+export interface ChartSignalMarker {
+  id: string;
+  time: number;
+  barEdgePrice: number;
+  isBelowBar: boolean;
+  stackIndex: number;
+  label: string;
+  sizeText?: string;
+  color: string;
+  entrySignalMarkerIds: string[];
+  exitSignalMarkerIds: string[];
+}
+
+export interface ChartSignalPriceLine {
+  time: number;
+  price: number;
+  colors: string[];
+  signalMarkerIds: string[];
+}
+
+export interface ChartRenderedSignalPriceLine {
+  x: number;
+  y: number;
+  colors: string[];
+  isHighlighted: boolean;
+}
+
+export interface ChartTimedItem {
+  time: number;
+}
+
 export interface ChartTrendLineSegment {
   startTime: number;
   startValue: number;

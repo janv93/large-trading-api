@@ -1,15 +1,7 @@
-import {
-  ISeriesPrimitive,
-  ISeriesApi,
-  IChartApiBase,
-  IPrimitivePaneView,
-  IPrimitivePaneRenderer,
-  PrimitivePaneViewZOrder,
-  SeriesAttachedParameter,
-  SeriesType,
-  Time,
-} from 'lightweight-charts';
+import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder, Time } from 'lightweight-charts';
 import { ChartCompactCircleMarker, ChartRenderedCompactCircle } from '@interfaces';
+import { getVisibleItems } from '../visible-items';
+import { SeriesPrimitive } from './series-primitive';
 
 class CompactCirclePaneRenderer implements IPrimitivePaneRenderer {
   constructor(private readonly circles: ChartRenderedCompactCircle[]) {}
@@ -65,24 +57,9 @@ class CompactCirclePaneView implements IPrimitivePaneView {
   }
 }
 
-export class CompactCirclePrimitive implements ISeriesPrimitive<Time> {
-  private chart: IChartApiBase<Time> | null = null;
-  private series: ISeriesApi<SeriesType, Time> | null = null;
-  private requestUpdate: (() => void) | null = null;
+export class CompactCirclePrimitive extends SeriesPrimitive {
   private paneView = new CompactCirclePaneView();
   private markers: ChartCompactCircleMarker[] = [];
-
-  public attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
-    this.chart = param.chart;
-    this.series = param.series;
-    this.requestUpdate = param.requestUpdate;
-  }
-
-  public detached(): void {
-    this.chart = null;
-    this.series = null;
-    this.requestUpdate = null;
-  }
 
   public setMarkers(markers: ChartCompactCircleMarker[]): void {
     this.markers = markers;
@@ -92,13 +69,9 @@ export class CompactCirclePrimitive implements ISeriesPrimitive<Time> {
   public updateAllViews(): void {
     if (!this.chart || !this.series) return;
     const timeScale = this.chart.timeScale();
-    const visibleRange = timeScale.getVisibleRange() as { from: number; to: number } | null;
-    const startIndex: number = visibleRange ? this.getFirstMarkerIndexFrom(visibleRange.from) : 0;
     const circles: ChartRenderedCompactCircle[] = [];
 
-    for (let index = startIndex; index < this.markers.length; index++) {
-      const marker: ChartCompactCircleMarker = this.markers[index];
-      if (visibleRange && marker.time > visibleRange.to) break;
+    for (const marker of getVisibleItems(this.markers, timeScale.getVisibleRange())) {
       const x = timeScale.timeToCoordinate(marker.time as Time);
       const y = this.series.priceToCoordinate(marker.price);
       if (x !== null && y !== null) circles.push({ x, y, isBelowBar: marker.isBelowBar, color: marker.color });
@@ -109,22 +82,5 @@ export class CompactCirclePrimitive implements ISeriesPrimitive<Time> {
 
   public paneViews(): readonly IPrimitivePaneView[] {
     return [this.paneView];
-  }
-
-  private getFirstMarkerIndexFrom(time: number): number {
-    let lowIndex: number = 0;
-    let highIndex: number = this.markers.length - 1;
-
-    while (lowIndex <= highIndex) {
-      const middleIndex: number = (lowIndex + highIndex) >> 1;
-
-      if (this.markers[middleIndex].time < time) {
-        lowIndex = middleIndex + 1;
-      } else {
-        highIndex = middleIndex - 1;
-      }
-    }
-
-    return lowIndex;
   }
 }

@@ -94,10 +94,6 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     this.chart.remove();
   }
 
-  public formatLegendTime(time: Time): string {
-    return formatBarTime(time as UTCTimestamp, this.config().timeframe);
-  }
-
   public getProfitColorClass(profit: number): string {
     if (profit > 0) return 'green';
     if (profit < 0) return 'red';
@@ -279,10 +275,10 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
   private handleCrosshairMove(param: MouseEventParams<Time>): void {
     const hoveredBar: Bar | undefined = param.logical === undefined ? undefined : this.bars()[param.logical];
-    this.indicatorSeries.setHoveredSeries(param.hoveredSeries);
+    this.indicatorSeries.setHoveredSeries(this.markersCharting.isOnSignalMarker(param.point) ? undefined : param.hoveredSeries);
     this.updateLegend(param);
     if (this.isMulti()) this.updateCrosshairPrice(param);
-    if (hoveredBar) this.markersCharting.highlightEntrySignals(hoveredBar, this.bars());
+    this.markersCharting.highlightSignals(hoveredBar, param.point);
     if (this.showCharting()) this.markersCharting.highlightTrendLines(param);
   }
 

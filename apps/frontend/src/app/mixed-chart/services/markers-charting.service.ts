@@ -6,6 +6,7 @@ import {
   PivotPoint,
   PivotPointSide,
   Signal,
+  SignalReference,
   TrendLine,
   TrendLinePosition,
 } from '@shared';
@@ -16,24 +17,31 @@ import {
   ISeriesApi,
   ISeriesMarkersPluginApi,
   MouseEventParams,
+  Point,
   SeriesMarker,
   Time,
   UTCTimestamp,
 } from 'lightweight-charts';
-import { ChartCompactCircleMarker, ChartTrendLineSegment } from '@interfaces';
+import { ChartCompactCircleMarker, ChartSignalMarker, ChartSignalPriceLine, ChartTrendLineSegment } from '@interfaces';
 import { getBarTime } from '../chart-time';
 import { CompactCirclePrimitive } from '../primitives/compact-circle-primitive';
+import { SignalMarkersPrimitive } from '../primitives/signal-markers-primitive';
+import { SignalPriceLinesPrimitive } from '../primitives/signal-price-lines-primitive';
 import { TrendLinesPrimitive } from '../primitives/trend-lines-primitive';
+import { getVisibleItems } from '../visible-items';
 
 export class MarkersChartingService {
   private readonly seriesMarkersPlugin: ISeriesMarkersPluginApi<Time>;
   private readonly trendLinesPrimitive = new TrendLinesPrimitive();
   private readonly compactCirclePrimitive = new CompactCirclePrimitive();
+  private readonly signalPriceLinesPrimitive = new SignalPriceLinesPrimitive();
+  private readonly signalMarkersPrimitive = new SignalMarkersPrimitive();
   private pivotPointMarkers: SeriesMarker<Time>[] = [];
-  private signalMarkers: SeriesMarker<Time>[] = [];
+  private signalMarkers: ChartSignalMarker[] = [];
+  private signalMarkerPlaceholders: SeriesMarker<Time>[] = [];
+  private signalPriceLines: ChartSignalPriceLine[] = [];
   private compactPivotPointMarkers: ChartCompactCircleMarker[] = [];
   private compactSignalMarkers: ChartCompactCircleMarker[] = [];
-  private highlightedOpenTimes = new Set<number>();
 
   constructor(
     private readonly chart: IChartApi,
@@ -43,12 +51,15 @@ export class MarkersChartingService {
     this.seriesMarkersPlugin = createSeriesMarkers(candlestickSeries, []);
     candlestickSeries.attachPrimitive(this.trendLinesPrimitive);
     candlestickSeries.attachPrimitive(this.compactCirclePrimitive);
+    candlestickSeries.attachPrimitive(this.signalPriceLinesPrimitive);
+    candlestickSeries.attachPrimitive(this.signalMarkersPrimitive);
   }
 
   public drawAll(bars: Bar[], showCharting: boolean): void {
     const chartingBars: Bar[] = showCharting ? bars : [];
     this.setPivotPointMarkers(chartingBars);
     this.setSignalMarkers(bars);
+    this.setSignalPriceLines(bars);
     this.drawMarkers();
     this.setTrendLines(chartingBars);
   }
@@ -56,48 +67,49 @@ export class MarkersChartingService {
   public drawMarkers(): void {
     const compactMarkersThreshold: number = this.isMulti ? 50 : 200;
 
-    if (this.getVisibleMarkersCount() > compactMarkersThreshold) {
+    if (this.getVisibleCompactMarkersCount() > compactMarkersThreshold) {
       const compactMarkers: ChartCompactCircleMarker[] = [...this.compactSignalMarkers, ...this.compactPivotPointMarkers];
       compactMarkers.sort((a: ChartCompactCircleMarker, b: ChartCompactCircleMarker) => a.time - b.time);
       this.seriesMarkersPlugin.setMarkers([]);
+      this.signalMarkersPrimitive.setMarkers([]);
+      this.signalPriceLinesPrimitive.setLines([]);
       this.compactCirclePrimitive.setMarkers(compactMarkers);
     } else {
-      const markers: SeriesMarker<Time>[] = [...this.signalMarkers, ...this.pivotPointMarkers];
+      const markers: SeriesMarker<Time>[] = [...this.signalMarkerPlaceholders, ...this.pivotPointMarkers];
       markers.sort((a: SeriesMarker<Time>, b: SeriesMarker<Time>) => (a.time as UTCTimestamp) - (b.time as UTCTimestamp));
       this.seriesMarkersPlugin.setMarkers(markers);
+      this.signalMarkersPrimitive.setMarkers(this.signalMarkers);
+      this.signalPriceLinesPrimitive.setLines(this.signalPriceLines);
       this.compactCirclePrimitive.setMarkers([]);
     }
   }
 
-  public highlightEntrySignals(bar: Bar, bars: Bar[]): void {
-    const openTimes = new Set<number>(
-      bar.backtest.signals.flatMap((signal: BacktestSignal) =>
-        (signal.entrySignalReferences ?? []).map((reference) => bars[reference.barIndex].times.open),
-      ),
-    );
+  public highlightSignals(hoveredBar: Bar | undefined, point: Point | undefined): void {
+    const hoveredMarker: ChartSignalMarker | undefined = this.getSignalMarkerAt(point);
+    const hoveredBarSignals: BacktestSignal[] = hoveredBar?.backtest.signals ?? [];
 
-    const hasChanged: boolean =
-      openTimes.size !== this.highlightedOpenTimes.size || [...openTimes].some((time: number) => !this.highlightedOpenTimes.has(time));
+    const highlightedMarkerIds: string[] = hoveredMarker
+      ? [hoveredMarker.id, ...hoveredMarker.entrySignalMarkerIds, ...hoveredMarker.exitSignalMarkerIds]
+      : hoveredBarSignals.flatMap((backtestSignal: BacktestSignal) => this.getEntrySignalMarkerIds(backtestSignal));
 
-    if (hasChanged) this.setHighlightedOpenTimes(openTimes);
+    this.signalMarkersPrimitive.setHighlightedMarkerIds(new Set<string>(highlightedMarkerIds));
+    this.signalPriceLinesPrimitive.setHoveredSignalMarkerId(hoveredMarker?.id);
   }
 
   public highlightTrendLines(param: MouseEventParams<Time>): void {
-    if (param.point && param.logical !== undefined) {
+    if (param.point && param.logical !== undefined && !this.isOnSignalMarker(param.point)) {
       this.trendLinesPrimitive.setHover(param.point.x, param.point.y);
     } else {
       this.trendLinesPrimitive.setHover(null, null);
     }
   }
 
-  private setHighlightedOpenTimes(openTimes: Set<number>): void {
-    this.highlightedOpenTimes = openTimes;
+  public isOnSignalMarker(point: Point | undefined): boolean {
+    return this.getSignalMarkerAt(point) !== undefined;
+  }
 
-    this.signalMarkers.forEach((marker: SeriesMarker<Time>) => {
-      marker.size = openTimes.has((marker.time as UTCTimestamp) * 1000) ? 3 : undefined;
-    });
-
-    this.drawMarkers();
+  private getSignalMarkerAt(point: Point | undefined): ChartSignalMarker | undefined {
+    return point && this.signalMarkersPrimitive.getMarkerAt(point.x, point.y);
   }
 
   private setPivotPointMarkers(bars: Bar[]): void {
@@ -108,20 +120,31 @@ export class MarkersChartingService {
       if (!bar.chart?.pivotPoint) return;
       const marker: SeriesMarker<Time> = this.getPivotPointMarker(bar.chart.pivotPoint, bar);
       this.pivotPointMarkers.push(marker);
-      this.compactPivotPointMarkers.push(this.getCompactMarker(marker, bar));
+      this.compactPivotPointMarkers.push(this.getCompactMarker(bar, marker.position === 'belowBar', marker.color));
     });
   }
 
   private setSignalMarkers(bars: Bar[]): void {
-    this.signalMarkers = [];
-    this.compactSignalMarkers = [];
+    this.signalMarkers = bars.flatMap((bar: Bar, barIndex: number) => this.getBarSignalMarkers(bar, barIndex, bars));
+    this.linkExitSignalMarkersToEntries();
+    this.signalMarkerPlaceholders = this.signalMarkers.map((marker: ChartSignalMarker) => this.getSignalMarkerPlaceholder(marker));
+    const barsWithSignals: Bar[] = bars.filter((bar: Bar) => bar.backtest.signals.length > 0);
+    this.compactSignalMarkers = barsWithSignals.map((bar: Bar) => this.getCompactSignalMarker(bar));
+  }
 
-    bars.forEach((bar: Bar) => {
-      if (!bar.backtest.signals.length) return;
-      const marker: SeriesMarker<Time> = this.getSignalMarker(bar);
-      if (this.highlightedOpenTimes.has(bar.times.open)) marker.size = 3;
-      this.signalMarkers.push(marker);
-      this.compactSignalMarkers.push(this.getCompactMarker(marker, bar));
+  private setSignalPriceLines(bars: Bar[]): void {
+    this.signalPriceLines = bars.flatMap((bar: Bar, barIndex: number) => this.getBarSignalPriceLines(bar, barIndex));
+  }
+
+  private linkExitSignalMarkersToEntries(): void {
+    const signalMarkersById = new Map<string, ChartSignalMarker>(
+      this.signalMarkers.map((marker: ChartSignalMarker) => [marker.id, marker]),
+    );
+
+    this.signalMarkers.forEach((exitMarker: ChartSignalMarker) => {
+      exitMarker.entrySignalMarkerIds.forEach((entryMarkerId: string) => {
+        signalMarkersById.get(entryMarkerId)!.exitSignalMarkerIds.push(exitMarker.id);
+      });
     });
   }
 
@@ -152,66 +175,115 @@ export class MarkersChartingService {
     return { startTime: getBarTime(startBar), startValue, endTime, endValue };
   }
 
-  private getVisibleMarkersCount(): number {
-    const visibleRange: IRange<Time> = this.chart.timeScale().getVisibleRange()!;
-    const visibleFrom = visibleRange.from as UTCTimestamp;
-    const visibleTo = visibleRange.to as UTCTimestamp;
-
-    const isVisible = (marker: SeriesMarker<Time>): boolean => {
-      const markerTime = marker.time as UTCTimestamp;
-      return markerTime >= visibleFrom && markerTime <= visibleTo;
-    };
-
-    return this.signalMarkers.filter(isVisible).length + this.pivotPointMarkers.filter(isVisible).length;
+  private getVisibleCompactMarkersCount(): number {
+    const visibleRange: IRange<Time> | null = this.chart.timeScale().getVisibleRange();
+    return (
+      getVisibleItems(this.compactSignalMarkers, visibleRange).length + getVisibleItems(this.compactPivotPointMarkers, visibleRange).length
+    );
   }
 
-  private getCompactMarker(marker: SeriesMarker<Time>, bar: Bar): ChartCompactCircleMarker {
-    const isBelowBar: boolean = marker.position === 'belowBar';
-    return { time: getBarTime(bar), price: isBelowBar ? bar.prices.low : bar.prices.high, isBelowBar, color: marker.color };
+  private getCompactMarker(bar: Bar, isBelowBar: boolean, color: string): ChartCompactCircleMarker {
+    return { time: getBarTime(bar), price: isBelowBar ? bar.prices.low : bar.prices.high, isBelowBar, color };
   }
 
-  private getSignalMarker(bar: Bar): SeriesMarker<Time> {
-    const backtestSignals: BacktestSignal[] = bar.backtest.signals;
-    const label: string = this.getSignalLabel(backtestSignals.map((backtestSignal: BacktestSignal) => backtestSignal.signal));
-    const isBuyLabel: boolean = ['BUY', 'EBUY'].includes(label);
-    const isSellLabel: boolean = ['SELL', 'ESELL'].includes(label);
+  private getCompactSignalMarker(bar: Bar): ChartCompactCircleMarker {
+    const signals: Signal[] = bar.backtest.signals.map((backtestSignal: BacktestSignal) => backtestSignal.signal);
 
-    const totalSize: number = backtestSignals.reduce(
-      (sum: number, backtestSignal: BacktestSignal) => (isExitSignal(backtestSignal.signal) ? sum : sum + backtestSignal.size!),
-      0,
+    const triggeredExitSignals: Signal[] = [Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].filter((signal: Signal) =>
+      signals.includes(signal),
     );
 
+    const isMixed: boolean = (signals.includes(Signal.Buy) && signals.includes(Signal.Sell)) || triggeredExitSignals.length > 1;
+    const entrySignal: Signal | undefined = signals.find((signal: Signal) => !isExitSignal(signal));
+    const representativeSignal: Signal = entrySignal && !isMixed ? entrySignal : Signal.Exit;
+    return this.getCompactMarker(bar, representativeSignal === Signal.Buy, this.getSignalColor(representativeSignal));
+  }
+
+  private getBarSignalMarkers(bar: Bar, barIndex: number, bars: Bar[]): ChartSignalMarker[] {
+    const barSignalMarkers: ChartSignalMarker[] = [];
+
+    bar.backtest.signals.forEach((backtestSignal: BacktestSignal, signalIndex: number) => {
+      const isBelowBar: boolean = this.isShownBelowBar(backtestSignal, bars);
+
+      barSignalMarkers.push({
+        id: this.getSignalMarkerId(barIndex, signalIndex),
+        time: getBarTime(bar),
+        barEdgePrice: isBelowBar ? bar.prices.low : bar.prices.high,
+        isBelowBar,
+        stackIndex: barSignalMarkers.filter((marker: ChartSignalMarker) => marker.isBelowBar === isBelowBar).length,
+        label: this.getSignalLabel(backtestSignal.signal),
+        sizeText: isExitSignal(backtestSignal.signal) ? undefined : backtestSignal.size!.toFixed(2),
+        color: this.getSignalColor(backtestSignal.signal),
+        entrySignalMarkerIds: this.getEntrySignalMarkerIds(backtestSignal),
+        exitSignalMarkerIds: [],
+      });
+    });
+
+    return barSignalMarkers;
+  }
+
+  private getEntrySignalMarkerIds(backtestSignal: BacktestSignal): string[] {
+    return (backtestSignal.entrySignalReferences ?? []).map((reference: SignalReference) =>
+      this.getSignalMarkerId(reference.barIndex, reference.signalIndex),
+    );
+  }
+
+  private getSignalMarkerPlaceholder(marker: ChartSignalMarker): SeriesMarker<Time> {
     return {
-      time: getBarTime(bar),
-      position: isBuyLabel ? 'belowBar' : 'aboveBar',
-      color: isBuyLabel ? 'lime' : isSellLabel ? '#ffd500' : 'white',
-      shape: isBuyLabel ? 'arrowUp' : 'arrowDown',
-      text: label + (totalSize ? ` ${totalSize.toFixed(2)}` : ''),
+      time: marker.time as UTCTimestamp,
+      position: marker.isBelowBar ? 'belowBar' : 'aboveBar',
+      shape: 'circle',
+      color: 'transparent',
+      size: 0,
+      text: ' ',
     };
   }
 
-  private getSignalLabel(signals: Signal[]): string {
-    const hasBuy: boolean = signals.includes(Signal.Buy);
-    const hasSell: boolean = signals.includes(Signal.Sell);
-    const hasExit: boolean = signals.includes(Signal.Exit);
-    const triggeredExitLabels: string[] = [];
-    if (signals.includes(Signal.Liquidation)) triggeredExitLabels.push('LIQ');
-    if (signals.includes(Signal.TakeProfit)) triggeredExitLabels.push('TP');
-    if (signals.includes(Signal.StopLoss)) triggeredExitLabels.push('SL');
-    const hasTriggeredExit: boolean = triggeredExitLabels.length > 0;
-    const hasMultipleTriggeredExits: boolean = triggeredExitLabels.length > 1;
+  private getBarSignalPriceLines(bar: Bar, barIndex: number): ChartSignalPriceLine[] {
+    const linesByPrice = new Map<number, ChartSignalPriceLine>();
 
-    if (hasBuy && hasSell) return 'MIX';
+    bar.backtest.signals.forEach((backtestSignal: BacktestSignal, signalIndex: number) => {
+      const price: number = backtestSignal.price;
+      const color: string = this.getSignalColor(backtestSignal.signal);
+      if (!linesByPrice.has(price)) linesByPrice.set(price, { time: getBarTime(bar), price, colors: [], signalMarkerIds: [] });
+      const line: ChartSignalPriceLine = linesByPrice.get(price)!;
+      if (!line.colors.includes(color)) line.colors.push(color);
+      line.signalMarkerIds.push(this.getSignalMarkerId(barIndex, signalIndex));
+    });
 
-    if (hasBuy || hasSell) {
-      if (!hasExit && !hasTriggeredExit) return hasBuy ? 'BUY' : 'SELL';
-      if (hasMultipleTriggeredExits) return 'MIX';
-      return hasBuy ? 'EBUY' : 'ESELL';
-    }
+    return [...linesByPrice.values()];
+  }
 
-    if (!hasTriggeredExit) return 'EXIT';
-    if (hasExit || hasMultipleTriggeredExits) return 'MIX';
-    return triggeredExitLabels[0];
+  private getSignalMarkerId(barIndex: number, signalIndex: number): string {
+    return `${barIndex}-${signalIndex}`;
+  }
+
+  private isShownBelowBar(backtestSignal: BacktestSignal, bars: Bar[]): boolean {
+    if (backtestSignal.signal === Signal.Buy) return true;
+
+    const exitedEntrySignals: Signal[] = (backtestSignal.entrySignalReferences ?? []).map(
+      (reference: SignalReference) => bars[reference.barIndex].backtest.signals[reference.signalIndex].signal,
+    );
+
+    return exitedEntrySignals.length > 0 && exitedEntrySignals.every((signal: Signal) => signal === Signal.Sell);
+  }
+
+  private getSignalLabel(signal: Signal): string {
+    const labels: Record<string, string> = {
+      [Signal.Buy]: 'B',
+      [Signal.Sell]: 'S',
+      [Signal.Exit]: 'E',
+      [Signal.Liquidation]: 'LIQ',
+      [Signal.TakeProfit]: 'TP',
+      [Signal.StopLoss]: 'SL',
+    };
+
+    return labels[signal];
+  }
+
+  private getSignalColor(signal: Signal): string {
+    if (isExitSignal(signal)) return 'white';
+    return signal === Signal.Buy ? '#22c55e' : '#ffd500';
   }
 
   private getPivotPointMarker(pivotPoint: PivotPoint, bar: Bar): SeriesMarker<Time> {

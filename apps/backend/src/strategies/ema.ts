@@ -36,12 +36,10 @@ export default class Ema extends Base {
 
     if (!state.positionActive && momentumSwitchEntry) {
       if (moveEntry === 'up') {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
         signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
         state.positionActive = true;
         state.barDone = true;
       } else if (moveEntry === 'down') {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
         signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
         state.positionActive = true;
         state.barDone = true;

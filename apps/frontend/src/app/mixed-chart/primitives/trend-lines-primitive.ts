@@ -1,15 +1,6 @@
-import {
-  ISeriesPrimitive,
-  ISeriesApi,
-  IChartApiBase,
-  IPrimitivePaneView,
-  IPrimitivePaneRenderer,
-  PrimitivePaneViewZOrder,
-  SeriesAttachedParameter,
-  SeriesType,
-  Time,
-} from 'lightweight-charts';
+import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder, Time } from 'lightweight-charts';
 import { ChartRenderedLine, ChartTrendLineSegment } from '@interfaces';
+import { SeriesPrimitive } from './series-primitive';
 
 function getPointToSegmentDistance(pointX: number, pointY: number, x1: number, y1: number, x2: number, y2: number): number {
   const deltaX: number = x2 - x1;
@@ -68,34 +59,11 @@ class TrendLinesPaneView implements IPrimitivePaneView {
   }
 }
 
-export class TrendLinesPrimitive implements ISeriesPrimitive<Time> {
-  private chart: IChartApiBase<Time> | null = null;
-  private series: ISeriesApi<SeriesType, Time> | null = null;
-  private requestUpdate: (() => void) | null = null;
+export class TrendLinesPrimitive extends SeriesPrimitive {
   private paneView = new TrendLinesPaneView();
   private segments: ChartTrendLineSegment[] = [];
   private hoverX: number | null = null;
   private hoverY: number | null = null;
-
-  /**
-   * Lifecycle hook called automatically by lightweight-charts when attachPrimitive() is invoked.
-   * Provides references needed by updateAllViews() to convert data to coordinates and request redraws.
-   */
-  public attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
-    this.chart = param.chart;
-    this.series = param.series;
-    this.requestUpdate = param.requestUpdate;
-  }
-
-  /**
-   * Lifecycle hook called automatically by lightweight-charts when detachPrimitive() is invoked.
-   * Cleans up references to allow garbage collection.
-   */
-  public detached(): void {
-    this.chart = null;
-    this.series = null;
-    this.requestUpdate = null;
-  }
 
   public setSegments(segments: ChartTrendLineSegment[]): void {
     this.segments = segments;

@@ -42,86 +42,91 @@
       </label>
     }
 
-    @if (!config.autoSymbols) {
-      <button class="symbols-trigger" type="button" popovertarget="symbols-popover" [class.invalid]="hasInvalidSymbols">symbols</button>
-    }
+    <button
+      class="symbols-trigger"
+      type="button"
+      popovertarget="symbols-popover"
+      [class.invalid]="!config.autoSymbols && hasInvalidSymbols"
+    >
+      symbols
+    </button>
 
     <div #symbolsPopover class="symbols-popover" id="symbols-popover" popover tabindex="-1" (keydown.enter)="closeSymbolsOnEnter($event)">
       <div class="popover-title">symbols</div>
-      @for (item of config.symbols; track $index; let index = $index) {
-        <div class="symbol-row">
-          <select [ngModel]="item.exchange" (ngModelChange)="setExchange(item, $event)" aria-label="Exchange">
-            @for (exchange of exchanges; track exchange) {
-              <option [ngValue]="exchange">{{ exchange | titlecase }}</option>
-            }
-          </select>
-          <div class="symbol-field">
-            <input
-              #symbolInput
-              autocomplete="off"
-              type="text"
-              [ngModel]="item.symbol"
-              (input)="setSymbol(item, symbolInput); openSuggestions(item)"
-              (focus)="symbolInput.select()"
-              (blur)="trimSymbol(item); closeSuggestions()"
-              (keydown.arrowdown)="moveSuggestionHighlight(item, 1, $event)"
-              (keydown.arrowup)="moveSuggestionHighlight(item, -1, $event)"
-              (keydown.enter)="pickHighlightedSuggestion(item, $event)"
-              [class.invalid]="!isValidSymbol(item)"
-              aria-label="Symbol"
-              placeholder="Symbol"
-            />
-            @if (item === suggestionsItem) {
-              @let suggestions = getSymbolSuggestions(item);
-              @if (suggestions.length) {
-                <ul class="symbol-suggestions">
-                  @for (symbol of suggestions; track symbol; let suggestionIndex = $index) {
-                    <li
-                      [class.highlighted]="suggestionIndex === highlightedSuggestionIndex"
-                      (mousedown)="$event.preventDefault(); pickSuggestion(item, symbol)"
-                    >
-                      {{ symbol }}
-                    </li>
-                  }
-                </ul>
+      <div class="auto-symbols-row">
+        <label class="checkbox-label">
+          <input type="checkbox" [(ngModel)]="config.autoSymbols" />
+          <span>auto symbols</span>
+        </label>
+        <label>
+          <span>rank</span>
+          <input type="number" min="1" step="1" [(ngModel)]="config.rank" [disabled]="!config.autoSymbols" />
+        </label>
+      </div>
+      <fieldset class="symbol-list" [disabled]="config.autoSymbols">
+        @for (item of config.symbols; track $index; let index = $index) {
+          <div class="symbol-row">
+            <select [ngModel]="item.exchange" (ngModelChange)="setExchange(item, $event)" aria-label="Exchange">
+              @for (exchange of exchanges; track exchange) {
+                <option [ngValue]="exchange">{{ exchange | titlecase }}</option>
               }
+            </select>
+            <div class="symbol-field">
+              <input
+                #symbolInput
+                autocomplete="off"
+                type="text"
+                [ngModel]="item.symbol"
+                (input)="setSymbol(item, symbolInput); openSuggestions(item)"
+                (focus)="symbolInput.select()"
+                (blur)="trimSymbol(item); closeSuggestions()"
+                (keydown.arrowdown)="moveSuggestionHighlight(item, 1, $event)"
+                (keydown.arrowup)="moveSuggestionHighlight(item, -1, $event)"
+                (keydown.enter)="pickHighlightedSuggestion(item, $event)"
+                [class.invalid]="!isValidSymbol(item)"
+                aria-label="Symbol"
+                placeholder="Symbol"
+              />
+              @if (item === suggestionsItem) {
+                @let suggestions = getSymbolSuggestions(item);
+                @if (suggestions.length) {
+                  <ul class="symbol-suggestions">
+                    @for (symbol of suggestions; track symbol; let suggestionIndex = $index) {
+                      <li
+                        [class.highlighted]="suggestionIndex === highlightedSuggestionIndex"
+                        (mousedown)="$event.preventDefault(); pickSuggestion(item, symbol)"
+                      >
+                        {{ symbol }}
+                      </li>
+                    }
+                  </ul>
+                }
+              }
+            </div>
+            @if (canChooseFeed(item)) {
+              <label class="symbol-feed">
+                <input type="checkbox" [ngModel]="hasIexFeed(item)" (ngModelChange)="setIexFeed(item, $event)" />
+                <span>IEX</span>
+              </label>
+            } @else {
+              <span></span>
             }
+            <button
+              class="icon-button"
+              type="button"
+              title="Delete symbol"
+              aria-label="Delete symbol"
+              [disabled]="config.symbols.length === 1"
+              (click)="deleteSymbolOnClick(index)"
+              (keydown.enter)="deleteSymbolOnEnter(index, $event)"
+            >
+              &times;
+            </button>
           </div>
-          @if (canChooseFeed(item)) {
-            <label class="symbol-feed">
-              <input type="checkbox" [ngModel]="hasIexFeed(item)" (ngModelChange)="setIexFeed(item, $event)" />
-              <span>IEX</span>
-            </label>
-          } @else {
-            <span></span>
-          }
-          <button
-            class="icon-button"
-            type="button"
-            title="Delete symbol"
-            aria-label="Delete symbol"
-            [disabled]="config.symbols.length === 1"
-            (click)="deleteSymbolOnClick(index)"
-            (keydown.enter)="deleteSymbolOnEnter(index, $event)"
-          >
-            &times;
-          </button>
-        </div>
-      }
-      <button class="add-symbol" type="button" (click)="addSymbol()">+ Add symbol</button>
+        }
+        <button class="add-symbol" type="button" (click)="addSymbol()">+ Add symbol</button>
+      </fieldset>
     </div>
-
-    <label class="checkbox-label">
-      <input type="checkbox" [(ngModel)]="config.autoSymbols" />
-      <span>auto symbols</span>
-    </label>
-
-    @if (config.autoSymbols) {
-      <label>
-        <span>rank</span>
-        <input type="number" min="1" step="1" [(ngModel)]="config.rank" />
-      </label>
-    }
   </fieldset>
 
   @if (disabled()) {
