@@ -8,11 +8,11 @@ export default [
   pluginJs.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['apps/large-trading-api/**/*.ts', '**/*.{js,cjs,mjs}'],
+    files: ['apps/backend/**/*.ts', '**/*.{js,cjs,mjs}'],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['apps/large-trading-api-frontend/**/*.ts'],
+    files: ['apps/frontend/**/*.ts'],
     languageOptions: { globals: globals.browser },
   },
   {

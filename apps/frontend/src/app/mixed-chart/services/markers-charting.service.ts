@@ -173,8 +173,8 @@ export class MarkersChartingService {
   private getSignalMarker(bar: Bar): SeriesMarker<Time> {
     const backtestSignals: BacktestSignal[] = bar.backtest.signals;
     const label: string = this.getSignalLabel(backtestSignals.map((backtestSignal: BacktestSignal) => backtestSignal.signal));
-    const isBuyLabel: boolean = ['BUY', 'CBUY'].includes(label);
-    const isSellLabel: boolean = ['SELL', 'CSELL'].includes(label);
+    const isBuyLabel: boolean = ['BUY', 'EBUY'].includes(label);
+    const isSellLabel: boolean = ['SELL', 'ESELL'].includes(label);
 
     const totalSize: number = backtestSignals.reduce(
       (sum: number, backtestSignal: BacktestSignal) => (isExitSignal(backtestSignal.signal) ? sum : sum + backtestSignal.size!),
@@ -206,7 +206,7 @@ export class MarkersChartingService {
     if (hasBuy || hasSell) {
       if (!hasExit && !hasTriggeredExit) return hasBuy ? 'BUY' : 'SELL';
       if (hasMultipleTriggeredExits) return 'MIX';
-      return hasBuy ? 'CBUY' : 'CSELL';
+      return hasBuy ? 'EBUY' : 'ESELL';
     }
 
     if (!hasTriggeredExit) return 'EXIT';

@@ -4,7 +4,7 @@ coverage/
 .nx/cache
 .nx/workspace-data
 **/.angular/cache
-apps/large-trading-api/.env
+apps/backend/.env
 *.stackdump
 
 .nx/migrate-runs

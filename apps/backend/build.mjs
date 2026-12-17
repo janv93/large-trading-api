@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const projectDir = dirname(fileURLToPath(import.meta.url));
-const outputDir = process.argv[2] ?? '../../dist/apps/large-trading-api';
+const outputDir = process.argv[2] ?? '../../dist/apps/backend';
 const sourceFiles = readdirSync(join(projectDir, 'src'), { recursive: true });
 // Strategies need separate files because the application discovers them at runtime.
 const strategyEntries = [];

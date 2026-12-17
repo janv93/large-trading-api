@@ -4,7 +4,7 @@ const { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require(
 const { join, relative, resolve } = require('node:path');
 const { MessageChannel, Worker } = require('node:worker_threads');
 
-const outputDir = resolve(__dirname, '../../dist/apps/large-trading-api-test');
+const outputDir = resolve(__dirname, '../../dist/apps/backend-test');
 const sourceDir = join(__dirname, 'src');
 const fixturePrefix = '.singleton-build-';
 

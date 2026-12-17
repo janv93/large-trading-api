@@ -9,9 +9,9 @@
     "apps/*"
   ],
   "scripts": {
-    "b": "cross-env NX_PROCESS_KILL_GRACE_PERIOD=0 npx nx serve large-trading-api",
-    "f": "npx nx serve large-trading-api-frontend",
-    "test": "npx nx test large-trading-api",
+    "b": "cross-env NX_PROCESS_KILL_GRACE_PERIOD=0 npx nx serve backend",
+    "f": "npx nx serve frontend",
+    "test": "npx nx test backend",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },

@@ -1,13 +1,13 @@
 {
-  "name": "large-trading-api",
+  "name": "backend",
   "version": "1.0.0",
   "description": "Backtesting API for cryptos, stocks etc.",
   "main": "index.js",
   "scripts": {
     "build": "npm run remove:dist && tsc --noEmit && node build.mjs",
-    "start": "npm run build && node --enable-source-maps --max-old-space-size=16384 ../../dist/apps/large-trading-api/app.js",
+    "start": "npm run build && node --enable-source-maps --max-old-space-size=16384 ../../dist/apps/backend/app.js",
     "test": "jest",
-    "remove:dist": "rm -rf ../../dist/apps/large-trading-api",
+    "remove:dist": "rm -rf ../../dist/apps/backend",
     "lint": "npx eslint \"**/*.ts\"",
     "lint:fix": "npx eslint --fix \"**/*.ts\""
   },
