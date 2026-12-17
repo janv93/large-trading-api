@@ -38,7 +38,6 @@
 - Never store a helper value used in only one place, such as a fixed array to iterate over, as a class field. Write it inline where it is used. A setting meant to be tuned, such as a factor or a threshold, stays a named class field even when it is used only once.
 - Never write code comments unless the user asks for them. Make the code explain itself through structure and names instead. Treat existing comments as requested by the user; this rule is no reason to remove them.
 - Never copy a field or property into a local variable only to drop its `this.` or object prefix; use `this.value` rather than `const value = this.value`. Naming an expression to state its meaning, such as `const oldestPending = this.queue[0]`, is fine.
-- Do not inline collection transformations such as `filter` or `map` in loop headers. Assign the result to a descriptive variable before the loop.
 - Use an early `return` or `continue` only to save nesting for code that follows it. When the guarded code is already the last thing in its function or loop body, write a plain `if` with the positive condition instead.
 
   ```typescript
@@ -52,6 +51,19 @@
   function update(): void {
     if (isReady) start();
   }
+  ```
+
+- In the callback of an array method such as `forEach` or `reduce`, do not skip elements with an early `return` when the array can be filtered instead. Filter it and call the method on the result. This does not apply to `for` loops.
+
+  ```typescript
+  // Avoid
+  items.forEach((item) => {
+    if (item.isDone) return;
+    process(item);
+  });
+
+  // Prefer
+  items.filter((item) => !item.isDone).forEach((item) => process(item));
   ```
 
 - Write an `if` without braces only when it has no `else`. Once there is an `else`, put every branch in braces.
@@ -68,5 +80,8 @@
     wait();
   }
   ```
+
+- Do not repeat yourself (DRY): keep every piece of information and every piece of logic in exactly one place. Extract logic that is needed in several places into one function.
+- Write scalable code: structure it so that it still works well when the codebase grows.
 
 - Structure code clearly and reasonably from first principles. Do not preserve complexity or technical debt merely because it already exists; retain it only when intentional, and document what is retained and why in the relevant feature's `AGENTS.md`.

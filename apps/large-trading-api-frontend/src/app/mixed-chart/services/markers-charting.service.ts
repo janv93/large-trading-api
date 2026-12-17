@@ -194,24 +194,24 @@ export class MarkersChartingService {
     const hasBuy: boolean = signals.includes(Signal.Buy);
     const hasSell: boolean = signals.includes(Signal.Sell);
     const hasClose: boolean = signals.includes(Signal.Close);
-    const forceCloseLabels: string[] = [];
-    if (signals.includes(Signal.Liquidation)) forceCloseLabels.push('LIQ');
-    if (signals.includes(Signal.TakeProfit)) forceCloseLabels.push('TP');
-    if (signals.includes(Signal.StopLoss)) forceCloseLabels.push('SL');
-    const hasForceClose: boolean = forceCloseLabels.length > 0;
-    const hasMultipleForceCloses: boolean = forceCloseLabels.length > 1;
+    const triggeredCloseLabels: string[] = [];
+    if (signals.includes(Signal.Liquidation)) triggeredCloseLabels.push('LIQ');
+    if (signals.includes(Signal.TakeProfit)) triggeredCloseLabels.push('TP');
+    if (signals.includes(Signal.StopLoss)) triggeredCloseLabels.push('SL');
+    const hasTriggeredClose: boolean = triggeredCloseLabels.length > 0;
+    const hasMultipleTriggeredCloses: boolean = triggeredCloseLabels.length > 1;
 
     if (hasBuy && hasSell) return 'MIX';
 
     if (hasBuy || hasSell) {
-      if (!hasClose && !hasForceClose) return hasBuy ? 'BUY' : 'SELL';
-      if (hasMultipleForceCloses) return 'MIX';
+      if (!hasClose && !hasTriggeredClose) return hasBuy ? 'BUY' : 'SELL';
+      if (hasMultipleTriggeredCloses) return 'MIX';
       return hasBuy ? 'CBUY' : 'CSELL';
     }
 
-    if (!hasForceClose) return 'CLOSE';
-    if (hasClose || hasMultipleForceCloses) return 'MIX';
-    return forceCloseLabels[0];
+    if (!hasTriggeredClose) return 'CLOSE';
+    if (hasClose || hasMultipleTriggeredCloses) return 'MIX';
+    return triggeredCloseLabels[0];
   }
 
   private getPivotPointMarker(pivotPoint: PivotPoint, bar: Bar): SeriesMarker<Time> {

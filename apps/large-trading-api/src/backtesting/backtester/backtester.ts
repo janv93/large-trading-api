@@ -1,7 +1,7 @@
-﻿import { BacktestData, BacktestSignal, Bar, Signal, SignalReference, TakeProfitStopLoss, TrailingStopLoss, isCloseSignal } from '@shared';
+﻿import { BacktestSignal, Bar, Signal, SignalReference, TakeProfitStopLoss, TrailingStopLoss, isCloseSignal } from '@shared';
 import { BacktesterPosition, BacktesterState } from '@interfaces';
 import Base from '../../base';
-import { calcPriceChange, isForceCloseSignal } from '@utils';
+import { calcPriceChange, isTriggeredCloseSignal } from '@utils';
 
 export default class Backtester extends Base {
   /**
@@ -10,98 +10,128 @@ export default class Backtester extends Base {
    * @param commission commission of exchange, e.g. 0.0006 = 0.06%
    */
   public stepCalcBacktestPerformance(bars: Bar[], state: BacktesterState, commission: number): void {
-    state.positions ??= [];
-    state.profitWithCosts ??= 0;
-    state.profitWithoutCosts ??= 0;
-    state.barIndex ??= 0;
+    this.initState(state);
 
     const i: number = bars.length - 1;
     const bar: Bar = bars[i];
 
-    // remove closed positions only when the next bar starts, because live runs a bar again on every tick, which would reopen positions opened in it, and the next bar charges its funding to them
-    if (state.barIndex < i) {
-      state.profitWithCosts -= this.calcFundingCost(state.positions, bars[i - 1], i - 1);
-      state.positions = state.positions.filter((position) => !position.closed);
-      state.barIndex = i;
-    }
+    if (state.barIndex < i) this.updateStateForNewBar(bars, i, state);
 
     this.replaceCloseAllSignals(state.positions, bar);
-
-    state.positions.forEach((position: BacktesterPosition) => {
-      if (position.closed) return;
-
-      const closeSignal: Signal | undefined = this.getCloseSignal(position, bar);
-      const profitChange: number = this.calcProfitChange(position, bar, closeSignal);
-      state.profitWithCosts! += profitChange;
-      state.profitWithoutCosts! += profitChange;
-
-      if (closeSignal) {
-        this.addForceCloseSignal(position, bar, closeSignal);
-        this.setCloseSignalReference(position, bar, closeSignal, i);
-        state.profitWithCosts! -= this.calcCloseFee(position, bar, closeSignal, commission);
-        position.closed = true;
-      } else {
-        this.updateExistingPosition(position, bar, bars);
-      }
-    });
+    this.closePositionsBeforeBarClose(bar, commission, state);
+    this.updateTrailingStopLosses(bar, bars, state);
 
     const openedSignals: BacktestSignal[] = this.addNewPositions(state.positions, bars, i);
     state.profitWithCosts -= this.calcOpenFee(openedSignals, commission);
-    const backtest: BacktestData = bar.backtest;
-    backtest.profitWithCosts = state.profitWithCosts;
-    backtest.profitWithoutCosts = state.profitWithoutCosts;
-    backtest.openPositionSize = this.calcPositionSize(state.positions);
+
+    this.closePositionsAtBarClose(bar, commission, state);
+    this.applyPriceChangeToOpenPositions(bar, state);
+    this.updateBarFromState(bar, state);
   }
 
-  private getCloseSignal(position: BacktesterPosition, bar: Bar): Signal | undefined {
-    const size: number = position.size;
-    const isForceClose: boolean = this.isForceClose(position, bar);
-    const closeBacktestSignal: BacktestSignal | undefined = this.findCloseBacktestSignal(position, bar);
-    const closeSignal: Signal | undefined = closeBacktestSignal?.signal;
+  private initState(state: BacktesterState): asserts state is Required<BacktesterState> {
+    state.positions ??= [];
+    state.profitWithCosts ??= 0;
+    state.profitWithoutCosts ??= 0;
+    state.barIndex ??= 0;
+  }
 
-    if ((!isForceClose && !closeBacktestSignal) || size === 0) return undefined;
+  // remove closed positions only when the next bar starts, because live runs a bar again on every tick, which would reopen positions opened in it, and the next bar charges its funding to them
+  private updateStateForNewBar(bars: Bar[], barIndex: number, state: Required<BacktesterState>): void {
+    state.profitWithCosts -= this.calcFundingCost(state.positions, bars[barIndex - 1], barIndex - 1);
+    state.positions = state.positions.filter((position) => !position.closed);
+    state.barIndex = barIndex;
+  }
 
-    const slPrice: number | undefined = position.stopLossPrice;
-    const tpPrice: number | undefined = position.takeProfitPrice;
-    const liquidationPrice: number = position.liquidationPrice;
-    const isTpTrigger: boolean = this.isTakeProfitTrigger(position, bar);
-    const isSlTrigger: boolean = this.isStopLossTrigger(position, bar);
-    const isLiquidation: boolean = this.isLiquidation(position, bar);
-    const forceCloseSignals: Signal[] = []; // all triggered close signals
+  private closePositionsBeforeBarClose(bar: Bar, commission: number, state: Required<BacktesterState>): void {
+    state.positions
+      .filter((position) => !position.closed)
+      .forEach((position: BacktesterPosition) => {
+        const closeSignal: BacktestSignal | undefined =
+          this.getCloseSignalAtBarOpen(position, bar.prices.open) ?? this.getCloseSignalWithinBar(position, bar);
 
-    if (isSlTrigger) forceCloseSignals.push(Signal.StopLoss); // sl has precedence over liquidation because sl will always be triggered before liquidation
-    if (isLiquidation) forceCloseSignals.push(Signal.Liquidation); // liquidation has precedence over take profit because we calculate with max loss, max risk, since intra-bar we can't determine which came first
-    if (isTpTrigger) forceCloseSignals.push(Signal.TakeProfit);
+        if (closeSignal) this.closePosition(position, closeSignal, bar, commission, state);
+      });
+  }
 
-    const forceCloseSignal: Signal | undefined = forceCloseSignals[0]; // take the first signal that was pushed, which will have precedence over the succeeding types
+  private updateTrailingStopLosses(bar: Bar, bars: Bar[], state: Required<BacktesterState>): void {
+    state.positions
+      .filter((position) => !position.closed)
+      .forEach((position: BacktesterPosition) => this.updateExistingPosition(position, bar, bars));
+  }
 
-    if (!forceCloseSignal) return closeSignal;
-    if (!closeBacktestSignal) return forceCloseSignal;
+  private closePositionsAtBarClose(bar: Bar, commission: number, state: Required<BacktesterState>): void {
+    state.positions
+      .filter((position) => !position.closed)
+      .forEach((position: BacktesterPosition) => {
+        const closeSignal: BacktestSignal | undefined = this.getCloseSignalAtBarClose(position, bar.prices.close);
 
-    if (forceCloseSignal && closeBacktestSignal) {
-      const closePrice: number = closeBacktestSignal.price;
-      let forceClosePrice: number;
+        if (closeSignal) this.closePosition(position, closeSignal, bar, commission, state);
+      });
+  }
 
-      switch (forceCloseSignal) {
-        case Signal.StopLoss:
-          forceClosePrice = slPrice!;
-          break;
-        case Signal.Liquidation:
-          forceClosePrice = liquidationPrice;
-          break;
-        case Signal.TakeProfit:
-          forceClosePrice = tpPrice!;
-          break;
-      }
+  private applyPriceChangeToOpenPositions(bar: Bar, state: Required<BacktesterState>): void {
+    state.positions
+      .filter((position) => !position.closed)
+      .forEach((position: BacktesterPosition) => this.applyPriceChange(position, bar.prices.close, state));
+  }
 
-      if (size > 0) {
-        // long
-        return closePrice < forceClosePrice! ? closeSignal : forceCloseSignal; // again, take the price that would result in max loss, max risk
-      } else {
-        // short
-        return closePrice > forceClosePrice! ? closeSignal : forceCloseSignal;
-      }
+  private updateBarFromState(bar: Bar, state: Required<BacktesterState>): void {
+    bar.backtest.profitWithCosts = state.profitWithCosts;
+    bar.backtest.profitWithoutCosts = state.profitWithoutCosts;
+    bar.backtest.openPositionSize = this.calcPositionSize(state.positions);
+  }
+
+  private getCloseSignalAtBarOpen(position: BacktesterPosition, open: number): BacktestSignal | undefined {
+    if (this.isLiquidation(position, open, open)) {
+      return this.createTriggeredCloseSignal(position, Signal.Liquidation, position.liquidationPrice);
     }
+
+    const triggeredCloseSignal: BacktestSignal | undefined = this.getTriggeredCloseSignal(position, open, open);
+
+    return triggeredCloseSignal && { ...triggeredCloseSignal, price: open };
+  }
+
+  private getCloseSignalWithinBar(position: BacktesterPosition, bar: Bar): BacktestSignal | undefined {
+    const closeSignal: BacktestSignal | undefined = this.findCloseBacktestSignal(position, bar);
+    const triggeredCloseSignal: BacktestSignal | undefined = this.getTriggeredCloseSignal(position, bar.prices.low, bar.prices.high);
+
+    if (!triggeredCloseSignal) return closeSignal;
+    if (!closeSignal) return triggeredCloseSignal;
+
+    if (position.entrySize > 0) {
+      // long
+      return closeSignal.price < triggeredCloseSignal.price ? closeSignal : triggeredCloseSignal; // again, take the price that would result in max loss, max risk
+    } else {
+      // short
+      return closeSignal.price > triggeredCloseSignal.price ? closeSignal : triggeredCloseSignal;
+    }
+  }
+
+  private getCloseSignalAtBarClose(position: BacktesterPosition, close: number): BacktestSignal | undefined {
+    return this.getTriggeredCloseSignal(position, close, close);
+  }
+
+  private getTriggeredCloseSignal(position: BacktesterPosition, low: number, high: number): BacktestSignal | undefined {
+    if (this.isStopLossTrigger(position, low, high)) {
+      // sl has precedence over liquidation because sl will always be triggered before liquidation
+      return this.createTriggeredCloseSignal(position, Signal.StopLoss, position.stopLossPrice!);
+    }
+
+    if (this.isLiquidation(position, low, high)) {
+      // liquidation has precedence over take profit because we calculate with max loss, max risk, since intra-bar we can't determine which came first
+      return this.createTriggeredCloseSignal(position, Signal.Liquidation, position.liquidationPrice);
+    }
+
+    if (this.isTakeProfitTrigger(position, low, high)) {
+      return this.createTriggeredCloseSignal(position, Signal.TakeProfit, position.takeProfitPrice!);
+    }
+
+    return undefined;
+  }
+
+  private createTriggeredCloseSignal(position: BacktesterPosition, signal: Signal, price: number): BacktestSignal {
+    return { signal, price, openSignalReferences: [position.openSignalReference] };
   }
 
   private findCloseBacktestSignal(position: BacktesterPosition, bar: Bar): BacktestSignal | undefined {
@@ -114,10 +144,10 @@ export default class Backtester extends Base {
 
   private replaceCloseAllSignals(positions: BacktesterPosition[], bar: Bar): void {
     bar.backtest.signals.forEach((signal: BacktestSignal) => {
-      if (signal.signal !== Signal.CloseAll) return;
-
-      signal.signal = Signal.Close;
-      signal.openSignalReferences = positions.filter((position) => !position.closed).map((position) => position.openSignalReference);
+      if (signal.signal === Signal.CloseAll) {
+        signal.signal = Signal.Close;
+        signal.openSignalReferences = positions.filter((position) => !position.closed).map((position) => position.openSignalReference);
+      }
     });
   }
 
@@ -133,76 +163,48 @@ export default class Backtester extends Base {
     return first.barIndex === second.barIndex && first.signalIndex === second.signalIndex;
   }
 
-  private calcProfitChange(position: BacktesterPosition, bar: Bar, closeSignal: Signal | undefined): number {
-    const lastPrice: number = position.price;
-    const entryPrice: number = position.entryPrice;
-    const entrySize: number = position.entrySize;
-    const currentPrice: number = closeSignal ? this.getClosePrice(position, closeSignal, bar) : bar.prices.close;
-    const diff: number = currentPrice - lastPrice;
-    const change: number = diff / entryPrice;
-    const profitChange: number = change * entrySize;
-    return profitChange;
+  private closePosition(
+    position: BacktesterPosition,
+    closeSignal: BacktestSignal,
+    bar: Bar,
+    commission: number,
+    state: Required<BacktesterState>,
+  ): void {
+    this.applyPriceChange(position, closeSignal.price, state);
+    state.profitWithCosts -= this.calcCloseFee(position, closeSignal, commission);
+
+    if (isTriggeredCloseSignal(closeSignal.signal)) bar.backtest.signals.push(closeSignal);
+
+    // remember which signal closed the position, for completeness as counterpart to openSignalReference
+    position.closeSignalReference = { barIndex: state.barIndex, signalIndex: bar.backtest.signals.indexOf(closeSignal) };
+    position.closed = true;
   }
 
-  private addForceCloseSignal(position: BacktesterPosition, bar: Bar, closeSignal: Signal): void {
-    if (!isForceCloseSignal(closeSignal)) return;
-
-    const signals: BacktestSignal[] = bar.backtest.signals;
-    const openSignalReference: SignalReference = position.openSignalReference;
-    const closePrice: number = this.getClosePrice(position, closeSignal, bar);
-
-    signals.push({
-      signal: closeSignal,
-      price: closePrice,
-      openSignalReferences: [openSignalReference],
-    });
+  private applyPriceChange(position: BacktesterPosition, price: number, state: Required<BacktesterState>): void {
+    const profitChange: number = ((price - position.price) / position.entryPrice) * position.entrySize;
+    state.profitWithCosts += profitChange;
+    state.profitWithoutCosts += profitChange;
+    position.price = price;
   }
 
-  // remember which signal closed the position, for completeness as counterpart to openSignalReference
-  private setCloseSignalReference(position: BacktesterPosition, bar: Bar, closeSignal: Signal, barIndex: number): void {
-    const signalIndex: number = bar.backtest.signals.findIndex((signal: BacktestSignal) => {
-      return signal.signal === closeSignal && this.referencesPosition(signal, position);
-    });
-
-    position.closeSignalReference = { barIndex, signalIndex };
-  }
-
-  private calcCloseFee(position: BacktesterPosition, bar: Bar, closeSignal: Signal, commission: number): number {
-    if (closeSignal === Signal.Liquidation) {
+  private calcCloseFee(position: BacktesterPosition, closeSignal: BacktestSignal, commission: number): number {
+    if (closeSignal.signal === Signal.Liquidation) {
       return 0;
     } else {
       // first determine at which price the position was closed
-      const entryPrice: number = position.entryPrice;
-      const entrySize: number = position.entrySize;
-      const currentPrice: number = this.getClosePrice(position, closeSignal, bar);
-      const priceChange: number = calcPriceChange(entryPrice, currentPrice);
+      const priceChange: number = calcPriceChange(position.entryPrice, closeSignal.price);
       // then determine the value of the closing trade
-      const closeValue: number = entrySize * (1 + priceChange);
+      const closeValue: number = position.entrySize * (1 + priceChange);
       // then calculate commission on that value
       const fee: number = commission * Math.abs(closeValue);
       return fee;
     }
   }
 
-  // update size and price of existing position in case it was not closed
+  // update highest and lowest price and trailing stop loss of existing position in case it was not closed
   private updateExistingPosition(position: BacktesterPosition, bar: Bar, bars: Bar[]): void {
-    const entryPrice: number = position.entryPrice;
-    const currentClose: number = bar.prices.close;
-    const currentHigh: number = bar.prices.high;
-    const currentLow: number = bar.prices.low;
-    const priceChange: number = calcPriceChange(entryPrice, currentClose);
-
-    if (position.size > 0) {
-      // long
-      position.size = position.entrySize * (1 + priceChange);
-    } else {
-      // short
-      position.size = position.entrySize * (1 - priceChange);
-    }
-
-    position.price = currentClose;
-    position.highestPrice = Math.max(position.highestPrice || 0, currentHigh);
-    position.lowestPrice = Math.min(position.lowestPrice || Infinity, currentLow);
+    position.highestPrice = Math.max(position.highestPrice || 0, bar.prices.high);
+    position.lowestPrice = Math.min(position.lowestPrice || Infinity, bar.prices.low);
     this.updateExistingPositionTrailingStopLoss(position, bars);
   }
 
@@ -214,7 +216,7 @@ export default class Backtester extends Base {
       const baseStopLoss: number = trailingStopLoss.stopLoss;
       const percentOfProfit: number | undefined = trailingStopLoss.percentOfProfit;
 
-      if (position.size > 0) {
+      if (position.entrySize > 0) {
         // long
         const baseSLPrice: number = position.highestPrice! * (1 - baseStopLoss);
         let newStopLossPrice: number = baseSLPrice;
@@ -253,7 +255,7 @@ export default class Backtester extends Base {
     const openedSignals: BacktestSignal[] = [];
 
     signals.forEach((signal: BacktestSignal, signalIndex: number) => {
-      if (isCloseSignal(signal.signal)) return;
+      if (isCloseSignal(signal.signal) || signal.size === 0) return;
 
       const openSignalReference: SignalReference = { barIndex, signalIndex };
 
@@ -292,8 +294,20 @@ export default class Backtester extends Base {
 
   private calcPositionSize(positions: BacktesterPosition[]): number {
     return positions.reduce((acc: number, position: BacktesterPosition) => {
-      return position.closed ? acc : acc + position.size;
+      return position.closed ? acc : acc + this.calcCurrentSize(position);
     }, 0);
+  }
+
+  private calcCurrentSize(position: BacktesterPosition): number {
+    const priceChange: number = calcPriceChange(position.entryPrice, position.price);
+
+    if (position.entrySize > 0) {
+      // long
+      return position.entrySize * (1 + priceChange);
+    } else {
+      // short
+      return position.entrySize * (1 - priceChange);
+    }
   }
 
   private calcVolatility(bars: Bar[], barIndex: number): number {
@@ -326,20 +340,17 @@ export default class Backtester extends Base {
     this.assertParam({ stopLoss });
     this.assertParam({ percentOfProfit: tSl?.percentOfProfit });
     const openSignalReference: SignalReference = { barIndex, signalIndex };
-    let size: number;
     let entrySize: number;
     let liquidationPrice: number;
     let takeProfitPrice: number | undefined;
     let stopLossPrice: number | undefined;
 
     if (signal.signal === Signal.Buy) {
-      size = signalSize;
       entrySize = signalSize;
       liquidationPrice = 0;
       takeProfitPrice = this.calcTakeProfitPrice(signalPrice, takeProfit, signal.signal);
       stopLossPrice = this.calcStopLossPrice(signalPrice, stopLoss, signal.signal);
     } else if (signal.signal === Signal.Sell) {
-      size = -signalSize;
       entrySize = -signalSize;
       liquidationPrice = signalPrice * 2;
       takeProfitPrice = this.calcTakeProfitPrice(signalPrice, takeProfit, signal.signal);
@@ -348,7 +359,6 @@ export default class Backtester extends Base {
 
     return {
       closed: false,
-      size: size!,
       entrySize: entrySize!,
       price: signalPrice,
       entryPrice: signalPrice,
@@ -359,98 +369,38 @@ export default class Backtester extends Base {
     };
   }
 
-  private getClosePrice(position: BacktesterPosition, closeSignal: Signal, bar: Bar): number {
-    let currentPrice: number;
-
-    switch (closeSignal) {
-      case Signal.Close:
-        currentPrice = this.findCloseBacktestSignal(position, bar)!.price;
-        break;
-      case Signal.Liquidation:
-        currentPrice = position.liquidationPrice;
-        break;
-      case Signal.StopLoss:
-        currentPrice = position.stopLossPrice!;
-        break;
-      case Signal.TakeProfit:
-        currentPrice = position.takeProfitPrice!;
-        break;
-    }
-
-    return currentPrice!;
-  }
-
-  // check if liquidation or close trigger
-  private isForceClose(position: BacktesterPosition, bar: Bar): boolean {
-    const isLiquidation: boolean = this.isLiquidation(position, bar);
-    const isCloseTrigger: boolean = this.isCloseTrigger(position, bar);
-    return isLiquidation || isCloseTrigger;
-  }
-
-  private isLiquidation(position: BacktesterPosition, bar: Bar): boolean {
-    const size: number = position.size;
-    const liquidationPrice: number = position.liquidationPrice;
-    const currentHigh: number = bar.prices.high;
-    const currentLow: number = bar.prices.low;
-
-    if (size > 0) {
+  private isLiquidation(position: BacktesterPosition, low: number, high: number): boolean {
+    if (position.entrySize > 0) {
       // long
-      return currentLow <= liquidationPrice; // for now, without leverage, long liquidation cannot be triggered (except weird cases like negative prices on oil, will not consider that)
-    } else if (size < 0) {
-      //short
-      return currentHigh >= liquidationPrice;
+      return low <= position.liquidationPrice; // for now, without leverage, long liquidation cannot be triggered (except weird cases like negative prices on oil, will not consider that)
     } else {
-      return false;
+      //short
+      return high >= position.liquidationPrice;
     }
   }
 
-  private isCloseTrigger(position: BacktesterPosition, bar: Bar): boolean {
-    const isTpSlTrigger: boolean = this.isTpSlTrigger(position, bar);
-    return isTpSlTrigger;
-  }
+  private isTakeProfitTrigger(position: BacktesterPosition, low: number, high: number): boolean {
+    if (!position.takeProfitPrice) return false;
 
-  private isTpSlTrigger(position: BacktesterPosition, bar: Bar): boolean {
-    const isTpTrigger: boolean = this.isTakeProfitTrigger(position, bar);
-    const isSlTrigger: boolean = this.isStopLossTrigger(position, bar);
-    return isTpTrigger || isSlTrigger;
-  }
-
-  private isTakeProfitTrigger(position: BacktesterPosition, bar: Bar): boolean {
-    const takeProfitPrice: number | undefined = position.takeProfitPrice;
-    if (!takeProfitPrice) return false;
-
-    const size: number = position.size;
-    const currentHigh: number = bar.prices.high;
-    const currentLow: number = bar.prices.low;
-
-    if (size > 0) {
+    if (position.entrySize > 0) {
       // long
-      return takeProfitPrice !== undefined && currentHigh > takeProfitPrice;
-    } else if (size < 0) {
+      return high > position.takeProfitPrice;
+    } else {
       // short
-      return takeProfitPrice !== undefined && currentLow < takeProfitPrice;
+      return low < position.takeProfitPrice;
     }
-
-    return false;
   }
 
-  private isStopLossTrigger(position: BacktesterPosition, bar: Bar): boolean {
-    const stopLossPrice: number | undefined = position.stopLossPrice;
-    if (!stopLossPrice) return false;
+  private isStopLossTrigger(position: BacktesterPosition, low: number, high: number): boolean {
+    if (!position.stopLossPrice) return false;
 
-    const size: number = position.size;
-    const currentHigh: number = bar.prices.high;
-    const currentLow: number = bar.prices.low;
-
-    if (size > 0) {
+    if (position.entrySize > 0) {
       // long
-      return stopLossPrice !== undefined && currentLow < stopLossPrice;
-    } else if (size < 0) {
+      return low < position.stopLossPrice;
+    } else {
       // short
-      return stopLossPrice !== undefined && currentHigh > stopLossPrice;
+      return high > position.stopLossPrice;
     }
-
-    return false;
   }
 
   private resolveTpSl(

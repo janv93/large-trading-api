@@ -656,7 +656,7 @@ describe('live worker lifecycle', () => {
     const rebounded: Bar = await lifecycle.processTick(120);
     expect(rebounded.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Buy, Signal.StopLoss]);
     expect(rebounded.backtest.openPositionSize).toBe(0);
-    expect(rebounded.backtest.profitWithCosts).toBeCloseTo(0.063636);
+    expect(rebounded.backtest.profitWithCosts).toBeCloseTo(-0.090909);
   });
 
   it('stops a completed production strategy while continuing its position on later ticks', async () => {

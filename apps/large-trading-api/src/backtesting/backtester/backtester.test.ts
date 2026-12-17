@@ -32,7 +32,7 @@ describe('Backtester', () => {
       fundingRate: 0,
     };
 
-    const basePrices = { open: 0, high: 0, low: 1, close: 0 };
+    const basePrices = { open: 1, high: 0, low: 1, close: 0 };
 
     const bars: Bar[] = [
       {
@@ -156,7 +156,7 @@ describe('Backtester', () => {
       fundingRate: 0,
     };
 
-    const basePrices = { open: 0, high: 0, low: 1 };
+    const basePrices = { open: 1, high: 0, low: 1 };
 
     const bars: Bar[] = [
       {
@@ -374,30 +374,28 @@ describe('Backtester', () => {
       fundingRate: 0,
     };
 
-    const basePrices = { open: 0 };
-
     it('long sl', () => {
       const barsBuySl: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 0, low: 0 },
+          prices: { open: 100, close: 100, high: 0, low: 0 },
           backtest: {
             signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 110, high: 100, low: 100 },
+          prices: { open: 100, close: 110, high: 100, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 89 },
+          prices: { open: 110, close: 100, high: 100, low: 89 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 80, high: 100, low: 80 },
+          prices: { open: 100, close: 80, high: 100, low: 80 },
           backtest: { signals: [] },
         },
       ];
@@ -416,24 +414,24 @@ describe('Backtester', () => {
       const barsBuyTp: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 0, low: 0 },
+          prices: { open: 100, close: 100, high: 0, low: 0 },
           backtest: {
             signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 110, high: 100, low: 100 },
+          prices: { open: 100, close: 110, high: 100, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 130, high: 130, low: 100 },
+          prices: { open: 110, close: 130, high: 130, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 150, high: 150, low: 100 },
+          prices: { open: 130, close: 150, high: 150, low: 100 },
           backtest: { signals: [] },
         },
       ];
@@ -452,24 +450,24 @@ describe('Backtester', () => {
       const barsSellSl: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 0, low: 0 },
+          prices: { open: 100, close: 100, high: 0, low: 0 },
           backtest: {
             signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 110, high: 110, low: 100 },
+          prices: { open: 100, close: 110, high: 110, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 130, high: 130, low: 100 },
+          prices: { open: 110, close: 130, high: 130, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 140, high: 140, low: 100 },
+          prices: { open: 130, close: 140, high: 140, low: 100 },
           backtest: { signals: [] },
         },
       ];
@@ -488,24 +486,24 @@ describe('Backtester', () => {
       const barsSellTp: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 0, low: 0 },
+          prices: { open: 100, close: 100, high: 0, low: 0 },
           backtest: {
             signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 90, high: 100, low: 90 },
+          prices: { open: 100, close: 90, high: 100, low: 90 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 70, high: 100, low: 70 },
+          prices: { open: 90, close: 70, high: 100, low: 70 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 60, high: 100, low: 60 },
+          prices: { open: 70, close: 60, high: 100, low: 60 },
           backtest: { signals: [] },
         },
       ];
@@ -531,28 +529,26 @@ describe('Backtester', () => {
       fundingRate: 0,
     };
 
-    const basePrices = { open: 0 };
-
     it('long', () => {
       const barsLongTsl: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 100 },
+          prices: { open: 100, close: 100, high: 100, low: 100 },
           backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1 } } }] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 120, high: 120, low: 100 },
+          prices: { open: 100, close: 120, high: 120, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 150, high: 150, low: 120 },
+          prices: { open: 120, close: 150, high: 150, low: 120 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 130, high: 140, low: 130 },
+          prices: { open: 150, close: 130, high: 140, low: 130 },
           backtest: { signals: [] },
         },
       ];
@@ -571,22 +567,22 @@ describe('Backtester', () => {
       const barsShortTsl: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 100 },
+          prices: { open: 100, close: 100, high: 100, low: 100 },
           backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1 } } }] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 90, high: 90, low: 90 },
+          prices: { open: 100, close: 90, high: 90, low: 90 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 80, high: 80, low: 80 },
+          prices: { open: 90, close: 80, high: 80, low: 80 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 115, high: 115, low: 80 },
+          prices: { open: 80, close: 115, high: 115, low: 80 },
           backtest: { signals: [] },
         },
       ];
@@ -612,31 +608,29 @@ describe('Backtester', () => {
       fundingRate: 0,
     };
 
-    const basePrices = { open: 0 };
-
     it('long triggered by percentOfProfit', () => {
       // long triggered by percentOfProfit
       const barsLongTslWithPercentOfProfit: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 100 },
+          prices: { open: 100, close: 100, high: 100, low: 100 },
           backtest: {
             signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1, percentOfProfit: 0.5 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 150, high: 150, low: 100 },
+          prices: { open: 100, close: 150, high: 150, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 200, high: 200, low: 150 },
+          prices: { open: 150, close: 200, high: 200, low: 150 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 160, high: 200, low: 140 },
+          prices: { open: 200, close: 160, high: 200, low: 140 },
           backtest: { signals: [] },
         },
       ];
@@ -656,29 +650,29 @@ describe('Backtester', () => {
       const barsShortTslWithPercentOfProfit: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 100 },
+          prices: { open: 100, close: 100, high: 100, low: 100 },
           backtest: {
             signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1, percentOfProfit: 0.5 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 85, high: 100, low: 85 },
+          prices: { open: 100, close: 85, high: 100, low: 85 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 50, high: 85, low: 50 },
+          prices: { open: 85, close: 50, high: 85, low: 50 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 70, high: 75, low: 50 }, // 75 is exactly half the profit, so stop loss is not triggered yet
+          prices: { open: 50, close: 70, high: 75, low: 50 }, // 75 is exactly half the profit, so stop loss is not triggered yet
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 76, high: 80, low: 70 },
+          prices: { open: 70, close: 76, high: 80, low: 70 },
           backtest: { signals: [] },
         },
       ];
@@ -698,19 +692,19 @@ describe('Backtester', () => {
       const barsShortTslWithPercentOfProfit: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 100 },
+          prices: { open: 100, close: 100, high: 100, low: 100 },
           backtest: {
             signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.05, percentOfProfit: 0.8 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 50, high: 100, low: 50 },
+          prices: { open: 100, close: 50, high: 100, low: 50 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 62, high: 65, low: 50 },
+          prices: { open: 50, close: 62, high: 65, low: 50 },
           backtest: { signals: [] },
         },
       ];
@@ -728,19 +722,19 @@ describe('Backtester', () => {
       const barsLongTslStopLossTriggersFirst: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 100 },
+          prices: { open: 100, close: 100, high: 100, low: 100 },
           backtest: {
             signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.01, percentOfProfit: 0.5 } } }],
           },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 101, high: 101, low: 100 },
+          prices: { open: 100, close: 101, high: 101, low: 100 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 99 },
+          prices: { open: 101, close: 100, high: 100, low: 99 },
           backtest: { signals: [] },
         },
       ];
@@ -765,8 +759,6 @@ describe('Backtester', () => {
       fundingRate: 0,
     };
 
-    const basePrices = { open: 0 };
-
     // bars 0–1 establish ATR=20 on price=100 → volatility=0.2 at end of bar 1.
     // The Buy signal on bar 2 uses tp/sl factors of 1, so effective tp=0.2 and sl=0.2,
     // giving tpPrice=120 and slPrice=80.
@@ -775,19 +767,19 @@ describe('Backtester', () => {
       const bars: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 90 },
+          prices: { open: 100, close: 100, high: 100, low: 90 },
           backtest: { signals: [] },
         },
         {
           // true range=20, volatility=20/100=0.2 at end of this bar
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 110, low: 90 },
+          prices: { open: 100, close: 100, high: 110, low: 90 },
           backtest: { signals: [] },
         },
         {
           // Buy: effective tp=1*0.2→tpPrice=120, sl=1*0.2→slPrice=80; no trigger this bar
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 105, low: 95 },
+          prices: { open: 100, close: 100, high: 105, low: 95 },
           backtest: {
             signals: [
               {
@@ -802,7 +794,7 @@ describe('Backtester', () => {
         {
           // high=125 > tpPrice(120) → take profit triggers
           ...baseBar,
-          prices: { ...basePrices, close: 125, high: 125, low: 95 },
+          prices: { open: 100, close: 125, high: 125, low: 95 },
           backtest: { signals: [] },
         },
       ];
@@ -819,17 +811,17 @@ describe('Backtester', () => {
       const bars: Bar[] = [
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 100, low: 90 },
+          prices: { open: 100, close: 100, high: 100, low: 90 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 110, low: 90 },
+          prices: { open: 100, close: 100, high: 110, low: 90 },
           backtest: { signals: [] },
         },
         {
           ...baseBar,
-          prices: { ...basePrices, close: 100, high: 105, low: 95 },
+          prices: { open: 100, close: 100, high: 105, low: 95 },
           backtest: {
             signals: [
               {
@@ -844,7 +836,7 @@ describe('Backtester', () => {
         {
           // low=75 < slPrice(80) → stop loss triggers
           ...baseBar,
-          prices: { ...basePrices, close: 75, high: 90, low: 75 },
+          prices: { open: 100, close: 75, high: 90, low: 75 },
           backtest: { signals: [] },
         },
       ];
@@ -858,6 +850,259 @@ describe('Backtester', () => {
     });
   });
 
+  describe('should calculate profit correctly when a bar opens beyond the stop loss or take profit', () => {
+    const baseBar = {
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      volume: 0,
+      fundingRate: 0,
+    };
+
+    it.each([
+      {
+        name: 'long sl',
+        signal: Signal.Buy,
+        prices: { open: 80, high: 85, low: 75, close: 82 },
+        closeSignal: Signal.StopLoss,
+        profit: -0.2,
+      },
+      {
+        name: 'long tp',
+        signal: Signal.Buy,
+        prices: { open: 130, high: 135, low: 125, close: 132 },
+        closeSignal: Signal.TakeProfit,
+        profit: 0.3,
+      },
+      {
+        name: 'short sl',
+        signal: Signal.Sell,
+        prices: { open: 120, high: 125, low: 115, close: 118 },
+        closeSignal: Signal.StopLoss,
+        profit: -0.2,
+      },
+      {
+        name: 'short tp',
+        signal: Signal.Sell,
+        prices: { open: 70, high: 75, low: 65, close: 68 },
+        closeSignal: Signal.TakeProfit,
+        profit: 0.3,
+      },
+    ])('$name closes at the open', ({ signal, prices, closeSignal, profit }) => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: { signals: [{ signal, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }] },
+        },
+        { ...baseBar, prices, backtest: { signals: [] } },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[1].backtest.signals).toEqual([
+        { signal: closeSignal, price: prices.open, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
+      ]);
+      expect(bars[1].backtest.profitWithCosts).toBeCloseTo(profit);
+    });
+
+    it('long sl closes at the open after the previous bar closed exactly at the stop loss price', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
+        },
+        { ...baseBar, prices: { open: 100, high: 100, low: 90, close: 90 }, backtest: { signals: [] } },
+        { ...baseBar, prices: { open: 80, high: 82, low: 78, close: 81 }, backtest: { signals: [] } },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[1].backtest.signals).toEqual([]);
+      expect(bars[2].backtest.signals[0].price).toBe(80);
+      expect(bars[2].backtest.profitWithCosts).toBeCloseTo(-0.2);
+    });
+
+    it('long sl closes at the open instead of a close signal above the open', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
+        },
+        {
+          ...baseBar,
+          prices: { open: 80, high: 86, low: 78, close: 85 },
+          backtest: { signals: [{ signal: Signal.Close, price: 85, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] }] },
+        },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[1].backtest.signals[1]).toEqual({
+        signal: Signal.StopLoss,
+        price: 80,
+        openSignalReferences: [{ barIndex: 0, signalIndex: 0 }],
+      });
+
+      expect(bars[1].backtest.profitWithCosts).toBeCloseTo(-0.2);
+    });
+
+    it('long tp closes at the open although the bar reaches the stop loss afterwards', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
+        },
+        { ...baseBar, prices: { open: 125, high: 126, low: 85, close: 88 }, backtest: { signals: [] } },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[1].backtest.signals).toEqual([
+        { signal: Signal.TakeProfit, price: 125, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
+      ]);
+      expect(bars[1].backtest.profitWithCosts).toBeCloseTo(0.25);
+    });
+
+    it('short sl is a liquidation without close fee when the bar opens beyond the liquidation price', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: {
+            signals: [{ signal: Signal.Sell, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
+        },
+        { ...baseBar, prices: { open: 250, high: 260, low: 240, close: 255 }, backtest: { signals: [] } },
+      ];
+
+      runStep(bars, 0.001);
+
+      expect(bars[1].backtest.signals).toEqual([
+        { signal: Signal.Liquidation, price: 200, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
+      ]);
+      expect(bars[1].backtest.profitWithCosts).toBeCloseTo(-1.001);
+    });
+  });
+
+  describe('should calculate profit correctly when a bar closes beyond the stop loss or liquidation price', () => {
+    const baseBar = {
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      volume: 0,
+      fundingRate: 0,
+    };
+
+    it('long trailing sl raised beyond the close closes in the same bar at the stop loss price', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tSl: { stopLoss: 0.1 } } }] },
+        },
+        { ...baseBar, prices: { open: 100, high: 150, low: 100, close: 130 }, backtest: { signals: [] } },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[1].backtest.signals[0].signal).toBe(Signal.StopLoss);
+      expect(bars[1].backtest.signals[0].price).toBeCloseTo(135);
+      expect(bars[1].backtest.profitWithCosts).toBeCloseTo(0.35);
+      expect(bars[1].backtest.openPositionSize).toBe(0);
+    });
+
+    it('long sl of a position whose opening bar closes beyond it closes in that bar at the stop loss price', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 80, close: 85 },
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
+        },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[0].backtest.signals[1]).toEqual({
+        signal: Signal.StopLoss,
+        price: 90,
+        openSignalReferences: [{ barIndex: 0, signalIndex: 0 }],
+      });
+
+      expect(bars[0].backtest.profitWithCosts).toBeCloseTo(-0.1);
+      expect(bars[0].backtest.openPositionSize).toBe(0);
+    });
+
+    it('short whose opening bar closes beyond the liquidation price is liquidated in that bar', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 260, low: 100, close: 250 },
+          backtest: { signals: [{ signal: Signal.Sell, price: 100, size: 1 }] },
+        },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[0].backtest.signals[1]).toEqual({
+        signal: Signal.Liquidation,
+        price: 200,
+        openSignalReferences: [{ barIndex: 0, signalIndex: 0 }],
+      });
+
+      expect(bars[0].backtest.profitWithCosts).toBeCloseTo(-1);
+      expect(bars[0].backtest.openPositionSize).toBe(0);
+    });
+
+    it('long whose opening bar reaches the stop loss but closes before it stays open and is valued at the close', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 105, low: 85, close: 95 },
+          backtest: {
+            signals: [{ signal: Signal.Buy, price: 100, size: 1, positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } } }],
+          },
+        },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[0].backtest.signals).toHaveLength(1);
+      expect(bars[0].backtest.profitWithCosts).toBeCloseTo(-0.05);
+      expect(bars[0].backtest.openPositionSize).toBeCloseTo(0.95);
+    });
+  });
+
+  it('opens no position for a signal with size 0', () => {
+    const bar: Bar = {
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      prices: { open: 100, high: 100, low: 100, close: 100 },
+      volume: 0,
+      fundingRate: 0,
+      backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 0 }] },
+    };
+
+    const state: BacktesterState = runStep([bar], 0);
+
+    expect(state.positions).toEqual([]);
+  });
+
   it('should close only the targeted position when using Signal.Close', () => {
     const baseBar = {
       symbol: 'BTCUSDT',
@@ -868,7 +1113,7 @@ describe('Backtester', () => {
       fundingRate: 0,
     };
 
-    const basePrices = { open: 0, high: 0, low: 1 };
+    const basePrices = { open: 1, high: 0, low: 1 };
 
     const bars: Bar[] = [
       {

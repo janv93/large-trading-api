@@ -265,7 +265,7 @@ export function calcPriceChange(startPrice: number, endPrice: number): number {
   return (endPrice - startPrice) / startPrice;
 }
 
-export function isForceCloseSignal(signal?: Signal): boolean {
+export function isTriggeredCloseSignal(signal?: Signal): boolean {
   const isClose: boolean = isCloseSignal(signal);
   return isClose && signal !== Signal.CloseAll && signal !== Signal.Close;
 }

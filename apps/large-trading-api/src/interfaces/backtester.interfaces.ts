@@ -9,8 +9,7 @@ export interface BacktesterState {
 
 export interface BacktesterPosition {
   closed: boolean;
-  size: number; // current size, changing - positive means long, negative short
-  entrySize: number; // size at entry, does not change
+  entrySize: number; // size at entry, does not change - positive means long, negative short
   price: number;
   entryPrice: number;
   highestPrice?: number; // optional because we can't evaluate intra bar if the high was reached after the entryPrice
