@@ -69,6 +69,8 @@ async function getTradeHoverPoint(chartIndex, visibleBarCount) {
   await waitForFrames(3);
   const markerBoxes = chartComponent.markersCharting.signalMarkersPrimitive.paneView.drawnMarkerBoxes;
   const entryMarkerBox = markerBoxes.find((markerBox) => markerBox.marker.id === trade.entryMarker.id);
+  if (!entryMarkerBox)
+    throw new Error(`The entry signal at bar ${trade.entryBarIndex} of chart ${chartIndex} is not drawn, so it cannot be hovered`);
   return getPagePoint(chartComponent, entryMarkerBox.left + entryMarkerBox.width / 2, entryMarkerBox.top + entryMarkerBox.height / 2);
 }
 

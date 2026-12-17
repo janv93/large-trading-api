@@ -67,6 +67,7 @@ class CdpConnection {
   constructor(socket) {
     this.socket = socket;
     socket.addEventListener('message', (event) => this.resolveResponse(JSON.parse(event.data)));
+    socket.addEventListener('close', () => this.rejectPendingRequests());
   }
 
   static async open(url) {
@@ -81,9 +82,10 @@ class CdpConnection {
   }
 
   send(method, params = {}) {
+    if (this.socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error(`Edge closed the connection before ${method}`));
     const id = this.nextMessageId++;
     this.socket.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => this.pendingRequests.set(id, { resolve, reject }));
+    return new Promise((resolve, reject) => this.pendingRequests.set(id, { method, resolve, reject }));
   }
 
   async evaluate(expression) {
@@ -106,6 +108,13 @@ class CdpConnection {
     } else {
       pendingRequest.resolve(message.result);
     }
+  }
+
+  rejectPendingRequests() {
+    this.pendingRequests.forEach((pendingRequest) =>
+      pendingRequest.reject(new Error(`Edge closed the connection during ${pendingRequest.method}`)),
+    );
+    this.pendingRequests.clear();
   }
 }
 
