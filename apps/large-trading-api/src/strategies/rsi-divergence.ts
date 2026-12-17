@@ -32,7 +32,7 @@ export default class RsiDivergence extends Base {
           signal: Signal.Buy,
           size: strength,
           price: closePrice,
-          positionCloseTrigger: { tSl: { stopLoss } },
+          positionExitTrigger: { tSl: { stopLoss } },
         }),
       );
     } else if (strength < 0) {
@@ -42,7 +42,7 @@ export default class RsiDivergence extends Base {
           signal: Signal.Sell,
           size: Math.abs(strength),
           price: closePrice,
-          positionCloseTrigger: { tSl: { stopLoss } },
+          positionExitTrigger: { tSl: { stopLoss } },
         }),
       );
     }

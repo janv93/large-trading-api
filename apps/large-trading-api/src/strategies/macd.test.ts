@@ -89,13 +89,13 @@ describe('MACD strategy', () => {
       [],
       [],
       [],
-      [Signal.CloseAll, firstEntry],
+      [Signal.ExitAll, firstEntry],
       [],
-      [Signal.CloseAll],
+      [Signal.ExitAll],
       [],
-      [Signal.CloseAll, secondEntry],
+      [Signal.ExitAll, secondEntry],
       [],
-      [Signal.CloseAll],
+      [Signal.ExitAll],
     ];
 
     prices.forEach((price, index) => {

@@ -19,7 +19,7 @@ describe('EMA strategy', () => {
   it.each([false, true])('does not treat a tick pullback as a bar reversal when positionOpen is %s', (positionOpen) => {
     const strategy = new Ema();
     const state = { positionOpen };
-    const params = { periodOpen: 1, periodClose: 1 };
+    const params = { periodOpen: 1, periodExit: 1 };
     const bars: Bar[] = [];
 
     [99, 100].forEach((price, index) => {
@@ -41,7 +41,7 @@ describe('EMA strategy', () => {
   it('does not complete the warm-up by counting repeated ticks as additional bars', () => {
     const strategy = new Ema();
     const state = {};
-    const params = { periodOpen: 2, periodClose: 3 };
+    const params = { periodOpen: 2, periodExit: 3 };
     const bars: Bar[] = [];
 
     [100, 101].forEach((price, index) => {
@@ -61,17 +61,17 @@ describe('EMA strategy', () => {
   it('preserves historical entry, exit, and reversal signals with different EMA periods', () => {
     const strategy = new Ema();
     const state: any = {};
-    const params = { periodOpen: 1, periodClose: 2 };
+    const params = { periodOpen: 1, periodExit: 2 };
     const bars: Bar[] = [];
     const prices: number[] = [100, 102, 104, 101, 99, 103, 98];
     const expected: Signal[][] = [
       [],
       [],
       [],
-      [Signal.CloseAll, Signal.Sell],
+      [Signal.ExitAll, Signal.Sell],
       [],
-      [Signal.CloseAll, Signal.CloseAll, Signal.Buy],
-      [Signal.CloseAll, Signal.CloseAll, Signal.Sell],
+      [Signal.ExitAll, Signal.ExitAll, Signal.Buy],
+      [Signal.ExitAll, Signal.ExitAll, Signal.Sell],
     ];
 
     prices.forEach((price, index) => {
@@ -87,10 +87,10 @@ describe('EMA strategy', () => {
     expect(state.positionOpen).toBe(true);
   });
 
-  it('closes without reversing when only the closing EMA changes direction across bars', () => {
+  it('exits without reversing when only the exit EMA changes direction across bars', () => {
     const strategy = new Ema();
     const state: any = { positionOpen: true };
-    const params = { periodOpen: 3, periodClose: 1 };
+    const params = { periodOpen: 3, periodExit: 1 };
     const bars: Bar[] = [];
 
     [100, 102, 104, 106, 108].forEach((price, index) => {
@@ -106,7 +106,7 @@ describe('EMA strategy', () => {
     bars.at(-1)!.prices = { open: 107, high: 107, low: 107, close: 107 };
     strategy.stepSetSignals(bars, state, params);
 
-    expect(bars.at(-1)!.backtest.signals).toEqual([{ signal: Signal.CloseAll, price: 107 }]);
+    expect(bars.at(-1)!.backtest.signals).toEqual([{ signal: Signal.ExitAll, price: 107 }]);
     expect(state.positionOpen).toBe(false);
     expect(state.barDone).toBe(true);
   });

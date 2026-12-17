@@ -47,7 +47,7 @@ export function getPeriodValue(periodValues: PeriodValue[] | undefined, period: 
   return periodValues?.find((periodValue: PeriodValue) => periodValue.period === period)?.value;
 }
 
-export function isCloseSignal(signal?: Signal): boolean {
+export function isExitSignal(signal?: Signal): boolean {
   if (!signal) return false;
-  return [Signal.CloseAll, Signal.Close, Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].includes(signal);
+  return [Signal.ExitAll, Signal.Exit, Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].includes(signal);
 }

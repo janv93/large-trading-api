@@ -26,7 +26,7 @@ export default class Bb extends Base {
           signal: Signal.Buy,
           size: 1,
           price: closePrice,
-          positionCloseTrigger: { tpSl: { takeProfit, stopLoss } },
+          positionExitTrigger: { tpSl: { takeProfit, stopLoss } },
         }),
       );
     } else if (closePrice > bb.upper + bb.upper * threshold) {
@@ -36,7 +36,7 @@ export default class Bb extends Base {
           signal: Signal.Sell,
           size: 1,
           price: closePrice,
-          positionCloseTrigger: { tpSl: { takeProfit, stopLoss } },
+          positionExitTrigger: { tpSl: { takeProfit, stopLoss } },
         }),
       );
     }

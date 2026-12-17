@@ -8,7 +8,7 @@ export interface BacktesterState {
 }
 
 export interface BacktesterPosition {
-  closed: boolean;
+  exited: boolean;
   entrySize: number; // size at entry, does not change - positive means long, negative short
   price: number;
   entryPrice: number;
@@ -18,5 +18,5 @@ export interface BacktesterPosition {
   takeProfitPrice?: number;
   stopLossPrice?: number;
   openSignalReference: SignalReference;
-  closeSignalReference?: SignalReference;
+  exitSignalReference?: SignalReference;
 }

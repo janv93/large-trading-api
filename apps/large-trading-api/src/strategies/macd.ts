@@ -26,7 +26,7 @@ export default class Macd extends Base {
       if (!state.positionOpen) {
         if (move === 'down' && histogram > 0) {
           if (histogram > 0.003) {
-            signals.push({ signal: Signal.CloseAll, price: closePrice });
+            signals.push({ signal: Signal.ExitAll, price: closePrice });
             signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
             state.positionOpen = true;
             state.positionOpenType = Signal.Sell;
@@ -34,7 +34,7 @@ export default class Macd extends Base {
           }
         } else if (move === 'up' && histogram < 0) {
           if (histogram < -0.003) {
-            signals.push({ signal: Signal.CloseAll, price: closePrice });
+            signals.push({ signal: Signal.ExitAll, price: closePrice });
             signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
             state.positionOpen = true;
             state.positionOpenType = Signal.Buy;
@@ -43,7 +43,7 @@ export default class Macd extends Base {
         }
       } else {
         if ((state.positionOpenType === Signal.Sell && histogram < 0) || (state.positionOpenType === Signal.Buy && histogram > 0)) {
-          signals.push({ signal: Signal.CloseAll, price: closePrice });
+          signals.push({ signal: Signal.ExitAll, price: closePrice });
           state.positionOpen = false;
           state.barDone = true;
         }

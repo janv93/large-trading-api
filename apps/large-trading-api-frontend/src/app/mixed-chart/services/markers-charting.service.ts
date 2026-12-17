@@ -1,7 +1,7 @@
 import {
   BacktestSignal,
   Bar,
-  isCloseSignal,
+  isExitSignal,
   LinearFunction,
   PivotPoint,
   PivotPointSide,
@@ -177,7 +177,7 @@ export class MarkersChartingService {
     const isSellLabel: boolean = ['SELL', 'CSELL'].includes(label);
 
     const totalSize: number = backtestSignals.reduce(
-      (sum: number, backtestSignal: BacktestSignal) => (isCloseSignal(backtestSignal.signal) ? sum : sum + backtestSignal.size!),
+      (sum: number, backtestSignal: BacktestSignal) => (isExitSignal(backtestSignal.signal) ? sum : sum + backtestSignal.size!),
       0,
     );
 
@@ -193,25 +193,25 @@ export class MarkersChartingService {
   private getSignalLabel(signals: Signal[]): string {
     const hasBuy: boolean = signals.includes(Signal.Buy);
     const hasSell: boolean = signals.includes(Signal.Sell);
-    const hasClose: boolean = signals.includes(Signal.Close);
-    const triggeredCloseLabels: string[] = [];
-    if (signals.includes(Signal.Liquidation)) triggeredCloseLabels.push('LIQ');
-    if (signals.includes(Signal.TakeProfit)) triggeredCloseLabels.push('TP');
-    if (signals.includes(Signal.StopLoss)) triggeredCloseLabels.push('SL');
-    const hasTriggeredClose: boolean = triggeredCloseLabels.length > 0;
-    const hasMultipleTriggeredCloses: boolean = triggeredCloseLabels.length > 1;
+    const hasExit: boolean = signals.includes(Signal.Exit);
+    const triggeredExitLabels: string[] = [];
+    if (signals.includes(Signal.Liquidation)) triggeredExitLabels.push('LIQ');
+    if (signals.includes(Signal.TakeProfit)) triggeredExitLabels.push('TP');
+    if (signals.includes(Signal.StopLoss)) triggeredExitLabels.push('SL');
+    const hasTriggeredExit: boolean = triggeredExitLabels.length > 0;
+    const hasMultipleTriggeredExits: boolean = triggeredExitLabels.length > 1;
 
     if (hasBuy && hasSell) return 'MIX';
 
     if (hasBuy || hasSell) {
-      if (!hasClose && !hasTriggeredClose) return hasBuy ? 'BUY' : 'SELL';
-      if (hasMultipleTriggeredCloses) return 'MIX';
+      if (!hasExit && !hasTriggeredExit) return hasBuy ? 'BUY' : 'SELL';
+      if (hasMultipleTriggeredExits) return 'MIX';
       return hasBuy ? 'CBUY' : 'CSELL';
     }
 
-    if (!hasTriggeredClose) return 'CLOSE';
-    if (hasClose || hasMultipleTriggeredCloses) return 'MIX';
-    return triggeredCloseLabels[0];
+    if (!hasTriggeredExit) return 'EXIT';
+    if (hasExit || hasMultipleTriggeredExits) return 'MIX';
+    return triggeredExitLabels[0];
   }
 
   private getPivotPointMarker(pivotPoint: PivotPoint, bar: Bar): SeriesMarker<Time> {

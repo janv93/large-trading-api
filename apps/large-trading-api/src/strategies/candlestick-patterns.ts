@@ -28,14 +28,14 @@ export default class CandlestickPatterns extends Base {
         signal: Signal.Buy,
         size: Math.abs(netScore),
         price: openPrice,
-        positionCloseTrigger: { tpSl: { takeProfit, stopLoss, asVolatilityFactor: true } },
+        positionExitTrigger: { tpSl: { takeProfit, stopLoss, asVolatilityFactor: true } },
       });
     } else if (netScore <= -minScore) {
       signals.push({
         signal: Signal.Sell,
         size: Math.abs(netScore),
         price: openPrice,
-        positionCloseTrigger: { tpSl: { takeProfit, stopLoss, asVolatilityFactor: true } },
+        positionExitTrigger: { tpSl: { takeProfit, stopLoss, asVolatilityFactor: true } },
       });
     }
   }

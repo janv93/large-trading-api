@@ -17,10 +17,10 @@ export const StrategyConfigs: Record<Strategy, StrategyConfig> = {
     },
   },
   [Strategy.Ema]: {
-    default: { periodOpen: 80, periodClose: 80 },
+    default: { periodOpen: 80, periodExit: 80 },
     autoParams: {
       periodOpen: { min: 50, max: 200, step: 10 },
-      periodClose: { min: 50, max: 200, step: 10 },
+      periodExit: { min: 50, max: 200, step: 10 },
     },
   },
   [Strategy.Bb]: {

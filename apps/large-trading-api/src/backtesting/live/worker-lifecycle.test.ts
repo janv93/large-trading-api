@@ -159,7 +159,7 @@ class ReentryStrategy {
     const bar: Bar = bars.at(-1)!;
 
     bar.backtest.signals.push(
-      createSignal({ uniqueIdentifier: Signal.CloseAll, signal: Signal.CloseAll, price: bar.prices.close }),
+      createSignal({ uniqueIdentifier: Signal.ExitAll, signal: Signal.ExitAll, price: bar.prices.close }),
       createSignal({ uniqueIdentifier: Signal.Buy, signal: Signal.Buy, size: 1, price: bar.prices.close }),
     );
   }
@@ -176,7 +176,7 @@ class TrailingEntryStrategy {
         signal: Signal.Buy,
         size: 1,
         price: bar.prices.close,
-        positionCloseTrigger: { tSl: { stopLoss: 0.1 } },
+        positionExitTrigger: { tSl: { stopLoss: 0.1 } },
       }),
     );
   }
@@ -194,7 +194,7 @@ class StopLossStrategy {
         signal: Signal.Buy,
         size: 1,
         price: bar.prices.close,
-        positionCloseTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } },
+        positionExitTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } },
       }),
     );
   }
@@ -211,7 +211,7 @@ class VolatilityEntryStrategy {
         signal: Signal.Buy,
         size: 1,
         price: bar.prices.close,
-        positionCloseTrigger: { tpSl: { takeProfit: 1, stopLoss: 1, asVolatilityFactor: true } },
+        positionExitTrigger: { tpSl: { takeProfit: 1, stopLoss: 1, asVolatilityFactor: true } },
       }),
     );
   }
@@ -460,7 +460,7 @@ describe('live worker lifecycle', () => {
 
     first.backtest.signals.push(
       createSignal({
-        uniqueIdentifier: 'backtester-close',
+        uniqueIdentifier: 'backtester-exit',
         signal: Signal.StopLoss,
         price: 9,
       }),
@@ -475,9 +475,9 @@ describe('live worker lifecycle', () => {
     expect(second.indicators?.rsiDivergence?.regular).toBe(2);
     expect(second.indicators?.rsiDivergence?.originTrendLines).toHaveLength(2);
     expect(second.chart?.trendLineBreakthroughs).toHaveLength(2);
-    expect(second.backtest.signals.map((signal) => signal.uniqueIdentifier)).toEqual(['"one-entry"', '"backtester-close"']);
+    expect(second.backtest.signals.map((signal) => signal.uniqueIdentifier)).toEqual(['"one-entry"', '"backtester-exit"']);
     expect(second.backtest.signals[0].price).toBe(11);
-    expect(backtester.calls.at(-1)?.signalIdentifiers).toEqual(['"one-entry"', '"backtester-close"']);
+    expect(backtester.calls.at(-1)?.signalIdentifiers).toEqual(['"one-entry"', '"backtester-exit"']);
     expect(first.times.open).toBe(second.times.open);
   });
 
@@ -627,19 +627,19 @@ describe('live worker lifecycle', () => {
     expect(completed.backtest.openPositionSize).toBeCloseTo(102 / 101);
   });
 
-  it('keeps a retained CloseAll from closing the position opened after it on a later tick', async () => {
+  it('keeps a retained ExitAll from exiting the position opened after it on a later tick', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new ReentryStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     await lifecycle.processTick(101);
     const second: Bar = await lifecycle.processTick(102);
 
-    expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Close, Signal.Buy]);
+    expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Exit, Signal.Buy]);
     expect(second.backtest.signals[0].openSignalReferences).toEqual([]);
     expect(second.backtest.openPositionSize).toBeCloseTo(102 / 101);
   });
 
-  it('carries a position across ticks and never reopens its retained entry after it closes', async () => {
+  it('carries a position across ticks and never reopens its retained entry after it exits', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new TrailingEntryStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
@@ -691,7 +691,7 @@ describe('live worker lifecycle', () => {
     {
       name: 'EMA',
       Strategy: Ema,
-      params: { periodOpen: 1, periodClose: 2 },
+      params: { periodOpen: 1, periodExit: 2 },
       prices: [100, 102, 104],
       signalPrice: 101,
       signal: Signal.Sell,
@@ -805,7 +805,7 @@ describe('live worker lifecycle', () => {
     }
   });
 
-  it.each([false, true])('retains the mean-reversion trailing peak and closes once (new bar before drop: %s)', async (newBarBeforeDrop) => {
+  it.each([false, true])('retains the mean-reversion trailing peak and exits once (new bar before drop: %s)', async (newBarBeforeDrop) => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(120_000);
 
     const lifecycle: InspectableLifecycle = createLifecycle(new MeanReversion(), new Backtester(), {
@@ -827,22 +827,22 @@ describe('live worker lifecycle', () => {
       expect(lifecycle.finalizeBar()?.prices).toEqual({ open: 78, high: 100, low: 78, close: 86 });
     }
 
-    const closed: Bar = await lifecycle.processTick(84);
-    expect(closed.backtest.signals).toHaveLength(1);
-    expect(closed.backtest.signals[0]).toMatchObject({ signal: Signal.Close, price: 84 });
-    expect(closed.backtest.openPositionSize).toBe(0);
-    expect(closed.backtest.profitWithCosts).toBeCloseTo(0.2);
+    const exitBar: Bar = await lifecycle.processTick(84);
+    expect(exitBar.backtest.signals).toHaveLength(1);
+    expect(exitBar.backtest.signals[0]).toMatchObject({ signal: Signal.Exit, price: 84 });
+    expect(exitBar.backtest.openPositionSize).toBe(0);
+    expect(exitBar.backtest.profitWithCosts).toBeCloseTo(0.2);
 
     for (const price of [84, 60, 100]) {
       const tick: Bar = await lifecycle.processTick(price);
       expect(tick.backtest.signals).toHaveLength(1);
-      expect(tick.backtest.signals[0]).toMatchObject({ signal: Signal.Close, price: 84 });
+      expect(tick.backtest.signals[0]).toMatchObject({ signal: Signal.Exit, price: 84 });
       expect(tick.backtest.openPositionSize).toBe(0);
       expect(tick.backtest.profitWithCosts).toBeCloseTo(0.2);
     }
 
-    now.mockReturnValue(closed.times.open + 60_000);
-    expect(lifecycle.finalizeBar()).toBe(closed);
+    now.mockReturnValue(exitBar.times.open + 60_000);
+    expect(lifecycle.finalizeBar()).toBe(exitBar);
 
     const restarted: Bar = await lifecycle.processTick(60);
     expect(restarted.backtest.signals).toHaveLength(1);
@@ -865,7 +865,7 @@ describe('live worker lifecycle', () => {
     expect(rebounded.backtest.openPositionSize).toBe(0);
   });
 
-  it('charges the funding of a closed bar in the next bar to a position that was open at its start but closed during it', async () => {
+  it('charges the funding of a closed bar in the next bar to a position that was open at its start but exited during it', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new StopLossStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
@@ -1292,7 +1292,7 @@ describe('live worker lifecycle', () => {
   );
 
   it.each([
-    ['ema', () => new Ema(), { periodOpen: 5, periodClose: 8 }],
+    ['ema', () => new Ema(), { periodOpen: 5, periodExit: 8 }],
     ['trendLine', () => new TrendLineBreakthrough(), { percentOfProfit: 0.5 }],
     ['rsiDivergence', () => new RsiDivergence(), { minLength: 5, maxLength: 30, minStrength: 0.1, stopLoss: 0.1 }],
     ['marketStructure', () => new MarketStructure(), { space: 3 }],

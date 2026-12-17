@@ -29,8 +29,8 @@ export enum Signal {
   // these are set in the backtests
   Buy = 'BUY',
   Sell = 'SELL',
-  Close = 'CLOSE', // close a specific position
-  CloseAll = 'CLOSEALL', // close all open positions
+  Exit = 'EXIT', // exit a specific position
+  ExitAll = 'EXITALL', // exit all open positions
   // these are only set by the backtester
   Liquidation = 'LIQUIDATION',
   TakeProfit = 'TAKEPROFIT',
@@ -134,9 +134,9 @@ export interface BacktestSignal {
   uniqueIdentifier?: string; // only needed for live mode, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
   signal: Signal;
   price: number;
-  size?: number; // not required if close
-  positionCloseTrigger?: PositionCloseTrigger;
-  openSignalReferences?: SignalReference[]; // only for closes to refer to the position which is closed
+  size?: number; // not required if exit
+  positionExitTrigger?: PositionExitTrigger;
+  openSignalReferences?: SignalReference[]; // only for exits to refer to the position which is exited
 }
 
 export interface SignalReference {
@@ -144,7 +144,7 @@ export interface SignalReference {
   signalIndex: number; // index of the signal in the bar's backtest signals array in case there are multiple signals in the same bar
 }
 
-export interface PositionCloseTrigger {
+export interface PositionExitTrigger {
   tpSl?: TakeProfitStopLoss;
   tSl?: TrailingStopLoss;
 }

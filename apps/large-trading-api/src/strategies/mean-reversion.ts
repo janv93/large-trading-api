@@ -4,7 +4,7 @@ import Base from '../base';
 enum Action {
   Buy,
   StartTrail,
-  Close,
+  Exit,
   SetHigh,
   Skip,
 }
@@ -32,8 +32,8 @@ export default class MeanReversion extends Base {
       case Action.StartTrail:
         this.startTrail(bar, state);
         break;
-      case Action.Close:
-        this.close(bar, state, startStreak);
+      case Action.Exit:
+        this.exit(bar, state, startStreak);
         break;
       case Action.SetHigh:
         this.setHigh(bar, state);
@@ -44,7 +44,7 @@ export default class MeanReversion extends Base {
   /**
    * 1. wait until drop of minDrop, then buy
    * 2. if further drops, buy exponentially more
-   * 3. if increase from lowest drop sufficient, close position
+   * 3. if increase from lowest drop sufficient, exit position
    * 4. back to 1.
    */
   private getAction(bar: Bar, state: any): Action {
@@ -56,8 +56,8 @@ export default class MeanReversion extends Base {
       return Action.StartTrail;
     }
 
-    if (this.isClose(bar, state)) {
-      return Action.Close;
+    if (this.isExit(bar, state)) {
+      return Action.Exit;
     }
 
     if (this.isSetHigh(bar, state)) {
@@ -86,7 +86,7 @@ export default class MeanReversion extends Base {
     return state.isOpen && diffFromLowSufficient;
   }
 
-  private isClose(bar: Bar, state: any): boolean {
+  private isExit(bar: Bar, state: any): boolean {
     if (!state.isOpen || !state.isTrailing) return false;
 
     const close: number = bar.prices.close;
@@ -126,12 +126,12 @@ export default class MeanReversion extends Base {
     state.peak = bar.prices.close;
   }
 
-  private close(bar: Bar, state: any, startStreak: number) {
+  private exit(bar: Bar, state: any, startStreak: number) {
     const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
 
     signals.push({
-      signal: Signal.CloseAll,
+      signal: Signal.ExitAll,
       price: closePrice,
     });
 

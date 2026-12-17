@@ -1,4 +1,4 @@
-import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isCloseSignal } from '@shared';
+import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isExitSignal } from '@shared';
 import { AutoParamsTickerMetrics } from '@interfaces';
 
 export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
@@ -265,7 +265,7 @@ export function calcPriceChange(startPrice: number, endPrice: number): number {
   return (endPrice - startPrice) / startPrice;
 }
 
-export function isTriggeredCloseSignal(signal?: Signal): boolean {
-  const isClose: boolean = isCloseSignal(signal);
-  return isClose && signal !== Signal.CloseAll && signal !== Signal.Close;
+export function isTriggeredExitSignal(signal?: Signal): boolean {
+  const isExit: boolean = isExitSignal(signal);
+  return isExit && signal !== Signal.ExitAll && signal !== Signal.Exit;
 }

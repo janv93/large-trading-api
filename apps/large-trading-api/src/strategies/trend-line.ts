@@ -46,7 +46,7 @@ export default class TrendLineBreakthrough extends Base {
       signal: Signal.Buy,
       size: score,
       price: entryPrice,
-      positionCloseTrigger:
+      positionExitTrigger:
         this.strategy === 'tpSl'
           ? {
               tpSl: {
@@ -70,7 +70,7 @@ export default class TrendLineBreakthrough extends Base {
       signal: Signal.Sell,
       size: score,
       price: entryPrice,
-      positionCloseTrigger:
+      positionExitTrigger:
         this.strategy === 'tpSl'
           ? {
               tpSl: {
