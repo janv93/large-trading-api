@@ -1,0 +1,240 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const repositoryRoot = path.resolve(import.meta.dirname, '..', '..');
+const outputDirectory = path.join(repositoryRoot, '.github', 'screenshots');
+const pageActionsScript = readFileSync(path.join(import.meta.dirname, 'page-actions.js'), 'utf8');
+const backendUrl = 'http://127.0.0.1:3000';
+const frontendUrl = 'http://localhost:4200';
+const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const debuggingPort = 9333;
+const viewport = { width: 1600, height: 900, deviceScaleFactor: 1.6, mobile: false };
+const serverStartTimeoutMs = 300_000;
+const backtestTimeoutMs = 300_000;
+
+const servers = [
+  { name: 'backend', url: backendUrl, command: 'npm start', directory: path.join(repositoryRoot, 'apps', 'backend') },
+  { name: 'frontend', url: frontendUrl, command: 'npx nx serve frontend', directory: repositoryRoot },
+];
+
+const screenshots = [
+  {
+    fileName: 'single.png',
+    chartConfig: {
+      strategy: 'trendLineBreakthrough',
+      timeframe: '1h',
+      times: 1,
+      autoParams: false,
+      live: false,
+      autoSymbols: false,
+      symbols: [{ exchange: 'BINANCE', symbol: 'BTCUSDT' }],
+    },
+    displayOptions: { 'trading costs': false, 'position size': true, charting: true, indicators: false },
+    hoverAction: 'getTrendLineHoverPoint',
+    hoverArguments: [],
+  },
+  {
+    fileName: 'multi.png',
+    chartConfig: {
+      strategy: 'ema',
+      timeframe: '1h',
+      times: 2,
+      autoParams: false,
+      live: false,
+      autoSymbols: false,
+      symbols: [
+        { exchange: 'ALPACA', symbol: 'SPY' },
+        { exchange: 'ALPACA', symbol: 'AAPL' },
+        { exchange: 'ALPACA', symbol: 'NVDA' },
+        { exchange: 'BINANCE', symbol: 'BTCUSDT' },
+        { exchange: 'BINANCE', symbol: 'ETHUSDT' },
+        { exchange: 'BINANCE', symbol: 'SOLUSDT' },
+      ],
+    },
+    displayOptions: { 'trading costs': false, 'position size': false, charting: true, indicators: true },
+    hoverAction: 'getTradeHoverPoint',
+    hoverArguments: [1, 70],
+  },
+];
+
+class CdpConnection {
+  nextMessageId = 1;
+  pendingRequests = new Map();
+
+  constructor(socket) {
+    this.socket = socket;
+    socket.addEventListener('message', (event) => this.resolveResponse(JSON.parse(event.data)));
+  }
+
+  static async open(url) {
+    const socket = new WebSocket(url);
+
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+
+    return new CdpConnection(socket);
+  }
+
+  send(method, params = {}) {
+    const id = this.nextMessageId++;
+    this.socket.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => this.pendingRequests.set(id, { resolve, reject }));
+  }
+
+  async evaluate(expression) {
+    const response = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.description ?? response.exceptionDetails.text);
+    return response.result.value;
+  }
+
+  close() {
+    this.socket.close();
+  }
+
+  resolveResponse(message) {
+    const pendingRequest = this.pendingRequests.get(message.id);
+    if (!pendingRequest) return;
+    this.pendingRequests.delete(message.id);
+
+    if (message.error) {
+      pendingRequest.reject(new Error(`${message.error.message} ${message.error.data ?? ''}`));
+    } else {
+      pendingRequest.resolve(message.result);
+    }
+  }
+}
+
+const startedProcesses = [];
+let profileDirectory;
+let cdpConnection;
+
+process.on('SIGINT', () => exitAfterCleanUp(130));
+process.on('SIGTERM', () => exitAfterCleanUp(143));
+
+try {
+  await takeScreenshots();
+} catch (err) {
+  console.error(err.message);
+  process.exitCode = 1;
+} finally {
+  await cleanUp();
+}
+
+async function takeScreenshots() {
+  for (const server of servers) await ensureServerRunning(server);
+  cdpConnection = await openEdgePage();
+  await cdpConnection.send('Emulation.setDeviceMetricsOverride', viewport);
+  mkdirSync(outputDirectory, { recursive: true });
+  for (const screenshot of screenshots) await takeScreenshot(screenshot);
+}
+
+async function takeScreenshot(screenshot) {
+  console.log(`Taking ${screenshot.fileName}`);
+  await cdpConnection.send('Page.navigate', { url: frontendUrl });
+  await waitUntil(() => cdpConnection.evaluate(getAppReadyExpression()).catch(() => false), 60_000, 'The frontend did not load');
+  await cdpConnection.evaluate(pageActionsScript);
+  await callPageAction('runBacktest', screenshot.chartConfig, backtestTimeoutMs);
+  await callPageAction('setDisplayOptions', screenshot.displayOptions);
+  const hoverPoint = await callPageAction(screenshot.hoverAction, ...screenshot.hoverArguments);
+  await cdpConnection.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hoverPoint.x, y: hoverPoint.y });
+  await callPageAction('waitForFrames', 5);
+  const { data } = await cdpConnection.send('Page.captureScreenshot', { format: 'png' });
+  const filePath = path.join(outputDirectory, screenshot.fileName);
+  writeFileSync(filePath, Buffer.from(data, 'base64'));
+  console.log(`Saved ${filePath}`);
+}
+
+function callPageAction(actionName, ...actionArguments) {
+  const argumentList = actionArguments.map((actionArgument) => JSON.stringify(actionArgument)).join(', ');
+  return cdpConnection.evaluate(`screenshotPage.${actionName}(${argumentList})`);
+}
+
+function getAppReadyExpression() {
+  return `Boolean(window.ng && document.querySelector('chart-config') && ng.getComponent(document.querySelector('chart-config'))?.config)`;
+}
+
+async function ensureServerRunning(server) {
+  if (await isServing(server.url)) {
+    console.log(`Using the running ${server.name} at ${server.url}`);
+    return;
+  }
+
+  const logPath = path.join(tmpdir(), `screenshots-${server.name}.log`);
+  const logFile = openSync(logPath, 'w');
+  console.log(`Starting the ${server.name}, log: ${logPath}`);
+  const serverOptions = { cwd: server.directory, shell: true, stdio: ['ignore', logFile, logFile], windowsHide: true };
+  startedProcesses.push(spawn(server.command, serverOptions));
+  await waitUntil(() => isServing(server.url), serverStartTimeoutMs, `The ${server.name} did not start, see ${logPath}`);
+}
+
+async function isServing(url) {
+  try {
+    await fetch(url, { signal: AbortSignal.timeout(2000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function openEdgePage() {
+  profileDirectory = mkdtempSync(path.join(tmpdir(), 'screenshots-edge-'));
+  const edgeArguments = [
+    '--headless=new',
+    `--remote-debugging-port=${debuggingPort}`,
+    `--user-data-dir=${profileDirectory}`,
+    '--no-first-run',
+  ];
+  startedProcesses.push(spawn(edgePath, [...edgeArguments, 'about:blank'], { stdio: 'ignore' }));
+  const pageTarget = await waitUntil(fetchPageTarget, 30_000, 'Edge did not open its debugging port');
+  return CdpConnection.open(pageTarget.webSocketDebuggerUrl);
+}
+
+async function fetchPageTarget() {
+  try {
+    const targets = await (await fetch(`http://127.0.0.1:${debuggingPort}/json/list`)).json();
+    return targets.find((target) => target.type === 'page');
+  } catch {
+    return undefined;
+  }
+}
+
+async function waitUntil(getResult, timeoutMs, timeoutMessage) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const result = await getResult();
+    if (result) return result;
+    await sleep(250);
+  }
+
+  throw new Error(timeoutMessage);
+}
+
+async function cleanUp() {
+  cdpConnection?.close();
+
+  startedProcesses
+    .filter((startedProcess) => startedProcess.exitCode === null)
+    .forEach((startedProcess) => spawnSync('taskkill', ['/T', '/F', '/PID', String(startedProcess.pid)], { stdio: 'ignore' }));
+
+  if (profileDirectory) await waitUntil(() => isRemoved(profileDirectory), 10_000, `Could not remove ${profileDirectory}`);
+}
+
+function isRemoved(directory) {
+  try {
+    rmSync(directory, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function exitAfterCleanUp(exitCode) {
+  await cleanUp();
+  process.exit(exitCode);
+}

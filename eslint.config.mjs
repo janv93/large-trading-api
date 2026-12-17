@@ -16,6 +16,10 @@ export default [
     languageOptions: { globals: globals.browser },
   },
   {
+    files: ['agent-scripts/screenshots/page-actions.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser, ng: 'readonly' } },
+  },
+  {
     files: ['**/*.ts'],
     languageOptions: {
       parserOptions: { projectService: true },

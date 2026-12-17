@@ -1,0 +1,130 @@
+window.screenshotPage = { runBacktest, setDisplayOptions, getTrendLineHoverPoint, getTradeHoverPoint, waitForFrames };
+
+async function runBacktest(chartConfig, timeoutMs) {
+  const chartConfigComponent = getComponent('chart-config');
+  const appComponent = getComponent('app-root');
+  chartConfigComponent.config = { ...chartConfigComponent.config, ...chartConfig };
+  ng.applyChanges(chartConfigComponent);
+  const runButton = document.querySelector('.run-button');
+  if (runButton.disabled) throw new Error('The Run button is disabled, so the chart config of the screenshot is invalid');
+  runButton.click();
+  await waitUntil(() => !appComponent.isRunning(), timeoutMs, 'The backtest did not finish');
+  const loadingStatus = appComponent.loadingService.status();
+  if (loadingStatus?.isError) throw new Error(`The backtest failed: ${loadingStatus.info}`);
+  await waitForFrames(3);
+}
+
+async function setDisplayOptions(displayOptions) {
+  const labels = [...document.querySelectorAll('.status-bar label')];
+
+  Object.entries(displayOptions).forEach(([optionName, isChecked]) => {
+    const label = labels.find((optionLabel) => optionLabel.textContent.trim() === optionName);
+    if (!label) throw new Error(`The display option "${optionName}" does not exist`);
+    const checkbox = label.querySelector('input');
+    if (checkbox.checked !== isChecked) checkbox.click();
+  });
+
+  await waitForFrames(3);
+}
+
+function getTrendLineHoverPoint() {
+  const chartComponent = getComponent('mixed-chart');
+  const markersCharting = chartComponent.markersCharting;
+  const trendLines = markersCharting.trendLinesPrimitive.paneView.paneRenderer.lines;
+  const longestTrendLinesFirst = [...trendLines].sort((a, b) => getLineLength(b) - getLineLength(a));
+
+  const hoverPoint = longestTrendLinesFirst
+    .flatMap((trendLine) => [0.5, 0.4, 0.6, 0.3, 0.7].map((lineFraction) => getPointOnLine(trendLine, lineFraction)))
+    .filter((point) => trendLines.filter((trendLine) => getPointToLineDistance(point, trendLine) <= 15).length === 1)
+    .find((point) => !markersCharting.isOnSignalMarker(point));
+
+  if (!hoverPoint) throw new Error('No trend line can be hovered without other trend lines or signals nearby');
+  return getPagePoint(chartComponent, hoverPoint.x, hoverPoint.y);
+}
+
+function getLineLength(line) {
+  return Math.hypot(line.x2 - line.x1, line.y2 - line.y1);
+}
+
+function getPointOnLine(line, lineFraction) {
+  return { x: line.x1 + (line.x2 - line.x1) * lineFraction, y: line.y1 + (line.y2 - line.y1) * lineFraction };
+}
+
+function getPointToLineDistance(point, line) {
+  const deltaX = line.x2 - line.x1;
+  const deltaY = line.y2 - line.y1;
+  const squaredLength = deltaX * deltaX + deltaY * deltaY;
+  const projection = squaredLength
+    ? Math.max(0, Math.min(1, ((point.x - line.x1) * deltaX + (point.y - line.y1) * deltaY) / squaredLength))
+    : 0;
+  return Math.hypot(point.x - (line.x1 + projection * deltaX), point.y - (line.y1 + projection * deltaY));
+}
+
+async function getTradeHoverPoint(chartIndex, visibleBarCount) {
+  const chartComponent = ng.getComponent(document.querySelectorAll('mixed-chart')[chartIndex]);
+  const trades = getFittingTrades(chartComponent, visibleBarCount);
+  if (!trades.length) throw new Error('The chart has no trade with an exit that fits the zoomed range');
+  const trade = getUncrowdedBiggestMoveTrade(trades);
+  chartComponent.chart.timeScale().setVisibleLogicalRange(trade.visibleRange);
+  await waitForFrames(3);
+  const markerBoxes = chartComponent.markersCharting.signalMarkersPrimitive.paneView.drawnMarkerBoxes;
+  const entryMarkerBox = markerBoxes.find((markerBox) => markerBox.marker.id === trade.entryMarker.id);
+  return getPagePoint(chartComponent, entryMarkerBox.left + entryMarkerBox.width / 2, entryMarkerBox.top + entryMarkerBox.height / 2);
+}
+
+function getFittingTrades(chartComponent, visibleBarCount) {
+  const bars = chartComponent.bars();
+  const signalMarkers = chartComponent.markersCharting.signalMarkers;
+  const markerBarIndices = signalMarkers.map((marker) => getMarkerBarIndex(marker.id));
+
+  return signalMarkers
+    .filter((marker) => marker.exitSignalMarkerIds.length)
+    .map((entryMarker) => getTrade(entryMarker, bars, visibleBarCount, markerBarIndices))
+    .filter((trade) => trade.exitBarIndex - trade.entryBarIndex >= visibleBarCount * 0.15)
+    .filter((trade) => trade.exitBarIndex - trade.entryBarIndex <= visibleBarCount * 0.6)
+    .filter((trade) => trade.visibleRange.from > 0 && trade.visibleRange.to < bars.length - 1);
+}
+
+function getUncrowdedBiggestMoveTrade(trades) {
+  const fewestVisibleMarkerCount = Math.min(...trades.map((trade) => trade.visibleMarkerCount));
+  const maxVisibleMarkerCount = Math.max(fewestVisibleMarkerCount, 6);
+  const uncrowdedTrades = trades.filter((trade) => trade.visibleMarkerCount <= maxVisibleMarkerCount);
+  return uncrowdedTrades.reduce((biggestTrade, trade) => (trade.priceMove > biggestTrade.priceMove ? trade : biggestTrade));
+}
+
+function getTrade(entryMarker, bars, visibleBarCount, markerBarIndices) {
+  const entryBarIndex = getMarkerBarIndex(entryMarker.id);
+  const exitBarIndex = Math.max(...entryMarker.exitSignalMarkerIds.map(getMarkerBarIndex));
+  const centerBarIndex = (entryBarIndex + exitBarIndex) / 2;
+  const visibleRange = { from: centerBarIndex - visibleBarCount / 2, to: centerBarIndex + visibleBarCount / 2 };
+  const visibleMarkerCount = markerBarIndices.filter((barIndex) => barIndex >= visibleRange.from && barIndex <= visibleRange.to).length;
+  const entryPrice = bars[entryBarIndex].prices.close;
+  const priceMove = Math.abs(bars[exitBarIndex].prices.close - entryPrice) / entryPrice;
+  return { entryMarker, entryBarIndex, exitBarIndex, visibleRange, visibleMarkerCount, priceMove };
+}
+
+function getMarkerBarIndex(markerId) {
+  return Number(markerId.split('-')[0]);
+}
+
+function getPagePoint(chartComponent, paneX, paneY) {
+  const containerRect = chartComponent.container().nativeElement.getBoundingClientRect();
+  return { x: containerRect.left + chartComponent.chart.priceScale('left').width() + paneX, y: containerRect.top + paneY };
+}
+
+function getComponent(selector) {
+  return ng.getComponent(document.querySelector(selector));
+}
+
+async function waitUntil(isDone, timeoutMs, timeoutMessage) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (!isDone()) {
+    if (Date.now() > deadline) throw new Error(timeoutMessage);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+
+async function waitForFrames(frameCount) {
+  for (let frame = 0; frame < frameCount; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+}
