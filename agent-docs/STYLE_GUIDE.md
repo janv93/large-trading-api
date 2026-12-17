@@ -31,6 +31,7 @@
 - Never name a value by a qualifier alone; include the noun it qualifies: `oldestUser` or `remainingSeats`, not `oldest` or `remaining`.
 - Every name contains what the value is: `const closeTimer = new Timer()`, not `const closing = new Timer()`.
 - Do not introduce new terminology in names unless it describes a genuinely new concept. For example, name an upper limit `upperLimit`, not a metaphor such as `ceilingGuard`.
+- Never use the same word for 2 different things; give each its own word. For example, `close` is a bar's close price, so leaving a position is `exit`: `exitPosition`, not `closePosition`.
 - Name every function that returns a value after what it returns, for example `getTotal` or `createUser`, and booleans in a form such as `isDone` or `hasItems`.
 - Give every function a single responsibility and name it after that responsibility. Extract additional behavior into its own function rather than widening the name: `waitForFreeSlot()` and `saveItem()`, not `waitAndSaveItem()`.
 - Name a method that reads from the database `read…` and one that changes it `write…`, `update…` or `delete…`. Name a method that sends a REST request to read data `fetch…` and one that sends a REST request to change data `send…`.
