@@ -9,4 +9,5 @@ export * from './live.interfaces';
 export * from './logger.interfaces';
 export * from './market-structure.interfaces';
 export * from './rate-limit.interfaces';
+export * from './strategy.interfaces';
 export * from './trend-line.interfaces';

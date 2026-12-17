@@ -1,21 +1,17 @@
-import { ExchangeSymbol, Strategy, StrategyConfigMulti, Timeframe } from '@shared';
+import { ExchangeSymbol, StrategySettings, Timeframe } from '@shared';
 import { ISeriesApi } from 'lightweight-charts';
 
 export interface ChartConfig {
   timeframe: Timeframe;
   times: number;
   commission: number;
-  strategy: Strategy;
+  strategy: string;
+  strategySettings: Record<string, StrategySettings>;
   autoParams: boolean;
   live: boolean;
   symbols: ExchangeSymbol[];
   autoSymbols: boolean;
   rank: number;
-}
-
-export interface StrategyConfig {
-  default: Record<string, any>;
-  autoParams: Record<string, StrategyConfigMulti>;
 }
 
 export interface LoadingStatus {

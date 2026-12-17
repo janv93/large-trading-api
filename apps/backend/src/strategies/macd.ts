@@ -1,13 +1,18 @@
-﻿import { BacktestSignal, Bar, Signal } from '@shared';
-import Base from '../base';
+﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+import Strategy from '../strategy';
 import { stepMacd } from '../patterns/indicators/macd';
 
-export default class Macd extends Base {
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const fast = Number(params.fast);
-    const slow = Number(params.slow);
-    const signal = Number(params.signal);
-    stepMacd(bars, fast, slow, signal);
+export default class Macd extends Strategy {
+  public readonly defaultParams: StrategyParams = { fast: 12, slow: 26, signal: 9 };
+
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = {
+    fast: { min: 8, max: 16, step: 2 },
+    slow: { min: 20, max: 30, step: 2 },
+    signal: { min: 7, max: 11, step: 1 },
+  };
+
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
+    stepMacd(bars, params.fast, params.slow, params.signal);
 
     const bar: Bar = bars[bars.length - 1];
     const macd = bar.indicators?.macd;

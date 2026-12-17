@@ -66,7 +66,7 @@ async function startWorker(getFundingRate: (openTime: number) => number | null) 
   };
 
   jest.doMock('worker_threads', () => ({
-    workerData: { bars: [historical], strategyConfig: {}, strategyModulePath, commission: 0, barsPort, fundingPort },
+    workerData: { bars: [historical], strategyParams: {}, strategyModulePath, commission: 0, barsPort, fundingPort },
     parentPort: {
       on: (_event: string, callback: typeof pushPrice) => {
         pushPrice = callback;

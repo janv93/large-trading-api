@@ -1,5 +1,5 @@
-import { Bar, StrategyConfigMulti } from '@shared';
-import { AutoParamsParamRange, AutoParamsWorkerResult, AutoParamsBenchmark } from '@interfaces';
+import { Bar, StrategyParamRanges, StrategyParams } from '@shared';
+import { AutoParamsParamRange, AutoParamsWorkerResult, AutoParamsBenchmark, StrategyState } from '@interfaces';
 import { ChildProcess, fork } from 'child_process';
 import deepmerge from 'deepmerge';
 import * as fs from 'fs';
@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import Base from '../../base';
 import clientDisconnect from '../../client-disconnect';
+import Strategy from '../../strategy';
 import { countBars } from '@utils';
 
 export default class AutoParams extends Base {
@@ -14,27 +15,27 @@ export default class AutoParams extends Base {
   private readonly workerHeapHeadroom = 1.5;
 
   /** every combo walks all bars twice, once for the signals and once for the backtest, plus a final signal pass with the best params */
-  public countSteps(tickers: Bar[][], config: Record<string, StrategyConfigMulti>): number {
-    const combos: number = this.countCombinations(this.buildRanges(config));
+  public countSteps(tickers: Bar[][], autoParamsRanges: StrategyParamRanges): number {
+    const combos: number = this.countCombinations(this.buildRanges(autoParamsRanges));
     return (combos * 2 + 1) * countBars(tickers);
   }
 
   public async handleStrategy(
     tickers: Bar[][],
-    config: Record<string, StrategyConfigMulti>,
-    strategyInstance: any,
+    autoParamsRanges: StrategyParamRanges,
+    strategy: Strategy,
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
   ): Promise<Bar[][]> {
-    const ranges: AutoParamsParamRange[] = this.buildRanges(config);
+    const ranges: AutoParamsParamRange[] = this.buildRanges(autoParamsRanges);
     const benchmarks: AutoParamsBenchmark[] = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
 
     const bestBenchmark: AutoParamsBenchmark = benchmarks.reduce((best: AutoParamsBenchmark, benchmark: AutoParamsBenchmark) =>
       benchmark.score > best.score ? benchmark : best,
     );
 
-    const bestTickers: Bar[][] = await this.runStrategy(tickers, bestBenchmark.params, strategyInstance, onProgress);
+    const bestTickers: Bar[][] = await this.runStrategy(tickers, bestBenchmark.params, strategy, onProgress);
     this.logTopBenchmarks(benchmarks);
     return bestTickers;
   }
@@ -127,7 +128,7 @@ export default class AutoParams extends Base {
 
   private async evaluateRemainingCombos(
     worker: ChildProcess,
-    combinations: Generator<Record<string, number>>,
+    combinations: Generator<StrategyParams>,
     onProgress: (steps: number) => void,
   ): Promise<AutoParamsBenchmark[]> {
     const benchmarks: AutoParamsBenchmark[] = [];
@@ -140,11 +141,7 @@ export default class AutoParams extends Base {
     return benchmarks;
   }
 
-  private evaluateCombo(
-    worker: ChildProcess,
-    combo: Record<string, number>,
-    onProgress: (steps: number) => void,
-  ): Promise<AutoParamsWorkerResult> {
+  private evaluateCombo(worker: ChildProcess, combo: StrategyParams, onProgress: (steps: number) => void): Promise<AutoParamsWorkerResult> {
     const clientDisconnected: AbortSignal = clientDisconnect.signal;
 
     return new Promise((resolve, reject) => {
@@ -198,12 +195,11 @@ export default class AutoParams extends Base {
     return ranges.reduce((count: number, range: AutoParamsParamRange) => count * range.values.length, 1);
   }
 
-  private buildRanges(configs: Record<string, StrategyConfigMulti>): AutoParamsParamRange[] {
-    return Object.entries(configs).map(([key, config]) => {
-      const step = config.step ?? 1;
+  private buildRanges(paramRanges: StrategyParamRanges): AutoParamsParamRange[] {
+    return Object.entries(paramRanges).map(([key, paramRange]) => {
       const values: number[] = [];
 
-      for (let v = config.min; v <= config.max + step * 0.5; v += step) {
+      for (let v = paramRange.min; v <= paramRange.max + paramRange.step * 0.5; v += paramRange.step) {
         values.push(Math.round(v * 1e10) / 1e10);
       }
 
@@ -211,7 +207,7 @@ export default class AutoParams extends Base {
     });
   }
 
-  private *generateCombinations(ranges: AutoParamsParamRange[]): Generator<Record<string, number>> {
+  private *generateCombinations(ranges: AutoParamsParamRange[]): Generator<StrategyParams> {
     if (ranges.length === 0) {
       yield {};
       return;
@@ -220,7 +216,7 @@ export default class AutoParams extends Base {
     const indices = new Array(ranges.length).fill(0);
 
     while (true) {
-      const combo: Record<string, number> = {};
+      const combo: StrategyParams = {};
       for (let i = 0; i < ranges.length; i++) combo[ranges[i].key] = ranges[i].values[indices[i]];
       yield combo;
 
@@ -242,8 +238,8 @@ export default class AutoParams extends Base {
 
   private async runStrategy(
     tickers: Bar[][],
-    params: Record<string, number>,
-    strategyInstance: any,
+    params: StrategyParams,
+    strategy: Strategy,
     onProgress: (steps: number) => void,
   ): Promise<Bar[][]> {
     const clonedTickers: Bar[][] = deepmerge([], tickers);
@@ -254,13 +250,13 @@ export default class AutoParams extends Base {
         bar.backtest = { signals: [] };
       });
 
-      const signalState: any = {};
+      const signalState: StrategyState = {};
       const signalWindow: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
 
       for (let i = 0; i < currentTicker.length; i++) {
         await clientDisconnect.throwIfDisconnected();
         signalWindow.push(currentTicker[i]);
-        await strategyInstance.stepSetSignals(signalWindow, signalState, params);
+        await strategy.stepSetSignals(signalWindow, signalState, params);
         onProgress(1);
       }
 

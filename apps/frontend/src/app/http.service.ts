@@ -1,8 +1,7 @@
 import { Injectable } from '@angular/core';
-import { AlpacaFeed, Bar, Exchange, ExchangeSymbol } from '@shared';
+import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, StrategyDefinition } from '@shared';
 import { Observable } from 'rxjs';
-import { ChartConfig, StrategyConfig } from '@interfaces';
-import { StrategyConfigs } from './strategy-configs';
+import { ChartConfig } from '@interfaces';
 
 @Injectable({
   providedIn: 'root',
@@ -22,6 +21,11 @@ export class HttpService {
     return this.fetchBars('/live', this.createRequestBody(config, symbols));
   }
 
+  public async fetchStrategies(): Promise<StrategyDefinition[]> {
+    const response: Response = await fetch(`${this.baseUrl}/strategies`);
+    return response.json();
+  }
+
   public async fetchSymbols(exchange: Exchange): Promise<string[]> {
     const response: Response = await fetch(`${this.baseUrl}/symbols?exchange=${exchange}`);
     const symbols = await response.json();
@@ -30,7 +34,8 @@ export class HttpService {
   }
 
   private createRequestBody(config: ChartConfig, symbols: ExchangeSymbol[]): object {
-    const { autoSymbols, rank, timeframe, times, commission } = config;
+    const { autoSymbols, rank, timeframe, times, commission, strategy, strategySettings, autoParams } = config;
+    const { params, autoParamsRanges } = strategySettings[strategy];
 
     return {
       timeframe,
@@ -38,17 +43,8 @@ export class HttpService {
       commission,
       autoSymbols,
       ...(autoSymbols ? { rank } : { symbols }),
-      strategy: this.createStrategyRequest(config),
-    };
-  }
-
-  private createStrategyRequest(config: ChartConfig): object {
-    const strategyConfig: StrategyConfig = StrategyConfigs[config.strategy];
-
-    return {
-      strategy: config.strategy,
-      autoParams: config.autoParams,
-      config: config.autoParams ? strategyConfig.autoParams : strategyConfig.default,
+      strategy,
+      ...(autoParams ? { autoParamsRanges } : { params }),
     };
   }
 

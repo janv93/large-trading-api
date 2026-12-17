@@ -1,14 +1,15 @@
-﻿import { BacktestSignal, Bar, Signal, TrendLine, TrendLinePosition } from '@shared';
-import Base from '../base';
+﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams, TrendLine, TrendLinePosition } from '@shared';
+import Strategy from '../strategy';
 import TrendLineController from '../patterns/trend-line/trend-line';
 import { calcAverageChangeInPercent } from '@utils';
 
-export default class TrendLineBreakthrough extends Base {
+export default class TrendLineBreakthrough extends Strategy {
+  public readonly defaultParams: StrategyParams = { percentOfProfit: 0.5 };
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = { percentOfProfit: { min: 0.1, max: 0.7, step: 0.1 } };
   private trendLineController = new TrendLineController();
   private strategy = 'tSl'; // 'tpSl' or 'tSl'
 
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const percentOfProfit: number = Number(params.percentOfProfit);
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
     state.trendLines ??= {};
 
     this.trendLineController.stepTrendLines(bars, state.trendLines, 40, 200, true, true);
@@ -32,9 +33,9 @@ export default class TrendLineBreakthrough extends Base {
       const sl: number = averagePriceChange * 2;
 
       if (position === TrendLinePosition.Above) {
-        this.enterBuyPosition(bar, score, entryPrice, tp, sl, percentOfProfit);
+        this.enterBuyPosition(bar, score, entryPrice, tp, sl, params.percentOfProfit);
       } else if (position === TrendLinePosition.Below) {
-        this.enterSellPosition(bar, score, entryPrice, tp, sl, percentOfProfit);
+        this.enterSellPosition(bar, score, entryPrice, tp, sl, params.percentOfProfit);
       }
     });
   }

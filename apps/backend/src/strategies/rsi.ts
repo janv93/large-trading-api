@@ -1,11 +1,13 @@
-﻿import { BacktestSignal, Bar, Signal } from '@shared';
-import Base from '../base';
+﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+import Strategy from '../strategy';
 import { stepRsi } from '../patterns/indicators/rsi';
 
-export default class Rsi extends Base {
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const length = Number(params.length);
-    stepRsi(bars, length);
+export default class Rsi extends Strategy {
+  public readonly defaultParams: StrategyParams = { length: 7 };
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = { length: { min: 5, max: 15, step: 5 } };
+
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
+    stepRsi(bars, params.length);
 
     const bar: Bar = bars[bars.length - 1];
     const rsiValue: number | undefined = bar.indicators?.rsi?.value;

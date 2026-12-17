@@ -6,12 +6,13 @@ import {
   PivotPointSide,
   Signal,
   Slope,
+  StrategyParams,
   Timeframe,
   TrendLine,
   TrendLinePosition,
   getPeriodValue,
 } from '@shared';
-import { BacktesterState, LiveStrategyState } from '@interfaces';
+import { BacktesterState, StrategyState } from '@interfaces';
 import { createSignal } from '@utils';
 import TrendLineController from '../../patterns/trend-line/trend-line';
 import CandlestickPatterns from '../../strategies/candlestick-patterns';
@@ -45,7 +46,7 @@ class RecordingBacktester {
 class CumulativeStrategy {
   public activeCalls = 0;
 
-  public stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+  public stepSetSignals(bars: Bar[], state: StrategyState): void {
     if (bars.length === 1) return;
 
     this.activeCalls++;
@@ -84,7 +85,7 @@ class FreezingStrategy {
   public readonly incomingMarkers: (number | undefined)[] = [];
   public calls = 0;
 
-  public stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+  public stepSetSignals(bars: Bar[], state: StrategyState): void {
     const bar: Bar = bars.at(-1)!;
 
     if (bars.length === 1) {
@@ -136,7 +137,7 @@ class DuplicateBuyStrategy {
 }
 
 class CompletingDuplicateBuyStrategy {
-  public stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+  public stepSetSignals(bars: Bar[], state: StrategyState): void {
     if (bars.length === 1) return;
     const bar: Bar = bars.at(-1)!;
 
@@ -220,9 +221,9 @@ class VolatilityEntryStrategy {
 class BarReferenceStrategy {
   public referencesMatched = true;
   public bars?: Bar[];
-  public state?: LiveStrategyState;
+  public state?: StrategyState;
 
-  public stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+  public stepSetSignals(bars: Bar[], state: StrategyState): void {
     if (bars.length === 1) {
       this.bars = bars;
       this.state = state;
@@ -241,7 +242,7 @@ class RetainedBreakthroughStrategy {
   public readonly newBreakthroughCounts: number[] = [];
   private readonly controller = new TrendLineController();
 
-  public stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+  public stepSetSignals(bars: Bar[], state: StrategyState): void {
     state.trendLines ??= {};
 
     if (bars.length === 1) {
@@ -271,7 +272,7 @@ class AccumulatingConfirmedTrendLineStrategy {
   public readonly incomingChartCounts: number[] = [];
   public readonly retainedReferencesMatched: boolean[] = [];
 
-  public stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+  public stepSetSignals(bars: Bar[], state: StrategyState): void {
     state.trendLines ??= {};
     state.trendLines.confirmedTrendLines ??= [];
     if (bars.length === 1) return;
@@ -297,7 +298,7 @@ class ExpiringTrendLineStrategy {
   public readonly incomingChartCounts: number[] = [];
   private readonly controller = new TrendLineController();
 
-  public stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+  public stepSetSignals(bars: Bar[], state: StrategyState): void {
     state.trendLines ??= {};
 
     if (bars.length === 1) {
@@ -433,12 +434,12 @@ class InspectableLifecycle {
   }
 }
 
-function createLifecycle(strategyInstance: any, backtesterInstance: any, strategyConfig: any = {}): InspectableLifecycle {
+function createLifecycle(strategyInstance: any, backtesterInstance: any, strategyParams: any = {}): InspectableLifecycle {
   return new InspectableLifecycle(
     new LiveWorkerLifecycle({
       strategyInstance,
       backtesterInstance,
-      strategyConfig,
+      strategyParams,
       commission: 0,
     }),
   );
@@ -560,7 +561,7 @@ describe('live worker lifecycle', () => {
       const warmupBarCount: number = 40;
       const tickPaths: number[][] = createTickPaths(seed, 300);
       const backtestStrategy = new RsiDivergence();
-      const backtestState: LiveStrategyState = {};
+      const backtestState: StrategyState = {};
       const backtestBars: Bar[] = [];
 
       tickPaths.forEach((ticks, barIndex) => {
@@ -687,7 +688,16 @@ describe('live worker lifecycle', () => {
     expect(stepSetSignals).toHaveBeenCalledTimes(strategyCallsAtCompletion);
   });
 
-  it.each([
+  it.each<{
+    name: string;
+    Strategy: typeof Ema | typeof Rsi | typeof Macd;
+    params: StrategyParams;
+    prices: number[];
+    signalPrice: number;
+    signal: Signal;
+    close: number;
+    nextPrice: number;
+  }>([
     {
       name: 'EMA',
       Strategy: Ema,
@@ -754,7 +764,7 @@ describe('live worker lifecycle', () => {
       expect(completed.indicators).not.toEqual(frozenIndicators);
 
       const historicalStrategy = new Strategy();
-      const historicalState: LiveStrategyState = {};
+      const historicalState: StrategyState = {};
       const historicalBars: Bar[] = [];
 
       [...prices, close, nextPrice].forEach((price, index) => {
@@ -965,7 +975,7 @@ describe('live worker lifecycle', () => {
     const candidateSlopes: number[] = [];
 
     const strategy = {
-      stepSetSignals(bars: Bar[], state: LiveStrategyState): void {
+      stepSetSignals(bars: Bar[], state: StrategyState): void {
         if (bars.length < 11) return;
 
         if (bars.length === 11) {

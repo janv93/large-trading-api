@@ -3,11 +3,64 @@
     <label>
       <span>strategy</span>
       <select [(ngModel)]="config.strategy">
-        @for (strategy of strategies; track strategy) {
-          <option [ngValue]="strategy">{{ strategy }}</option>
+        @for (definition of strategyDefinitions(); track definition.name) {
+          <option [ngValue]="definition.name">{{ definition.name }}</option>
         }
       </select>
     </label>
+
+    <button class="popover-trigger" type="button" popovertarget="params-popover" [class.invalid]="hasInvalidParams">params</button>
+
+    <div #paramsPopover class="config-popover" id="params-popover" popover tabindex="-1" (keydown.enter)="closeParamsOnEnter($event)">
+      @let definition = strategyDefinition;
+      @let settings = strategySettings;
+      @if (definition && settings) {
+        <div class="popover-title">{{ definition.name }} params</div>
+        <div class="auto-row">
+          <label class="checkbox-label">
+            <input type="checkbox" [(ngModel)]="config.autoParams" [disabled]="config.live" />
+            <span>auto params</span>
+          </label>
+        </div>
+        @if (paramKeys.length) {
+          <div class="param-grid" [class.auto-params]="config.autoParams">
+            @if (config.autoParams) {
+              <span></span>
+              <span class="param-heading">min</span>
+              <span class="param-heading">max</span>
+              <span class="param-heading">step</span>
+            }
+            @for (key of paramKeys; track $index) {
+              <span>{{ key }}</span>
+              @if (config.autoParams) {
+                @let range = settings.autoParamsRanges[key];
+                @let isInvalidRange = !isValidParamRange(range);
+                <input type="number" step="any" [(ngModel)]="range.min" [class.invalid]="isInvalidRange" [attr.aria-label]="key + ' min'" />
+                <input type="number" step="any" [(ngModel)]="range.max" [class.invalid]="isInvalidRange" [attr.aria-label]="key + ' max'" />
+                <input
+                  type="number"
+                  step="any"
+                  [(ngModel)]="range.step"
+                  [class.invalid]="isInvalidRange"
+                  [attr.aria-label]="key + ' step'"
+                />
+              } @else {
+                <input
+                  type="number"
+                  step="any"
+                  [(ngModel)]="settings.params[key]"
+                  [class.invalid]="!isFiniteNumber(settings.params[key])"
+                  [attr.aria-label]="key"
+                />
+              }
+            }
+          </div>
+          <button class="text-button" type="button" (click)="resetParams(definition)">reset to defaults</button>
+        } @else {
+          <div class="no-params">no params</div>
+        }
+      }
+    </div>
 
     <label>
       <span>timeframe</span>
@@ -28,13 +81,6 @@
       <input type="number" min="0" step="0.0001" [(ngModel)]="config.commission" />
     </label>
 
-    @if (!config.live) {
-      <label class="checkbox-label">
-        <input type="checkbox" [(ngModel)]="config.autoParams" />
-        <span>auto params</span>
-      </label>
-    }
-
     @if (!config.autoParams) {
       <label class="checkbox-label">
         <input type="checkbox" [(ngModel)]="config.live" />
@@ -43,7 +89,7 @@
     }
 
     <button
-      class="symbols-trigger"
+      class="popover-trigger"
       type="button"
       popovertarget="symbols-popover"
       [class.invalid]="!config.autoSymbols && hasInvalidSymbols"
@@ -51,9 +97,9 @@
       symbols
     </button>
 
-    <div #symbolsPopover class="symbols-popover" id="symbols-popover" popover tabindex="-1" (keydown.enter)="closeSymbolsOnEnter($event)">
+    <div #symbolsPopover class="config-popover" id="symbols-popover" popover tabindex="-1" (keydown.enter)="closeSymbolsOnEnter($event)">
       <div class="popover-title">symbols</div>
-      <div class="auto-symbols-row">
+      <div class="auto-row">
         <label class="checkbox-label">
           <input type="checkbox" [(ngModel)]="config.autoSymbols" />
           <span>auto symbols</span>
@@ -124,7 +170,7 @@
             </button>
           </div>
         }
-        <button class="add-symbol" type="button" (click)="addSymbol()">+ Add symbol</button>
+        <button class="text-button" type="button" (click)="addSymbol()">+ Add symbol</button>
       </fieldset>
     </div>
   </fieldset>

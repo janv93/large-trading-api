@@ -1,13 +1,14 @@
-﻿import { BacktestSignal, Bar, BarCandlestickPatterns, Signal } from '@shared';
+﻿import { BacktestSignal, Bar, BarCandlestickPatterns, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import { BearishCandlestickPattern, BullishCandlestickPattern } from '@interfaces';
-import Base from '../base';
+import Strategy from '../strategy';
 import CandlestickPatternsController from '../patterns/candlestick-patterns';
 
-export default class CandlestickPatterns extends Base {
+export default class CandlestickPatterns extends Strategy {
+  public readonly defaultParams: StrategyParams = { minScore: 3 };
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = { minScore: { min: 2, max: 3, step: 1 } };
   private controller = new CandlestickPatternsController();
 
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const minScore: number = Number(params.minScore);
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
     const takeProfit: number = 4;
     const stopLoss: number = 2;
     state.barDone = true; // the decision uses only completed candles and this bar's open, so later ticks cannot change it
@@ -23,14 +24,14 @@ export default class CandlestickPatterns extends Base {
     const bearishScore: number = Object.values(BearishCandlestickPattern).filter((pattern) => patterns[pattern]).length;
     const netScore: number = bullishScore - bearishScore;
 
-    if (netScore >= minScore) {
+    if (netScore >= params.minScore) {
       signals.push({
         signal: Signal.Buy,
         size: Math.abs(netScore),
         price: openPrice,
         positionExitTrigger: { tpSl: { takeProfit, stopLoss, asVolatilityFactor: true } },
       });
-    } else if (netScore <= -minScore) {
+    } else if (netScore <= -params.minScore) {
       signals.push({
         signal: Signal.Sell,
         size: Math.abs(netScore),

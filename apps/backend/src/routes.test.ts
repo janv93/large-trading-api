@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, Timeframe } from '@shared';
+import { Bar, Exchange, StrategyParams, Timeframe } from '@shared';
 import { EventEmitter } from 'events';
 
 let clientDisconnect: any;
@@ -23,19 +23,28 @@ function createResponse(write: () => boolean): EventEmitter {
   return Object.assign(new EventEmitter(), { setHeader: () => undefined, write });
 }
 
-function runBacktest(routes: any, exchange: Exchange, symbol: string, res: EventEmitter = createResponse(() => true)): Promise<void> {
-  const req = {
+function createRequest(exchange: Exchange, symbol: string, params: StrategyParams = {}): object {
+  return {
     body: {
       timeframe: Timeframe._1Hour,
       times: 1,
       commission: 0,
-      strategy: { strategy: 'test', config: {} },
+      strategy: 'test',
+      params,
       symbols: [{ exchange, symbol }],
     },
     headers: {},
   };
+}
 
-  return routes.backtest(req, res);
+function runBacktest(
+  routes: any,
+  exchange: Exchange,
+  symbol: string,
+  res: EventEmitter = createResponse(() => true),
+  params?: StrategyParams,
+): Promise<void> {
+  return routes.backtest(createRequest(exchange, symbol, params), res);
 }
 
 afterEach(() => {
@@ -58,6 +67,7 @@ describe('routes', () => {
 
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes(binance, {});
+    routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
 
     await expect(runBacktest(routes, Exchange.Binance, 'BTCUSDX')).rejects.toThrow('BINANCE BTCUSDX: Invalid symbol.');
   });
@@ -66,8 +76,18 @@ describe('routes', () => {
     const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
+    routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
 
     await expect(runBacktest(routes, Exchange.Alpaca, 'NOTAREALSYMBOL')).rejects.toThrow('ALPACA NOTAREALSYMBOL: no bars');
+  });
+
+  it('names an unknown strategy before downloading any bars', async () => {
+    const initBarsDatabase = jest.fn(async (): Promise<Bar[]> => [createBar(0)]);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const routes = loadRoutes({}, { initBarsDatabase });
+
+    await expect(runBacktest(routes, Exchange.Alpaca, 'AAPL')).rejects.toThrow('invalid strategy test');
+    expect(initBarsDatabase).not.toHaveBeenCalled();
   });
 
   it('stops when the client disconnects while the backtest waits to send bars', async () => {
@@ -101,6 +121,31 @@ describe('routes', () => {
     const backtest: Promise<void> = clientDisconnect.run(abortController.signal, () => runBacktest(routes, Exchange.Alpaca, 'AAPL'));
     await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
     expect(stepSetSignals).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the backtest with the params sent by the client', async () => {
+    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0)] };
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const routes = loadRoutes({}, alpaca);
+    const stepSetSignals = jest.fn((_bars: Bar[], _state: any, _params: StrategyParams): void => undefined);
+    routes.strategies.test = { stepSetSignals };
+    const res: EventEmitter = createResponse(() => true);
+
+    await runBacktest(routes, Exchange.Alpaca, 'AAPL', res, { size: 7 });
+    expect(stepSetSignals).toHaveBeenCalledWith(expect.any(Array), {}, { size: 7 });
+  });
+
+  it('starts live with the params sent by the client', async () => {
+    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0)] };
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const routes = loadRoutes({}, alpaca);
+    routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
+    routes.strategyModulePaths.test = 'test-strategy.js';
+    const run = jest.spyOn(routes.live, 'run').mockResolvedValue(undefined);
+    const res: EventEmitter = createResponse(() => true);
+
+    await routes.handleLive(createRequest(Exchange.Alpaca, 'AAPL', { size: 7 }), res);
+    expect(run).toHaveBeenCalledWith([[createBar(0)]], 'test-strategy.js', { size: 7 }, 0, expect.any(Function));
   });
 });
 

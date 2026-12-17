@@ -1,13 +1,15 @@
-import { Bar, Direction, MarketStructureStats, Signal } from '@shared';
-import Base from '../base';
+import { Bar, Direction, MarketStructureStats, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+import Strategy from '../strategy';
 import MarketStructureController from '../patterns/pivot-point/market-structure';
 
-export default class MarketStructure extends Base {
+export default class MarketStructure extends Strategy {
+  public readonly defaultParams: StrategyParams = { space: 5 };
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = { space: { min: 3, max: 10, step: 1 } };
   private readonly controller = new MarketStructureController();
 
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
     state.marketStructure ??= {};
-    const reversal: Direction | undefined = this.controller.stepMarketStructure(bars, state.marketStructure, Number(params.space));
+    const reversal: Direction | undefined = this.controller.stepMarketStructure(bars, state.marketStructure, params.space);
     const previousTrend: MarketStructureStats | undefined = bars.at(-2)?.chart?.marketStructure;
 
     if (reversal && previousTrend && previousTrend.streak > 4) {

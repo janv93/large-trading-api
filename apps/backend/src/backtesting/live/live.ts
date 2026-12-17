@@ -1,4 +1,4 @@
-import { Bar, Exchange } from '@shared';
+import { Bar, Exchange, StrategyParams } from '@shared';
 import { LiveLatestPrice } from '@interfaces';
 import { once } from 'events';
 import * as path from 'path';
@@ -16,7 +16,7 @@ export default class Live extends Base {
   public async run(
     tickers: Bar[][],
     strategyModulePath: string,
-    strategyConfig: any,
+    strategyParams: StrategyParams,
     commission: number,
     onBars: (bars: Bar[]) => void,
   ): Promise<void> {
@@ -29,7 +29,7 @@ export default class Live extends Base {
 
     try {
       for (const bars of tickers) {
-        const worker: Worker = this.spawnWorker(bars, strategyModulePath, strategyConfig, commission);
+        const worker: Worker = this.spawnWorker(bars, strategyModulePath, strategyParams, commission);
         const priceSource: string = `${bars[0].exchange}:${bars[0].feed}`;
         workers.push(worker);
         busyWorkers.add(worker);
@@ -58,12 +58,12 @@ export default class Live extends Base {
     }
   }
 
-  private spawnWorker(bars: Bar[], strategyModulePath: string, strategyConfig: any, commission: number): Worker {
+  private spawnWorker(bars: Bar[], strategyModulePath: string, strategyParams: StrategyParams, commission: number): Worker {
     const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
     const { port1: fundingPort, port2: workerFundingPort } = new MessageChannel();
 
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
-      workerData: { bars, strategyConfig, strategyModulePath, commission, barsPort: workerBarsPort, fundingPort: workerFundingPort },
+      workerData: { bars, strategyParams, strategyModulePath, commission, barsPort: workerBarsPort, fundingPort: workerFundingPort },
       transferList: [workerBarsPort, workerFundingPort],
     });
 

@@ -37,20 +37,6 @@ export enum Signal {
   StopLoss = 'STOPLOSS',
 }
 
-export enum Strategy {
-  Macd = 'macd',
-  Rsi = 'rsi',
-  Ema = 'ema',
-  Bb = 'bb',
-  Dca = 'dca',
-  MeanReversion = 'meanReversion',
-  TrendLineBreakthrough = 'trendLineBreakthrough',
-  MarketStructure = 'marketStructure',
-  RsiDivergence = 'rsiDivergence',
-  Example = 'example',
-  CandlestickPatterns = 'candlestickPatterns',
-}
-
 export enum AlpacaFeed {
   Iex = 'iex',
 }
@@ -86,6 +72,27 @@ export interface ExchangeSymbol {
   exchange: Exchange;
   symbol: string;
   feed?: AlpacaFeed;
+}
+
+export interface StrategyDefinition {
+  name: string;
+  defaults: StrategySettings;
+}
+
+export interface StrategySettings {
+  params: StrategyParams;
+  autoParamsRanges: StrategyParamRanges;
+}
+
+// custom params for each strategy
+export type StrategyParams = Record<string, number>;
+
+export type StrategyParamRanges = Record<string, StrategyParamRange>;
+
+export interface StrategyParamRange {
+  min: number;
+  max: number;
+  step: number;
 }
 
 export interface Bar {
@@ -158,12 +165,6 @@ export interface TakeProfitStopLoss {
 export interface TrailingStopLoss {
   stopLoss: number; // if percentOfProfit is set, this serves as minimum stopLoss
   percentOfProfit?: number; // use percent of peak profit as stop loss
-}
-
-export interface StrategyConfigMulti {
-  min: number;
-  max: number;
-  step?: number;
 }
 
 export interface PivotPoint {

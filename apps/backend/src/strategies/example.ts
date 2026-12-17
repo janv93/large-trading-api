@@ -1,30 +1,37 @@
-﻿import { BacktestSignal, Bar, Signal } from '@shared';
-import Base from '../base';
+﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+import Strategy from '../strategy';
 
-export default class Example extends Base {
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const size: number = Number(params.size);
+export default class Example extends Strategy {
+  public readonly defaultParams: StrategyParams = { size: 10 };
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = { size: { min: 5, max: 20, step: 5 } };
+
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
     const interval = Math.floor(1000 / 11);
     const i: number = bars.length - 1;
     const bar: Bar = bars[i];
     const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
 
-    if (i === interval * 0) signals.push({ signal: Signal.Buy, size, price: closePrice });
+    if (i === interval * 0) signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
     if (i === interval * 1) signals.push({ signal: Signal.ExitAll, price: closePrice });
-    if (i === interval * 2) signals.push({ signal: Signal.Sell, size, price: closePrice });
+    if (i === interval * 2) signals.push({ signal: Signal.Sell, size: params.size, price: closePrice });
     if (i === interval * 3) signals.push({ signal: Signal.ExitAll, price: closePrice });
-    if (i === interval * 4) signals.push({ signal: Signal.Buy, size, price: closePrice });
+    if (i === interval * 4) signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
     if (i === interval * 5)
       signals.push({ signal: Signal.Exit, price: closePrice, entrySignalReferences: [{ barIndex: interval * 4, signalIndex: 0 }] });
     if (i === interval * 6)
-      signals.push({ signal: Signal.Buy, size, price: closePrice, positionExitTrigger: { tpSl: { takeProfit: 0.05, stopLoss: 0.02 } } });
+      signals.push({
+        signal: Signal.Buy,
+        size: params.size,
+        price: closePrice,
+        positionExitTrigger: { tpSl: { takeProfit: 0.05, stopLoss: 0.02 } },
+      });
     if (i === interval * 7)
-      signals.push({ signal: Signal.Sell, size, price: closePrice, positionExitTrigger: { tSl: { stopLoss: 0.03 } } });
+      signals.push({ signal: Signal.Sell, size: params.size, price: closePrice, positionExitTrigger: { tSl: { stopLoss: 0.03 } } });
     if (i === interval * 8)
       signals.push({
         signal: Signal.Buy,
-        size,
+        size: params.size,
         price: closePrice,
         positionExitTrigger: { tSl: { stopLoss: 0.03, percentOfProfit: 0.5 } },
       });

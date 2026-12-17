@@ -78,6 +78,10 @@ class App extends Base {
       '/symbols',
       this.handle((req, res) => this.routes.getSymbols(req, res)),
     );
+    this.app.get(
+      '/strategies',
+      this.handle((_req, res) => this.routes.getStrategies(res)),
+    );
   }
 
   private handle(fn: (req: Request, res: Response) => void | Promise<void>) {

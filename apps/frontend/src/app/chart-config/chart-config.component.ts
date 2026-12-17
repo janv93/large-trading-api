@@ -1,8 +1,15 @@
-import { Component, ElementRef, input, OnChanges, OnInit, output, SimpleChanges, ViewChild } from '@angular/core';
-import { AlpacaFeed, Exchange, ExchangeSymbol, getExchangeTimeframes, Strategy, Timeframe } from '@shared';
+import { Component, ElementRef, input, OnChanges, OnInit, output, signal, SimpleChanges, ViewChild } from '@angular/core';
+import { AlpacaFeed, Exchange, ExchangeSymbol, getExchangeTimeframes, StrategyDefinition, StrategySettings, Timeframe } from '@shared';
 import { ChartConfig } from '@interfaces';
 import { HttpService } from '../http.service';
-import { copyChartConfig, normalizeChartConfig } from './chart-config';
+import {
+  copyChartConfig,
+  getKnownStrategy,
+  getStrategySettings,
+  isFiniteNumber,
+  isValidParamRange,
+  normalizeChartConfig,
+} from './chart-config';
 
 @Component({
   selector: 'chart-config',
@@ -15,16 +22,21 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly disabled = input(false);
   public readonly runRequested = output<ChartConfig>();
   public readonly stopRequested = output<void>();
-  public readonly strategies = Object.values(Strategy).sort((a: Strategy, b: Strategy) => a.localeCompare(b));
   public readonly exchanges = Object.values(Exchange).sort((a: Exchange, b: Exchange) => a.localeCompare(b));
+  public readonly strategyDefinitions = signal<StrategyDefinition[]>([]);
   public config: ChartConfig;
   public suggestionsItem?: ExchangeSymbol;
   public highlightedSuggestionIndex = -1;
 
+  protected readonly isFiniteNumber = isFiniteNumber;
+  protected readonly isValidParamRange = isValidParamRange;
+
   @ViewChild('symbolsPopover') private symbolsPopover?: ElementRef<HTMLElement>;
+  @ViewChild('paramsPopover') private paramsPopover?: ElementRef<HTMLElement>;
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;
   private runOriginControl?: HTMLInputElement | HTMLSelectElement;
   private symbolsByExchange = new Map<Exchange, string[]>();
+  private readonly strategiesRetryDelayMs = 1000;
 
   constructor(private httpService: HttpService) {}
 
@@ -40,7 +52,28 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   public get canRun(): boolean {
     const hasSymbols: boolean = this.config.autoSymbols || (this.config.symbols.length > 0 && !this.hasInvalidSymbols);
-    return hasSymbols && this.timeframes.includes(this.config.timeframe);
+    return hasSymbols && this.timeframes.includes(this.config.timeframe) && this.strategyDefinition !== undefined && !this.hasInvalidParams;
+  }
+
+  public get strategyDefinition(): StrategyDefinition | undefined {
+    return this.strategyDefinitions().find((definition: StrategyDefinition) => definition.name === this.config.strategy);
+  }
+
+  public get strategySettings(): StrategySettings | undefined {
+    return this.strategyDefinition ? this.config.strategySettings[this.config.strategy] : undefined;
+  }
+
+  public get paramKeys(): string[] {
+    return Object.keys(this.strategySettings?.params ?? {});
+  }
+
+  public get hasInvalidParams(): boolean {
+    const settings: StrategySettings | undefined = this.strategySettings;
+    if (!settings) return false;
+
+    return this.config.autoParams
+      ? !Object.values(settings.autoParamsRanges).every(isValidParamRange)
+      : !Object.values(settings.params).every(isFiniteNumber);
   }
 
   public get hasInvalidSymbols(): boolean {
@@ -49,6 +82,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   public ngOnInit(): void {
     this.config = copyChartConfig(this.initialConfig());
+    this.loadStrategies();
     this.exchanges.forEach((exchange: Exchange) => this.loadExchangeSymbols(exchange));
   }
 
@@ -149,6 +183,16 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     this.closeSuggestions();
   }
 
+  public resetParams(definition: StrategyDefinition): void {
+    this.config.strategySettings[definition.name] = getStrategySettings(definition);
+  }
+
+  public closeParamsOnEnter(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.closePopover(this.paramsPopover);
+  }
+
   public setTimes(value: number): void {
     this.config.times = Math.max(1, Math.trunc(Number(value) || 1));
   }
@@ -177,6 +221,30 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     this.runRequested.emit(config);
   }
 
+  private async loadStrategies(): Promise<void> {
+    const definitions: StrategyDefinition[] = await this.fetchStrategiesOnceBackendIsUp();
+    this.config.strategy = getKnownStrategy(this.config.strategy, definitions);
+
+    this.config.strategySettings = Object.fromEntries(
+      definitions.map((definition: StrategyDefinition) => [
+        definition.name,
+        getStrategySettings(definition, this.config.strategySettings[definition.name]),
+      ]),
+    );
+
+    this.strategyDefinitions.set(definitions.sort((a: StrategyDefinition, b: StrategyDefinition) => a.name.localeCompare(b.name)));
+  }
+
+  private async fetchStrategiesOnceBackendIsUp(): Promise<StrategyDefinition[]> {
+    while (true) {
+      try {
+        return await this.httpService.fetchStrategies();
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, this.strategiesRetryDelayMs));
+      }
+    }
+  }
+
   private async loadExchangeSymbols(exchange: Exchange): Promise<void> {
     try {
       this.symbolsByExchange.set(exchange, await this.httpService.fetchSymbols(exchange));
@@ -196,7 +264,11 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   private closeSymbols(): void {
     this.config.symbols.forEach((item: ExchangeSymbol) => this.trimSymbol(item));
-    this.symbolsPopover?.nativeElement.hidePopover();
+    this.closePopover(this.symbolsPopover);
+  }
+
+  private closePopover(popover?: ElementRef<HTMLElement>): void {
+    popover?.nativeElement.hidePopover();
     setTimeout(() => this.runButton?.nativeElement.focus());
   }
 }

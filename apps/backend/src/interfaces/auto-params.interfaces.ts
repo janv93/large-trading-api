@@ -1,3 +1,5 @@
+import { StrategyParams } from '@shared';
+
 export interface AutoParamsParamRange {
   key: string;
   values: number[];
@@ -10,7 +12,7 @@ export interface AutoParamsWorkerResult {
 
 export interface AutoParamsBenchmark {
   score: number;
-  params: AutoParamsBenchmarkParams;
+  params: StrategyParams;
 }
 
 export interface AutoParamsTickerMetrics {
@@ -18,6 +20,3 @@ export interface AutoParamsTickerMetrics {
   sharpe: number;
   signalCount: number;
 }
-
-// custom params for each strategy
-export type AutoParamsBenchmarkParams = Record<string, number>;

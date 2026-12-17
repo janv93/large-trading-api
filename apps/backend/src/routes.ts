@@ -1,5 +1,5 @@
-﻿import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, Strategy, Timeframe } from '@shared';
-import { BacktesterState } from '@interfaces';
+﻿import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, StrategyDefinition, StrategyParamRanges, StrategyParams, Timeframe } from '@shared';
+import { BacktesterState, StrategyState } from '@interfaces';
 import { once } from 'events';
 import { Request, Response } from 'express';
 import * as fs from 'fs';
@@ -7,6 +7,7 @@ import * as path from 'path';
 import AutoParams from './backtesting/auto-params/auto-params';
 import Backtester from './backtesting/backtester/backtester';
 import Live from './backtesting/live/live';
+import Strategy from './strategy';
 import Base from './base';
 import clientDisconnect from './client-disconnect';
 import alpaca from './exchanges/alpaca';
@@ -20,7 +21,7 @@ export default class Routes extends Base {
   private autoParams = new AutoParams();
   private live = new Live();
   private cmc = new Coinmarketcap();
-  private strategies: Record<string, any> = {};
+  private strategies: Record<string, Strategy> = {};
   private strategyModulePaths: Record<string, string> = {};
 
   constructor() {
@@ -30,7 +31,7 @@ export default class Routes extends Base {
 
   public async backtest(req: Request, res: Response): Promise<void> {
     const startTime = Date.now();
-    const { timeframe, times, commission, rank, strategy, symbols, autoSymbols } = req.body;
+    const { timeframe, times, commission, rank, strategy, params, autoParamsRanges, symbols, autoSymbols } = req.body;
 
     res.setHeader('Content-Type', 'application/x-ndjson');
     res.setHeader('Transfer-Encoding', 'chunked');
@@ -38,11 +39,12 @@ export default class Routes extends Base {
     const heartbeat = setInterval(() => res.write('\n'), 20_000); // Keep the connection alive during long processing to prevent idle timeouts (~60s in Chrome/OS)
 
     try {
+      this.throwIfUnknownStrategy(strategy);
       const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, false, symbols, rank);
       let tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times);
 
-      this.startProgress(this.countSteps(tickers, strategy));
-      tickers = await this.handleStrategies(tickers, strategy, commission);
+      this.startProgress(this.countSteps(tickers, autoParamsRanges));
+      tickers = await this.handleStrategies(tickers, strategy, params, autoParamsRanges, commission);
 
       for (let i = 0; i < tickers.length; i++) {
         const bars: Bar[] = tickers[i];
@@ -60,7 +62,7 @@ export default class Routes extends Base {
   }
 
   public async handleLive(req: Request, res: Response): Promise<void> {
-    const { timeframe, times, commission, strategy, symbols, autoSymbols, rank } = req.body;
+    const { timeframe, times, commission, strategy, params, symbols, autoSymbols, rank } = req.body;
 
     res.setHeader('Content-Type', 'application/x-ndjson');
     res.setHeader('Transfer-Encoding', 'chunked');
@@ -68,6 +70,7 @@ export default class Routes extends Base {
     const heartbeat: NodeJS.Timeout = setInterval(() => res.write('\n'), 20_000);
 
     try {
+      this.throwIfUnknownStrategy(strategy);
       const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, true, symbols, rank);
       const tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times, true);
 
@@ -75,7 +78,7 @@ export default class Routes extends Base {
         if (!res.writableEnded) res.write(JSON.stringify(bars) + '\n');
       };
 
-      await this.live.run(tickers, this.strategyModulePaths[strategy.strategy], strategy.config, commission, onBars);
+      await this.live.run(tickers, this.strategyModulePaths[strategy], params, commission, onBars);
     } finally {
       clearInterval(heartbeat);
     }
@@ -93,6 +96,15 @@ export default class Routes extends Base {
         res.json(await alpaca.fetchSymbols());
         break;
     }
+  }
+
+  public getStrategies(res: Response): void {
+    const definitions: StrategyDefinition[] = Object.entries(this.strategies).map(([name, strategy]) => ({
+      name,
+      defaults: { params: strategy.defaultParams, autoParamsRanges: strategy.defaultAutoParamsRanges },
+    }));
+
+    res.json(definitions);
   }
 
   private loadStrategies(): void {
@@ -125,25 +137,37 @@ export default class Routes extends Base {
     }
   }
 
+  private throwIfUnknownStrategy(name: string): void {
+    if (!this.strategies[name]) throw new Error(`invalid strategy ${name}`);
+  }
+
   /** every phase counts one step per bar it walks, so their shares of the progress bar fall out of the work they actually do */
-  private countSteps(tickers: Bar[][], strategy: any): number {
+  private countSteps(tickers: Bar[][], autoParamsRanges?: StrategyParamRanges): number {
     const bars: number = countBars(tickers);
-    const signalSteps: number = strategy.autoParams ? this.autoParams.countSteps(tickers, strategy.config) : bars;
+    const signalSteps: number = autoParamsRanges ? this.autoParams.countSteps(tickers, autoParamsRanges) : bars;
     return signalSteps + bars;
   }
 
-  private async handleStrategies(tickers: Bar[][], strategy: any, commission: number): Promise<Bar[][]> {
-    if (strategy.autoParams) {
+  private async handleStrategies(
+    tickers: Bar[][],
+    strategyName: string,
+    params: StrategyParams,
+    autoParamsRanges: StrategyParamRanges | undefined,
+    commission: number,
+  ): Promise<Bar[][]> {
+    const strategy: Strategy = this.strategies[strategyName];
+
+    if (autoParamsRanges) {
       tickers = await this.autoParams.handleStrategy(
         tickers,
-        strategy.config,
-        this.strategies[strategy.strategy],
-        this.strategyModulePaths[strategy.strategy],
+        autoParamsRanges,
+        strategy,
+        this.strategyModulePaths[strategyName],
         commission,
         (steps: number) => this.addProgress(steps),
       );
     } else {
-      await Promise.all(tickers.map((bars: Bar[]) => this.handleStrategy(bars, strategy.strategy, strategy.config)));
+      await Promise.all(tickers.map((bars: Bar[]) => this.handleStrategy(bars, strategy, params)));
     }
 
     return tickers;
@@ -167,21 +191,18 @@ export default class Routes extends Base {
     if (!isDrained) await once(res, 'drain', { signal: clientDisconnect.signal });
   }
 
-  private async handleStrategy(bars: Bar[], strategy: Strategy, config: any): Promise<void> {
+  private async handleStrategy(bars: Bar[], strategy: Strategy, params: StrategyParams): Promise<void> {
     bars.forEach((bar: Bar) => {
       bar.backtest = { signals: [] };
     });
 
-    const strategyInstance = this.strategies[strategy];
-    if (!strategyInstance?.stepSetSignals) throw `invalid strategy ${strategy}`;
-
-    const state: any = {};
+    const state: StrategyState = {};
     const window: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
 
     for (let i = 0; i < bars.length; i++) {
       await clientDisconnect.throwIfDisconnected();
       window.push(bars[i]);
-      await strategyInstance.stepSetSignals(window, state, config);
+      await strategy.stepSetSignals(window, state, params);
       this.addProgress(1);
     }
   }

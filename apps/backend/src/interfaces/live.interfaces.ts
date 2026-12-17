@@ -1,13 +1,10 @@
+import { StrategyParams } from '@shared';
+
 export interface LiveWorkerLifecycleOptions {
   strategyInstance: any;
   backtesterInstance: any;
-  strategyConfig: any;
+  strategyParams: StrategyParams;
   commission: number;
-}
-
-export interface LiveStrategyState {
-  barDone?: boolean;
-  [key: string]: any;
 }
 
 export interface LiveLatestPrice {

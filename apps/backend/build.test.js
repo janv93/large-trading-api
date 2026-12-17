@@ -150,7 +150,7 @@ describe('bundled backend', () => {
     const worker = new Worker(join(outputDir, 'backtesting/live/worker.js'), {
       workerData: {
         bars: [createBar(openTime)],
-        strategyConfig: { size: 1 },
+        strategyParams: { size: 1 },
         strategyModulePath: join(outputDir, 'strategies/example.js'),
         commission: 0,
         barsPort: workerBarsPort,

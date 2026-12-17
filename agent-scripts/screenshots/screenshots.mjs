@@ -164,7 +164,7 @@ function callPageAction(actionName, ...actionArguments) {
 }
 
 function getAppReadyExpression() {
-  return `Boolean(window.ng && document.querySelector('chart-config') && ng.getComponent(document.querySelector('chart-config'))?.config)`;
+  return `Boolean(window.ng && document.querySelector('chart-config') && ng.getComponent(document.querySelector('chart-config'))?.strategyDefinitions().length)`;
 }
 
 async function ensureServerRunning(server) {

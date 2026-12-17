@@ -1,7 +1,8 @@
 import { readFileSync } from 'fs';
-import { Bar } from '@shared';
-import { AutoParamsBenchmark } from '@interfaces';
+import { Bar, StrategyParams } from '@shared';
+import { AutoParamsBenchmark, StrategyState } from '@interfaces';
 import Backtester from '../backtester/backtester';
+import Strategy from '../../strategy';
 import { calcScore } from '@utils';
 
 const [tickersPath, strategyModulePath, commissionText] = process.argv.slice(2);
@@ -14,7 +15,7 @@ const tickers: Bar[][] = JSON.parse(readFileSync(tickersPath, 'utf-8'));
 // processing, so GC has not had a chance to deflate the value yet.
 let peakMemory: number = getWorkerMemory();
 
-process.on('message', async (combo: Record<string, number>) => {
+process.on('message', async (combo: StrategyParams) => {
   try {
     await evaluateCombo(combo);
   } catch (err) {
@@ -22,7 +23,7 @@ process.on('message', async (combo: Record<string, number>) => {
   }
 });
 
-async function evaluateCombo(combo: Record<string, number>): Promise<void> {
+async function evaluateCombo(combo: StrategyParams): Promise<void> {
   let steps = 0;
 
   const reportProgress = () => {
@@ -30,14 +31,14 @@ async function evaluateCombo(combo: Record<string, number>): Promise<void> {
     if (++steps % 1000 === 0) process.send!({ steps: 1000 });
   };
 
-  const strategyInstance = new StrategyClass();
+  const strategyInstance: Strategy = new StrategyClass();
   const backtester = new Backtester();
   strategyInstance.silent = true;
   backtester.silent = true;
   resetBars();
 
   for (const currentTicker of tickers) {
-    const signalState: any = {};
+    const signalState: StrategyState = {};
     const signalWindow: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
 
     for (let i = 0; i < currentTicker.length; i++) {

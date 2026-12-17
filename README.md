@@ -38,11 +38,9 @@ Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides
    ```
 5. Open [http://localhost:4200](http://localhost:4200)
 
-## Add and use backtests
+## Add and use strategies
 
-1. Add or use existing backtests in `apps/backend/src/strategies` — see `example.ts` for reference
-2. Add strategy to the Strategy enum in `libs/shared/src/lib/interfaces.ts` and make sure the value is the exact same name as your strategy class. Your strategy class will then be instantiated automatically.
-3. Add strategy to `apps/frontend/src/app/strategy-configs.ts` which contains the variable parameters sent over the API
+Add or use existing strategies in `apps/backend/src/strategies`. See `example.ts` for reference. The strategy will then automatically be initialized without any further todos.
 
 ## Notes
 

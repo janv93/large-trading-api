@@ -1,4 +1,14 @@
-import { AlpacaFeed, Exchange, ExchangeSymbol, Strategy, Timeframe } from '@shared';
+import {
+  AlpacaFeed,
+  Exchange,
+  ExchangeSymbol,
+  StrategyDefinition,
+  StrategyParamRange,
+  StrategyParamRanges,
+  StrategyParams,
+  StrategySettings,
+  Timeframe,
+} from '@shared';
 import { ChartConfig } from '@interfaces';
 
 const STORAGE_KEY = 'large-trading.chartConfig.v1';
@@ -7,7 +17,8 @@ const DEFAULT_CONFIG: ChartConfig = {
   timeframe: Timeframe._1Hour,
   times: 1,
   commission: 0.0006, // per trade: exchange fee plus half the estimated spread
-  strategy: Strategy.Example,
+  strategy: 'example',
+  strategySettings: {},
   autoParams: false,
   live: false,
   symbols: [{ exchange: Exchange.Binance, symbol: 'BTCUSDT' }],
@@ -26,7 +37,8 @@ export function normalizeChartConfig(value: Partial<ChartConfig> | null | undefi
     timeframe: getAllowedValue(value?.timeframe, Object.values(Timeframe), DEFAULT_CONFIG.timeframe),
     times: getPositiveInteger(value?.times, DEFAULT_CONFIG.times),
     commission: getNonNegativeNumber(value?.commission, DEFAULT_CONFIG.commission),
-    strategy: getAllowedValue(value?.strategy, Object.values(Strategy), DEFAULT_CONFIG.strategy),
+    strategy: getNonEmptyString(value?.strategy, DEFAULT_CONFIG.strategy),
+    strategySettings: getStoredStrategySettings(value?.strategySettings),
     autoParams: Boolean(value?.autoParams),
     live: Boolean(value?.live),
     symbols: symbols.length ? symbols : structuredClone(DEFAULT_CONFIG.symbols),
@@ -56,6 +68,51 @@ export function isMultiConfig(config: ChartConfig): boolean {
   return config.autoSymbols || config.symbols.length !== 1;
 }
 
+export function getKnownStrategy(strategy: string, definitions: StrategyDefinition[]): string {
+  const names: string[] = definitions.map((definition: StrategyDefinition) => definition.name);
+  return getAllowedValue(strategy, names, DEFAULT_CONFIG.strategy);
+}
+
+export function getStrategySettings(definition: StrategyDefinition, storedSettings?: StrategySettings): StrategySettings {
+  const params: StrategyParams = {};
+  const autoParamsRanges: StrategyParamRanges = {};
+
+  for (const [key, defaultValue] of Object.entries(definition.defaults.params)) {
+    const storedValue: unknown = storedSettings?.params[key];
+    const storedRange: unknown = storedSettings?.autoParamsRanges[key];
+    const defaultRange: StrategyParamRange | undefined = definition.defaults.autoParamsRanges[key];
+    const fixedRange: StrategyParamRange = { min: defaultValue, max: defaultValue, step: 1 };
+    params[key] = isFiniteNumber(storedValue) ? storedValue : defaultValue;
+    autoParamsRanges[key] = { ...(isValidParamRange(storedRange) ? storedRange : (defaultRange ?? fixedRange)) };
+  }
+
+  return { params, autoParamsRanges };
+}
+
+export function isValidParamRange(range: unknown): range is StrategyParamRange {
+  if (!isObject(range)) return false;
+  const { min, max, step } = range;
+  return isFiniteNumber(min) && isFiniteNumber(max) && isFiniteNumber(step) && min <= max && step > 0;
+}
+
+export function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function getStoredStrategySettings(value: unknown): Record<string, StrategySettings> {
+  if (!isObject(value)) return {};
+  const storedSettings = Object.entries(value).filter((entry): entry is [string, StrategySettings] => isStrategySettings(entry[1]));
+  return Object.fromEntries(storedSettings);
+}
+
+function isStrategySettings(value: unknown): value is StrategySettings {
+  return isObject(value) && isObject(value.params) && isObject(value.autoParamsRanges);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function getValidSymbols(symbols: ExchangeSymbol[] | undefined): ExchangeSymbol[] {
   if (!Array.isArray(symbols)) return [];
   const exchanges: Exchange[] = Object.values(Exchange);
@@ -72,6 +129,10 @@ function getValidSymbols(symbols: ExchangeSymbol[] | undefined): ExchangeSymbol[
 
 function getAllowedValue<T>(value: unknown, allowedValues: T[], fallback: T): T {
   return allowedValues.includes(value as T) ? (value as T) : fallback;
+}
+
+function getNonEmptyString(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value ? value : fallback;
 }
 
 function getPositiveInteger(value: unknown, fallback: number): number {

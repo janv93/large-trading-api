@@ -251,7 +251,7 @@ describe('market structure strategy', () => {
 
     const lifecycle = new LiveWorkerLifecycle({
       strategyInstance: strategy,
-      strategyConfig: { space: 1 },
+      strategyParams: { space: 1 },
       backtesterInstance: { stepCalcBacktestPerformance: () => undefined },
       commission: 0,
     });

@@ -1,11 +1,11 @@
 import { BacktestSignal, Bar, BarPrices } from '@shared';
-import { BacktesterState, LiveLatestPrice, LiveStrategyState, LiveWorkerLifecycleOptions } from '@interfaces';
+import { BacktesterState, LiveLatestPrice, LiveWorkerLifecycleOptions, StrategyState } from '@interfaces';
 import { calcBarCloseTime } from '@utils';
 
 export default class LiveWorkerLifecycle {
   private readonly bars: Bar[] = [];
   private readonly sentBarTexts: string[] = [];
-  private readonly strategyState: LiveStrategyState = {};
+  private readonly strategyState: StrategyState = {};
   private observedPrices?: BarPrices;
   private readonly backtesterState: BacktesterState = {};
 
@@ -124,7 +124,7 @@ export default class LiveWorkerLifecycle {
   }
 
   private async runStrategy(): Promise<void> {
-    await this.options.strategyInstance.stepSetSignals(this.bars, this.strategyState, this.options.strategyConfig);
+    await this.options.strategyInstance.stepSetSignals(this.bars, this.strategyState, this.options.strategyParams);
   }
 
   private runBacktester(): void {

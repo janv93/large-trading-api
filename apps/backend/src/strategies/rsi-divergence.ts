@@ -1,20 +1,22 @@
-﻿import { BacktestSignal, Bar, RsiDivergenceData, Signal } from '@shared';
+﻿import { BacktestSignal, Bar, RsiDivergenceData, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import { createSignal } from '@utils';
-import Base from '../base';
+import Strategy from '../strategy';
 import RsiDivergenceController from '../patterns/trend-line/rsi-divergence';
 
-export default class RsiDivergence extends Base {
+export default class RsiDivergence extends Strategy {
+  public readonly defaultParams: StrategyParams = { minLength: 50, maxLength: 200, minStrength: 0.5, stopLoss: 0.02 };
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = {};
   private rsiDivergenceController = new RsiDivergenceController();
 
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const minLength: number = Number(params.minLength ?? 50);
-    const maxLength: number = Number(params.maxLength ?? 200);
-    const minStrength: number = Number(params.minStrength ?? 0.5);
-    const stopLoss: number = Number(params.stopLoss ?? 0.02);
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
     state.trendLines ??= {};
 
-    this.rsiDivergenceController.stepTrendLines(bars, state.trendLines, minLength, maxLength, false, false);
-    const rsiDiv: RsiDivergenceData | undefined = this.rsiDivergenceController.stepRsiDivergence(bars, state.trendLines, minStrength);
+    this.rsiDivergenceController.stepTrendLines(bars, state.trendLines, params.minLength, params.maxLength, false, false);
+    const rsiDiv: RsiDivergenceData | undefined = this.rsiDivergenceController.stepRsiDivergence(
+      bars,
+      state.trendLines,
+      params.minStrength,
+    );
 
     const bar: Bar = bars[bars.length - 1];
     if (!rsiDiv) return;
@@ -32,7 +34,7 @@ export default class RsiDivergence extends Base {
           signal: Signal.Buy,
           size: strength,
           price: closePrice,
-          positionExitTrigger: { tSl: { stopLoss } },
+          positionExitTrigger: { tSl: { stopLoss: params.stopLoss } },
         }),
       );
     } else if (strength < 0) {
@@ -42,7 +44,7 @@ export default class RsiDivergence extends Base {
           signal: Signal.Sell,
           size: Math.abs(strength),
           price: closePrice,
-          positionExitTrigger: { tSl: { stopLoss } },
+          positionExitTrigger: { tSl: { stopLoss: params.stopLoss } },
         }),
       );
     }

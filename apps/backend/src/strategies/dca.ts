@@ -1,7 +1,10 @@
-﻿import { Bar, Signal } from '@shared';
-import Base from '../base';
+﻿import { Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+import Strategy from '../strategy';
 
-export default class Dca extends Base {
+export default class Dca extends Strategy {
+  public readonly defaultParams: StrategyParams = {};
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = {};
+
   public stepSetSignals(bars: Bar[], state: any): void {
     const i: number = bars.length - 1;
 

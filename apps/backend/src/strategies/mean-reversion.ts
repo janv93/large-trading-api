@@ -1,5 +1,5 @@
-﻿import { BacktestSignal, Bar, Signal } from '@shared';
-import Base from '../base';
+﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+import Strategy from '../strategy';
 
 enum Action {
   Buy,
@@ -9,15 +9,22 @@ enum Action {
   Skip,
 }
 
-export default class MeanReversion extends Base {
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const startStreak: number = Number(params.startStreak);
+export default class MeanReversion extends Strategy {
+  public readonly defaultParams: StrategyParams = { threshold: 0.15, profitBasedTrailingStopLoss: 0.3, startStreak: 0 };
+
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = {
+    threshold: { min: 0.1, max: 0.2, step: 0.05 },
+    profitBasedTrailingStopLoss: { min: 0.1, max: 0.3, step: 0.05 },
+    startStreak: { min: 0, max: 0, step: 1 },
+  };
+
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
     const bar: Bar = bars[bars.length - 1];
 
-    state.threshold ??= Number(params.threshold);
-    state.profitBasedTrailingStopLoss ??= Number(params.profitBasedTrailingStopLoss);
+    state.threshold ??= params.threshold;
+    state.profitBasedTrailingStopLoss ??= params.profitBasedTrailingStopLoss;
     state.minDrop ??= 0.25;
-    state.streak ??= startStreak;
+    state.streak ??= params.startStreak;
     state.peak ??= bar.prices.close;
     state.low ??= bar.prices.close;
     state.isActive ??= false;
@@ -33,7 +40,7 @@ export default class MeanReversion extends Base {
         this.startTrail(bar, state);
         break;
       case Action.Exit:
-        this.exit(bar, state, startStreak);
+        this.exit(bar, state, params.startStreak);
         break;
       case Action.SetHigh:
         this.setHigh(bar, state);

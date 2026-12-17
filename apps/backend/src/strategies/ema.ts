@@ -1,21 +1,26 @@
-﻿import { BacktestSignal, Bar, Signal, getPeriodValue } from '@shared';
-import Base from '../base';
+﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams, getPeriodValue } from '@shared';
+import Strategy from '../strategy';
 import { stepEma } from '../patterns/indicators/ema';
 
-export default class Ema extends Base {
-  public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const periodEntry = Number(params.periodEntry);
-    const periodExit = Number(params.periodExit);
-    stepEma(bars, periodEntry);
-    stepEma(bars, periodExit);
+export default class Ema extends Strategy {
+  public readonly defaultParams: StrategyParams = { periodEntry: 80, periodExit: 80 };
+
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = {
+    periodEntry: { min: 50, max: 200, step: 10 },
+    periodExit: { min: 50, max: 200, step: 10 },
+  };
+
+  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
+    stepEma(bars, params.periodEntry);
+    stepEma(bars, params.periodExit);
 
     const bar: Bar = bars[bars.length - 1];
-    const eEntry: number | undefined = getPeriodValue(bar.indicators?.ema, periodEntry);
-    const eExit: number | undefined = getPeriodValue(bar.indicators?.ema, periodExit);
-    const previousEmaEntry: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, periodEntry);
-    const previousEmaExit: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, periodExit);
-    const earlierEmaEntry: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, periodEntry);
-    const earlierEmaExit: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, periodExit);
+    const eEntry: number | undefined = getPeriodValue(bar.indicators?.ema, params.periodEntry);
+    const eExit: number | undefined = getPeriodValue(bar.indicators?.ema, params.periodExit);
+    const previousEmaEntry: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, params.periodEntry);
+    const previousEmaExit: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, params.periodExit);
+    const earlierEmaEntry: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, params.periodEntry);
+    const earlierEmaExit: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, params.periodExit);
 
     if ([eEntry, eExit, previousEmaEntry, previousEmaExit, earlierEmaEntry, earlierEmaExit].includes(undefined)) return;
 

@@ -9,12 +9,12 @@ if (!parentPort) {
 }
 
 const port: MessagePort = parentPort;
-const { bars, strategyConfig, strategyModulePath, commission, barsPort, fundingPort } = workerData;
+const { bars, strategyParams, strategyModulePath, commission, barsPort, fundingPort } = workerData;
 
 const strategyInstance = new (require(strategyModulePath).default)();
 strategyInstance.silent = true;
 const backtesterInstance = new Backtester();
-const lifecycle = new LiveWorkerLifecycle({ strategyInstance, backtesterInstance, strategyConfig, commission });
+const lifecycle = new LiveWorkerLifecycle({ strategyInstance, backtesterInstance, strategyParams, commission });
 
 function publishChangedBars(): void {
   port.postMessage(lifecycle.getChangedBars());
