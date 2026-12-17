@@ -1,4 +1,4 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, linkedSignal, signal } from '@angular/core';
 import { Bar, findBarIndex, getBarProfit, getTickerKey } from '@shared';
 import { finalize, Subscription } from 'rxjs';
 import { ChartConfig } from '@interfaces';
@@ -18,7 +18,7 @@ export class AppComponent {
   public readonly tradingCostsChecked = signal(false);
   public readonly positionSizeChecked = signal(false);
   public readonly chartingChecked = signal(true);
-  public readonly indicatorsChecked = signal(true);
+  public readonly indicatorsChecked = linkedSignal(() => !this.isMulti());
   public readonly isRunning = signal(false);
   public readonly activeConfig = signal(loadChartConfig());
   public readonly isMulti = computed(() => isMultiConfig(this.activeConfig()));

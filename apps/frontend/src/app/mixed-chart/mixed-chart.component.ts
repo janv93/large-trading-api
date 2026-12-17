@@ -51,10 +51,10 @@ import { createStatsCharts } from './stats-charts';
 export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy {
   public readonly bars = input.required<Bar[]>();
   public readonly config = input.required<ChartConfig>();
-  public readonly includeTradingCosts = input(false);
-  public readonly showPositionSize = input(false);
-  public readonly showCharting = input(true);
-  public readonly showIndicators = input(true);
+  public readonly includeTradingCosts = input.required<boolean>();
+  public readonly showPositionSize = input.required<boolean>();
+  public readonly showCharting = input.required<boolean>();
+  public readonly showIndicators = input.required<boolean>();
   public readonly isMulti = computed(() => isMultiConfig(this.config()));
   public readonly stats = computed(() => calculateBacktestStats(this.bars(), this.includeTradingCosts()));
   public readonly statsCharts = computed(() => createStatsCharts(this.stats()));

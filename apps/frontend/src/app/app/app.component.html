@@ -25,20 +25,18 @@
           trading costs
           <input type="checkbox" [(ngModel)]="tradingCostsChecked" />
         </label>
-        @if (!isMulti()) {
-          <label>
-            position size
-            <input type="checkbox" [(ngModel)]="positionSizeChecked" />
-          </label>
-          <label>
-            charting
-            <input type="checkbox" [(ngModel)]="chartingChecked" />
-          </label>
-          <label>
-            indicators
-            <input type="checkbox" [(ngModel)]="indicatorsChecked" />
-          </label>
-        }
+        <label>
+          position size
+          <input type="checkbox" [(ngModel)]="positionSizeChecked" />
+        </label>
+        <label>
+          charting
+          <input type="checkbox" [(ngModel)]="chartingChecked" />
+        </label>
+        <label>
+          indicators
+          <input type="checkbox" [(ngModel)]="indicatorsChecked" />
+        </label>
       </div>
       @if (isMulti()) {
         <div class="mixed-chart-multi-wrapper">
@@ -48,6 +46,9 @@
                 class="mixed-chart-multi"
                 [bars]="ticker"
                 [includeTradingCosts]="tradingCostsChecked()"
+                [showPositionSize]="positionSizeChecked()"
+                [showCharting]="chartingChecked()"
+                [showIndicators]="indicatorsChecked()"
                 [config]="activeConfig()"
               ></mixed-chart>
             }
