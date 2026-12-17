@@ -27,14 +27,14 @@ export function timeframeToMilliseconds(timeframe: Timeframe): number {
   }
 }
 
-export function calcBarEndTime(openTime: number, timeframe: Timeframe, exchange: Exchange): number {
+export function calcBarCloseTime(openTime: number, timeframe: Timeframe, exchange: Exchange): number {
   const unit: string = timeframe.slice(-1);
   if (unit === 'm' || unit === 'h') return openTime + timeframeToMilliseconds(timeframe);
 
   const timeZone: string = getExchangeTimeZone(exchange);
   const openOffset: number = getTimeZoneOffset(openTime, timeZone);
-  const localEndTime: number = calcCalendarEndTime(openTime + openOffset, timeframe);
-  return localEndTime - getTimeZoneOffset(localEndTime - openOffset, timeZone);
+  const localCloseTime: number = calcCalendarCloseTime(openTime + openOffset, timeframe);
+  return localCloseTime - getTimeZoneOffset(localCloseTime - openOffset, timeZone);
 }
 
 export function getExchangeTimeZone(exchange: Exchange): string {
@@ -71,11 +71,11 @@ function getDateTimeFormat(timeZone: string): Intl.DateTimeFormat {
   return dateTimeFormat;
 }
 
-function calcCalendarEndTime(openTime: number, timeframe: Timeframe): number {
+function calcCalendarCloseTime(openTime: number, timeframe: Timeframe): number {
   if (!timeframe.endsWith('M')) return openTime + timeframeToMilliseconds(timeframe);
-  const endDate = new Date(openTime);
-  endDate.setUTCMonth(endDate.getUTCMonth() + Number(timeframe.slice(0, -1)));
-  return endDate.getTime();
+  const closeDate = new Date(openTime);
+  closeDate.setUTCMonth(closeDate.getUTCMonth() + Number(timeframe.slice(0, -1)));
+  return closeDate.getTime();
 }
 
 export function timeframeToSeconds(timeframe: Timeframe): number {
@@ -179,7 +179,7 @@ export function cutOngoingBar(bars: Bar[]): Bar[] {
   if (!bars.length) return bars;
   const last: Bar = bars[bars.length - 1];
 
-  if (calcBarEndTime(last.times.open, last.timeframe, last.exchange) > Date.now()) {
+  if (calcBarCloseTime(last.times.open, last.timeframe, last.exchange) > Date.now()) {
     return bars.slice(0, -1);
   }
 

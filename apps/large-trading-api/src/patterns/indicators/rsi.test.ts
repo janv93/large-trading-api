@@ -78,22 +78,22 @@ describe('stepRsi', () => {
     {
       period: 1,
       prices: [100],
-      closedRsi: { value: 100, avgGain: 10, avgLoss: 0 },
+      completedRsi: { value: 100, avgGain: 10, avgLoss: 0 },
       currentRsi: { value: 0, avgGain: 0, avgLoss: 1 },
     },
     {
       period: 2,
       prices: [100, 102],
-      closedRsi: { value: 100, avgGain: 5, avgLoss: 0 },
+      completedRsi: { value: 100, avgGain: 5, avgLoss: 0 },
       currentRsi: { value: 83.3333333333, avgGain: 2.5, avgLoss: 0.5 },
     },
     {
       period: 2,
       prices: [100, 102, 101],
-      closedRsi: { value: 95.2380952381, avgGain: 5, avgLoss: 0.25 },
+      completedRsi: { value: 95.2380952381, avgGain: 5, avgLoss: 0.25 },
       currentRsi: { value: 80, avgGain: 2.5, avgLoss: 0.625 },
     },
-  ])('corrects frozen RSI averages with period $period after $prices', ({ period, prices, closedRsi, currentRsi }) => {
+  ])('corrects frozen RSI averages with period $period after $prices', ({ period, prices, completedRsi, currentRsi }) => {
     const bars: Bar[] = [];
 
     prices.forEach((price, index) => {
@@ -103,18 +103,18 @@ describe('stepRsi', () => {
 
     bars.push(createBar(prices.length * 60_000, 90));
     stepRsi(bars, period);
-    expect(bars.at(-1)!.indicators?.rsi?.value).not.toBeCloseTo(closedRsi.value, 6);
+    expect(bars.at(-1)!.indicators?.rsi?.value).not.toBeCloseTo(completedRsi.value, 6);
 
     bars.at(-1)!.prices.close = 110;
     bars.push(createBar((prices.length + 1) * 60_000, 109));
     stepRsi(bars, period);
-    const closedIndicators = bars.at(-2)!.indicators;
+    const completedIndicators = bars.at(-2)!.indicators;
 
     for (let tick = 0; tick < 3; tick++) {
       stepRsi(bars, period);
-      expect(bars.at(-2)!.indicators).toBe(closedIndicators);
-      expect(bars.at(-2)!.indicators?.rsi?.value).toBeCloseTo(closedRsi.value, 6);
-      expect(bars.at(-2)!.indicators?.rsi).toMatchObject({ avgGain: closedRsi.avgGain, avgLoss: closedRsi.avgLoss });
+      expect(bars.at(-2)!.indicators).toBe(completedIndicators);
+      expect(bars.at(-2)!.indicators?.rsi?.value).toBeCloseTo(completedRsi.value, 6);
+      expect(bars.at(-2)!.indicators?.rsi).toMatchObject({ avgGain: completedRsi.avgGain, avgLoss: completedRsi.avgLoss });
       expect(bars.at(-1)!.indicators?.rsi?.value).toBeCloseTo(currentRsi.value, 6);
       expect(bars.at(-1)!.indicators?.rsi).toMatchObject({ avgGain: currentRsi.avgGain, avgLoss: currentRsi.avgLoss });
     }

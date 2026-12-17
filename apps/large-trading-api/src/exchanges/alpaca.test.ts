@@ -58,7 +58,7 @@ describe('alpaca bars', () => {
     [Timeframe._3Months, '3Month', ['2025-07-01T04:00:00Z', '2025-10-01T04:00:00Z'], '2026-01-01T05:00:00Z'],
     [Timeframe._6Months, '6Month', ['2025-01-01T05:00:00Z', '2025-07-01T04:00:00Z'], '2026-01-01T05:00:00Z'],
   ])(
-    'downloads %s bars and leaves out the last one until it has ended in New York',
+    'downloads %s bars and leaves out the last one until it has completed in New York',
     async (timeframe, alpacaTimeframe, openTimes, closeTime) => {
       const get = jest.fn(async (url: string) => {
         if (new URL(url).searchParams.get('timeframe') !== alpacaTimeframe) throw new Error('invalid timeframe');

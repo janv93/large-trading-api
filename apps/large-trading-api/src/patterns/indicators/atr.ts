@@ -1,21 +1,21 @@
 import { Bar } from '@shared';
 
 export function stepAtr(bars: Bar[], period: number): void {
-  const closedIndex: number = bars.length - 2;
-  if (closedIndex < period) return;
+  const completedIndex: number = bars.length - 2;
+  if (completedIndex < period) return;
 
-  const previousAtr: number | undefined = bars[closedIndex - 1].indicators?.atr;
+  const previousAtr: number | undefined = bars[completedIndex - 1].indicators?.atr;
   let atr: number = 0;
 
   if (previousAtr === undefined) {
     for (let barIndex = 1; barIndex <= period; barIndex++) atr += calcTrueRange(bars, barIndex);
     atr /= period;
   } else {
-    atr = (previousAtr * (period - 1) + calcTrueRange(bars, closedIndex)) / period;
+    atr = (previousAtr * (period - 1) + calcTrueRange(bars, completedIndex)) / period;
   }
 
-  const closedBar: Bar = bars[closedIndex];
-  closedBar.indicators = { ...closedBar.indicators, atr };
+  const completedBar: Bar = bars[completedIndex];
+  completedBar.indicators = { ...completedBar.indicators, atr };
 }
 
 function calcTrueRange(bars: Bar[], index: number): number {

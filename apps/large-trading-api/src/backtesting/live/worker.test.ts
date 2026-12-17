@@ -175,7 +175,7 @@ describe('live worker', () => {
     expect(worker.backtesterPrices).toEqual(expectedPrices);
   });
 
-  it('completes a closed bar with its funding and skips prices until the funding arrives', async () => {
+  it('finalizes a completed bar with its funding and skips prices until the funding arrives', async () => {
     let isFundingAvailable: boolean = false;
     const worker = await startWorker(() => (isFundingAvailable ? 0.001 : null));
 

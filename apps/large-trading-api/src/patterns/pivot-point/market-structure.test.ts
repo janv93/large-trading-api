@@ -123,7 +123,7 @@ describe('market structure', () => {
     expect(bars[12].chart?.marketStructure).toEqual({ direction: extreme > 20 ? direction : opposite, streak: 1 });
   });
 
-  it.each([1, -1])('confirms after five closed bars and never erases confirmed pivots, direction %s', (reflection) => {
+  it.each([1, -1])('confirms after five completed bars and never erases confirmed pivots, direction %s', (reflection) => {
     const controller = new MarketStructureController();
     const state: MarketStructureState = {};
     const bars: Bar[] = [];
@@ -183,13 +183,13 @@ describe('market structure', () => {
     }
 
     expect(bars[9].chart?.marketStructure).toEqual({ direction, streak: 6 });
-    const closedState: string = JSON.stringify(state);
+    const completedState: string = JSON.stringify(state);
 
     for (const tick of [14, 13, 16, 13]) {
       const price: number = 100 + reflection * tick;
       bars[10].prices = { open: price, high: price, low: price, close: price };
       expect(controller.stepMarketStructure(bars, state, 1)).toBe(tick < 14 ? opposite : undefined);
-      expect(JSON.stringify(state)).toBe(closedState);
+      expect(JSON.stringify(state)).toBe(completedState);
       expect(bars[10].chart?.marketStructure).toBeUndefined();
     }
 
@@ -282,7 +282,7 @@ describe('market structure strategy', () => {
     expect(active.chart?.marketStructure).toEqual({ direction: reflection === 1 ? Direction.Down : Direction.Up, streak: 1 });
   });
 
-  it.each([1, 4, 5, 8])('uses the previous closed streak %s for qualification and size', (streak) => {
+  it.each([1, 4, 5, 8])('uses the previous completed streak %s for qualification and size', (streak) => {
     jest.spyOn(MarketStructureController.prototype, 'stepMarketStructure').mockReturnValue(Direction.Down);
     const bars: Bar[] = [createBar(0, 100), createBar(1, 90)];
     bars[0].chart = { marketStructure: { direction: Direction.Up, streak } };

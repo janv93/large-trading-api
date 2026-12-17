@@ -46,7 +46,7 @@ describe.each([
   { side: PivotPointSide.High, direction: 1 },
   { side: PivotPointSide.Low, direction: -1 },
 ])('completed right buffer for $side pivots', ({ side, direction }) => {
-  it.each([false, true])('waits for the final buffer bar to close, with crossing: %s', (crossed) => {
+  it.each([false, true])('waits for the final buffer bar to complete, with crossing: %s', (crossed) => {
     const controller = new PivotPointController();
     const bars: Bar[] = [];
     const reflectPrice = (price: number): number => 10 + direction * (price - 10);

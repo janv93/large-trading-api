@@ -109,7 +109,7 @@ class App extends Base {
     });
   }
 
-  /** live mode closes bars by the system clock, so a clock that is off ignores prices at every bar boundary */
+  /** live mode completes bars by the system clock, so a clock that is off ignores prices at every bar boundary */
   private async warnIfClockIsOff(): Promise<void> {
     try {
       const sentTime: number = Date.now();

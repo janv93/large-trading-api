@@ -106,7 +106,7 @@ export default abstract class TrendLineBase extends Base {
     return true;
   }
 
-  protected isRightBufferClosed(bars: Bar[], trendLine: TrendLine): boolean {
+  protected isRightBufferCompleted(bars: Bar[], trendLine: TrendLine): boolean {
     const bufferEnd: number = trendLine.endIndex + Math.round(trendLine.length * this.bufferPercentage);
     return bars.length - 2 >= bufferEnd;
   }
@@ -121,7 +121,7 @@ export default abstract class TrendLineBase extends Base {
 
     state.pendingTrendLines = state.pendingTrendLines.filter((trendLine) => {
       if (!this.isRightBufferCleared(bars, trendLine, lastIndex)) return false;
-      if (!this.isRightBufferClosed(bars, trendLine)) return true;
+      if (!this.isRightBufferCompleted(bars, trendLine)) return true;
 
       this.confirmTrendLine(bars, state, trendLine);
       return false;

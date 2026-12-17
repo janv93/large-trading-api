@@ -1,6 +1,6 @@
 import { BacktestSignal, Bar, BarPrices } from '@shared';
 import { BacktesterState, LiveLatestPrice, LiveStrategyState, LiveWorkerLifecycleOptions } from '@interfaces';
-import { calcBarEndTime } from '@utils';
+import { calcBarCloseTime } from '@utils';
 
 export default class LiveWorkerLifecycle {
   private readonly bars: Bar[] = [];
@@ -21,21 +21,21 @@ export default class LiveWorkerLifecycle {
   }
 
   public getNextOpenTime(): number {
-    return this.calcEndTime(this.bars.at(-1)!.times.open);
+    return this.calcCloseTime(this.bars.at(-1)!.times.open);
   }
 
   public hasMissingBarsBefore(time: number): boolean {
-    return time >= this.calcEndTime(this.getNextOpenTime());
+    return time >= this.calcCloseTime(this.getNextOpenTime());
   }
 
-  public getClosedBar(): Bar | undefined {
+  public getCompletedBar(): Bar | undefined {
     return this.observedPrices && Date.now() >= this.getNextOpenTime() ? this.bars.at(-1) : undefined;
   }
 
   public finalizeBar(fundingRate: number): void {
-    const closedBar: Bar = this.bars.at(-1)!;
-    closedBar.prices = this.observedPrices!;
-    closedBar.fundingRate = fundingRate;
+    const completedBar: Bar = this.bars.at(-1)!;
+    completedBar.prices = this.observedPrices!;
+    completedBar.fundingRate = fundingRate;
     this.strategyState.barDone = false;
     this.observedPrices = undefined;
   }
@@ -89,16 +89,16 @@ export default class LiveWorkerLifecycle {
   private calcNewBarOpenTime(time: number): number {
     let openTime: number = this.getNextOpenTime();
 
-    while (this.calcEndTime(openTime) <= time) {
-      openTime = this.calcEndTime(openTime);
+    while (this.calcCloseTime(openTime) <= time) {
+      openTime = this.calcCloseTime(openTime);
     }
 
     return openTime;
   }
 
-  private calcEndTime(openTime: number): number {
+  private calcCloseTime(openTime: number): number {
     const lastBar: Bar = this.bars.at(-1)!;
-    return calcBarEndTime(openTime, lastBar.timeframe, lastBar.exchange);
+    return calcBarCloseTime(openTime, lastBar.timeframe, lastBar.exchange);
   }
 
   private updateObservedPrices(price: number): void {

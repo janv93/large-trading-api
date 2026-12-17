@@ -27,21 +27,21 @@ const historicalPrices: BarPrices[] = [
 ];
 
 describe('stepAtr', () => {
-  it('calculates ATR only for closed bars', () => {
+  it('calculates ATR only for completed bars', () => {
     const bars: Bar[] = [];
-    const expectedClosedAtr: (number | undefined)[] = [undefined, undefined, undefined, 2.5, 3.25];
+    const expectedCompletedAtr: (number | undefined)[] = [undefined, undefined, undefined, 2.5, 3.25];
 
     [...historicalPrices, createTickPrices(12)].forEach((prices, index) => {
       bars.push(createBar(index * 60_000, prices));
       stepAtr(bars, 2);
-      expect(bars.at(-2)?.indicators?.atr).toBe(expectedClosedAtr[index]);
+      expect(bars.at(-2)?.indicators?.atr).toBe(expectedCompletedAtr[index]);
       expect(bars.at(-1)!.indicators?.atr).toBeUndefined();
     });
 
     expect(bars[2].indicators?.atr).toBe(2.5);
   });
 
-  it('ignores ongoing ticks and uses the full range once the bar has closed', () => {
+  it('ignores ongoing ticks and uses the full range once the bar has completed', () => {
     const bars: Bar[] = historicalPrices.slice(0, 3).map((prices, index) => createBar(index * 60_000, prices));
     bars.push(createBar(180_000, createTickPrices(12)));
 
@@ -59,7 +59,7 @@ describe('stepAtr', () => {
     expect(bars.at(-1)!.indicators?.atr).toBeUndefined();
   });
 
-  it('preserves other indicators of the closed bar', () => {
+  it('preserves other indicators of the completed bar', () => {
     const bars: Bar[] = historicalPrices.map((prices, index) => createBar(index * 60_000, prices));
     bars[2].indicators = { ema: [{ period: 3, value: 100 }] };
 

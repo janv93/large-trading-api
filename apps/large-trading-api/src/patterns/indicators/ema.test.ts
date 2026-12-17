@@ -62,10 +62,10 @@ describe('stepEma', () => {
   });
 
   it.each([
-    { period: 1, warmup: 0, closedEma: 130, currentEma: 140 },
-    { period: 3, warmup: 2, closedEma: 110, currentEma: 125 },
-    { period: 3, warmup: 5, closedEma: 115, currentEma: 127.5 },
-  ])('corrects a frozen EMA with period $period after $warmup warm-up bars', ({ period, warmup, closedEma, currentEma }) => {
+    { period: 1, warmup: 0, completedEma: 130, currentEma: 140 },
+    { period: 3, warmup: 2, completedEma: 110, currentEma: 125 },
+    { period: 3, warmup: 5, completedEma: 115, currentEma: 127.5 },
+  ])('corrects a frozen EMA with period $period after $warmup warm-up bars', ({ period, warmup, completedEma, currentEma }) => {
     const bars: Bar[] = [];
 
     for (let index = 0; index < warmup; index++) {
@@ -75,25 +75,25 @@ describe('stepEma', () => {
 
     bars.push(createBar(warmup * 60_000, 110));
     stepEma(bars, period);
-    expect(getPeriodValue(bars.at(-1)!.indicators?.ema, period)).not.toBe(closedEma);
+    expect(getPeriodValue(bars.at(-1)!.indicators?.ema, period)).not.toBe(completedEma);
 
     bars.at(-1)!.prices.close = 130;
     bars.push(createBar((warmup + 1) * 60_000, 140));
     bars.at(-1)!.indicators = { ema: [{ period: 99, value: 100 }] };
     stepEma(bars, period);
-    const closedIndicators = bars.at(-2)!.indicators;
+    const completedIndicators = bars.at(-2)!.indicators;
 
     for (let tick = 0; tick < 3; tick++) {
       stepEma(bars, period);
-      expect(bars.at(-2)!.indicators).toBe(closedIndicators);
-      expect(getPeriodValue(bars.at(-2)!.indicators?.ema, period)).toBeCloseTo(closedEma);
+      expect(bars.at(-2)!.indicators).toBe(completedIndicators);
+      expect(getPeriodValue(bars.at(-2)!.indicators?.ema, period)).toBeCloseTo(completedEma);
       expect(getPeriodValue(bars.at(-1)!.indicators?.ema, period)).toBeCloseTo(currentEma);
     }
 
     bars.at(-1)!.prices.close = 160;
     stepEma(bars, period);
-    expect(bars.at(-2)!.indicators).toBe(closedIndicators);
-    expect(getPeriodValue(bars.at(-2)!.indicators?.ema, period)).toBeCloseTo(closedEma);
+    expect(bars.at(-2)!.indicators).toBe(completedIndicators);
+    expect(getPeriodValue(bars.at(-2)!.indicators?.ema, period)).toBeCloseTo(completedEma);
     expect(getPeriodValue(bars.at(-1)!.indicators?.ema, period)).toBeCloseTo(currentEma + 40 / (period + 1));
   });
 
@@ -102,11 +102,11 @@ describe('stepEma', () => {
     stepEma(bars, 1);
     bars.push(createBar(60_000, 0));
     stepEma(bars, 1);
-    const closedIndicators = bars[0].indicators;
+    const completedIndicators = bars[0].indicators;
 
     stepEma(bars, 1);
 
-    expect(bars[0].indicators).toBe(closedIndicators);
+    expect(bars[0].indicators).toBe(completedIndicators);
     expect(getPeriodValue(bars[1].indicators?.ema, 1)).toBe(0);
   });
 

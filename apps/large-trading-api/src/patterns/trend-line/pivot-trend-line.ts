@@ -17,14 +17,14 @@ export default class PivotTrendLineController extends TrendLineBase {
     state.pendingTrendLines ??= [];
 
     const i: number = bars.length - 2 - space;
-    // a repeated tick brings no new closed bar, and processing the same bar again would recreate lines broken in the meantime
+    // a repeated tick brings no new completed bar, and processing the same bar again would recreate lines broken in the meantime
     if (i < 0 || i === state.lastProcessedIndex) return;
 
     state.lastProcessedIndex = i;
-    const lastClosedIndex: number = bars.length - 2;
+    const lastCompletedIndex: number = bars.length - 2;
     const pivotPoint: PivotPoint | undefined = bars[i].chart?.pivotPoint;
 
-    this.updatePendingTrendLines(bars, state, lastClosedIndex);
+    this.updatePendingTrendLines(bars, state, lastCompletedIndex);
     state.candidateTrendLines = state.candidateTrendLines.filter((candidate) => i - candidate.startIndex <= maxLength);
 
     for (const candidate of state.candidateTrendLines) {
@@ -57,7 +57,7 @@ export default class PivotTrendLineController extends TrendLineBase {
     const hasRightBuffer: boolean = rightBuffer && Math.round(trendLine.length * this.bufferPercentage) > 0;
     if (hasRightBuffer && !this.isRightBufferCleared(bars, trendLine, bars.length - 2)) return;
 
-    if (!hasRightBuffer || this.isRightBufferClosed(bars, trendLine)) {
+    if (!hasRightBuffer || this.isRightBufferCompleted(bars, trendLine)) {
       this.confirmTrendLine(bars, state, trendLine);
     } else {
       state.pendingTrendLines!.push(trendLine);

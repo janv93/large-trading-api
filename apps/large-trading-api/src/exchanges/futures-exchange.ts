@@ -2,7 +2,7 @@ import { Bar, Exchange, Timeframe } from '@shared';
 import { FundingPayment } from '@interfaces';
 import Base from '../base';
 import database from '../data/database';
-import { calcBarEndTime } from '@utils';
+import { calcBarCloseTime } from '@utils';
 
 export default abstract class FuturesExchange extends Base {
   abstract readonly exchange: Exchange;
@@ -10,7 +10,7 @@ export default abstract class FuturesExchange extends Base {
   private fundingFetchedUntilTimes: Map<string, number> = new Map();
 
   public async getFundingRate(symbol: string, openTime: number, timeframe: Timeframe): Promise<number> {
-    const lastTime: number = calcBarEndTime(openTime, timeframe, this.exchange) - 1;
+    const lastTime: number = calcBarCloseTime(openTime, timeframe, this.exchange) - 1;
     const fundingPayments: FundingPayment[] = await this.getFundingPayments(symbol, openTime, lastTime);
     return fundingPayments.reduce((fundingRate: number, fundingPayment: FundingPayment) => fundingRate + fundingPayment.rate, 0);
   }
@@ -21,7 +21,7 @@ export default abstract class FuturesExchange extends Base {
     if (!bars.length) return;
     const symbol: string = bars[0].symbol;
     const startTime: number = bars[0].times.open;
-    const lastTime: number = calcBarEndTime(bars.at(-1)!.times.open, bars[0].timeframe, this.exchange) - 1;
+    const lastTime: number = calcBarCloseTime(bars.at(-1)!.times.open, bars[0].timeframe, this.exchange) - 1;
     this.assignFundingPayments(bars, await this.getFundingPayments(symbol, startTime, lastTime));
   }
 
@@ -44,10 +44,10 @@ export default abstract class FuturesExchange extends Base {
     let paymentIndex = 0;
 
     bars.forEach((bar: Bar) => {
-      const endTime: number = calcBarEndTime(bar.times.open, bar.timeframe, this.exchange);
+      const closeTime: number = calcBarCloseTime(bar.times.open, bar.timeframe, this.exchange);
       let fundingRate = 0;
 
-      while (paymentIndex < fundingPayments.length && fundingPayments[paymentIndex].time < endTime) {
+      while (paymentIndex < fundingPayments.length && fundingPayments[paymentIndex].time < closeTime) {
         fundingRate += fundingPayments[paymentIndex].rate;
         paymentIndex++;
       }

@@ -6,7 +6,7 @@ export default class CandlestickPatternsController extends Base {
     super();
   }
 
-  /** Detects patterns ending at the previous bar, because a pattern is only known once its last candle has closed. */
+  /** Detects patterns ending at the previous bar, because a pattern is only known once its last candle has completed. */
   public stepCandlestickPatterns(bars: Bar[]): void {
     const i: number = bars.length - 2;
     if (i < 0) return;

@@ -1,7 +1,7 @@
 import { MarketStructureStats } from '@shared';
 
 export interface MarketStructureState {
-  lastClosedIndex?: number;
+  lastCompletedIndex?: number;
   highIndex?: number;
   lowIndex?: number;
   pivotTrend?: MarketStructureStats;

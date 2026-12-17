@@ -100,12 +100,12 @@ describe('stepMacd', () => {
     prices.forEach((close, index) => {
       bars.push(createBar(index * 60_000, close + 5));
       stepMacd(bars, fast, slow, signal);
-      const closedIndicators = bars.at(-2)?.indicators;
+      const completedIndicators = bars.at(-2)?.indicators;
 
       for (const price of [close + 5, close + 5, close - 3, close + 5]) {
         bars.at(-1)!.prices.close = price;
         stepMacd(bars, fast, slow, signal);
-        expect(bars.at(-2)?.indicators).toBe(closedIndicators);
+        expect(bars.at(-2)?.indicators).toBe(completedIndicators);
         expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...prices.slice(0, index), price], fast, slow, signal).at(-1));
 
         if (index > 0) {

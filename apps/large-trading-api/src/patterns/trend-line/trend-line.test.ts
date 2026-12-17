@@ -321,7 +321,7 @@ describe.each([
   });
 
   it.each([false, true])(
-    'confirms a pending line after its buffer closes unless a buffer tick crossed it, with crossing: %s',
+    'confirms a pending line after its buffer completes unless a buffer tick crossed it, with crossing: %s',
     (lateCrossing) => {
       const controller = new TrendLineController();
       const state: TrendLineStepState = {};

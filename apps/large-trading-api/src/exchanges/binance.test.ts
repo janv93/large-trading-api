@@ -89,7 +89,7 @@ describe('binance bars', () => {
     });
   });
 
-  it('leaves out a 31-day month until it has ended', async () => {
+  it('leaves out a 31-day month until it has completed', async () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 0, 31, 12) });
     const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', monthOpenTimes[0], Timeframe._1Month);
 

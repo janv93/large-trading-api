@@ -419,9 +419,9 @@ class InspectableLifecycle {
   }
 
   public finalizeBar(fundingRate: number = 0): Bar | undefined {
-    const closedBar: Bar | undefined = this.lifecycle.getClosedBar();
-    if (closedBar) this.lifecycle.finalizeBar(fundingRate);
-    return closedBar;
+    const completedBar: Bar | undefined = this.lifecycle.getCompletedBar();
+    if (completedBar) this.lifecycle.finalizeBar(fundingRate);
+    return completedBar;
   }
 
   private isObserving(): boolean {
@@ -865,19 +865,19 @@ describe('live worker lifecycle', () => {
     expect(rebounded.backtest.openPositionSize).toBe(0);
   });
 
-  it('charges the funding of a closed bar in the next bar to a position that was open at its start but exited during it', async () => {
+  it('charges the funding of a completed bar in the next bar to a position that was open at its start but exited during it', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new StopLossStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     await lifecycle.processTick(89);
     await lifecycle.processTick(100);
     jest.spyOn(Date, 'now').mockReturnValue(120_000);
-    const closed: Bar = lifecycle.finalizeBar(0.01)!;
+    const completedBar: Bar = lifecycle.finalizeBar(0.01)!;
     await lifecycle.processTick(95);
     const next: Bar = await lifecycle.processTick(96);
 
-    expect(closed.fundingRate).toBe(0.01);
-    expect(closed.backtest.profitWithoutCosts! - closed.backtest.profitWithCosts!).toBe(0);
+    expect(completedBar.fundingRate).toBe(0.01);
+    expect(completedBar.backtest.profitWithoutCosts! - completedBar.backtest.profitWithCosts!).toBe(0);
     expect(next.backtest.profitWithoutCosts! - next.backtest.profitWithCosts!).toBeCloseTo(0.01 * 0.89, 10);
   });
 
@@ -1030,7 +1030,7 @@ describe('live worker lifecycle', () => {
     expect(strategy.incomingChartCounts).toEqual([1, 0]);
   });
 
-  it('carries strategy state until completion and continues backtester ticks until the bar closes', async () => {
+  it('carries strategy state until completion and continues backtester ticks until the bar completes', async () => {
     const strategy = new FreezingStrategy();
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
@@ -1128,7 +1128,7 @@ describe('live worker lifecycle', () => {
     expect(lifecycle.finalizeBar()).toBeUndefined();
   });
 
-  it('finalizes only an observed bar after its timeframe has physically closed', async () => {
+  it('finalizes only an observed bar after its timeframe has physically completed', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new DuplicateBuyStrategy(), new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10)]);
     const now = jest.spyOn(Date, 'now');
@@ -1196,7 +1196,7 @@ describe('live worker lifecycle', () => {
     expect(opened.prices.close).toBe(15);
   });
 
-  it('ignores a price of a later bar until the clock closes the active bar', async () => {
+  it('ignores a price of a later bar until the clock completes the active bar', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10)]);
     const now = jest.spyOn(Date, 'now').mockReturnValue(119_000);
@@ -1211,7 +1211,7 @@ describe('live worker lifecycle', () => {
     expect((await lifecycle.processTick(12, 120_000)).times.open).toBe(120_000);
   });
 
-  it('adds missing bars as completed bars after the closed active bar and before the next price', async () => {
+  it('adds missing bars as completed bars after the completed active bar and before the next price', async () => {
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
@@ -1276,7 +1276,7 @@ describe('live worker lifecycle', () => {
       Date.UTC(2026, 3, 1, 4),
     ],
   ])(
-    'opens and closes a %s %s bar when the exchange does',
+    'opens and completes a %s %s bar when the exchange does',
     async (exchange, timeframe, completedOpenTime, tickTime, openTime, closeTime) => {
       const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
       await lifecycle.addCompletedBars([{ ...createBar(completedOpenTime, 10), exchange, timeframe }]);

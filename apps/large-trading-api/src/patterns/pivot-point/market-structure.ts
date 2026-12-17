@@ -4,19 +4,19 @@ import PivotPointController from './pivot-point';
 
 export default class MarketStructureController extends PivotPointController {
   public stepMarketStructure(bars: Bar[], state: MarketStructureState, space: number): Direction | undefined {
-    const closedIndex: number = bars.length - 2;
-    if (closedIndex < 0) return;
+    const completedIndex: number = bars.length - 2;
+    if (completedIndex < 0) return;
     let reversal: Direction | undefined;
 
-    if (state.lastClosedIndex !== closedIndex) {
-      reversal = this.processClosedBar(bars, state, closedIndex, space);
-      state.lastClosedIndex = closedIndex;
+    if (state.lastCompletedIndex !== completedIndex) {
+      reversal = this.processCompletedBar(bars, state, completedIndex, space);
+      state.lastCompletedIndex = completedIndex;
     }
 
     return reversal ?? this.getReversal(bars, state, bars.at(-1)!);
   }
 
-  private processClosedBar(bars: Bar[], state: MarketStructureState, index: number, space: number): Direction | undefined {
+  private processCompletedBar(bars: Bar[], state: MarketStructureState, index: number, space: number): Direction | undefined {
     const reversal: Direction | undefined = this.getReversal(bars, state, bars[index]);
 
     if (reversal) {

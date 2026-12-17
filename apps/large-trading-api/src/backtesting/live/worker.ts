@@ -39,10 +39,10 @@ async function processPriceAfterMissingBars(latestPrice: LiveLatestPrice): Promi
 }
 
 async function processPrice(latestPrice: LiveLatestPrice): Promise<void> {
-  const closedBar: Bar | undefined = lifecycle.getClosedBar();
-  const fundingRate: number | null = closedBar ? await requestFromMainThread<number>(fundingPort, closedBar.times.open) : null;
+  const completedBar: Bar | undefined = lifecycle.getCompletedBar();
+  const fundingRate: number | null = completedBar ? await requestFromMainThread<number>(fundingPort, completedBar.times.open) : null;
   if (fundingRate !== null) lifecycle.finalizeBar(fundingRate);
-  if (!closedBar || fundingRate !== null) await processPriceAfterMissingBars(latestPrice);
+  if (!completedBar || fundingRate !== null) await processPriceAfterMissingBars(latestPrice);
   publishChangedBars();
 }
 

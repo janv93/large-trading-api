@@ -158,7 +158,7 @@ describe('live', () => {
     await running;
   });
 
-  it('answers a worker with the funding paid during its closed bar', async () => {
+  it('answers a worker with the funding paid during its completed bar', async () => {
     const workers: FakeWorker[] = [];
 
     const binance = {
@@ -184,7 +184,7 @@ describe('live', () => {
     await running;
   });
 
-  it('tells the worker when the funding of its closed bar cannot be fetched', async () => {
+  it('tells the worker when the funding of its completed bar cannot be fetched', async () => {
     const workers: FakeWorker[] = [];
 
     const binance = {
@@ -212,7 +212,7 @@ describe('live', () => {
     await running;
   });
 
-  it('tells the worker when the funding of its closed bar does not arrive within 30 seconds and cancels the request', async () => {
+  it('tells the worker when the funding of its completed bar does not arrive within 30 seconds and cancels the request', async () => {
     const workers: FakeWorker[] = [];
     let markRequested: () => void;
     const requested = new Promise<void>((resolve) => (markRequested = resolve));
