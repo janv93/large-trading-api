@@ -17,15 +17,15 @@ function createBar(openTime: number, price: number): Bar {
 
 describe('MACD strategy', () => {
   it.each([
-    { prices: [100, 100, 100, 103], ticks: [109, 109, 108], positionOpen: false, positionOpenType: Signal.Buy },
-    { prices: [100, 100, 100, 97], ticks: [91, 91, 92], positionOpen: false, positionOpenType: Signal.Sell },
-    { prices: [100, 100, 100, 103], ticks: [109, 109, 108], positionOpen: true, positionOpenType: Signal.Buy },
-    { prices: [100, 100, 100, 97], ticks: [91, 91, 92], positionOpen: true, positionOpenType: Signal.Sell },
+    { prices: [100, 100, 100, 103], ticks: [109, 109, 108], positionActive: false, positionActiveType: Signal.Buy },
+    { prices: [100, 100, 100, 97], ticks: [91, 91, 92], positionActive: false, positionActiveType: Signal.Sell },
+    { prices: [100, 100, 100, 103], ticks: [109, 109, 108], positionActive: true, positionActiveType: Signal.Buy },
+    { prices: [100, 100, 100, 97], ticks: [91, 91, 92], positionActive: true, positionActiveType: Signal.Sell },
   ])(
-    'ignores a tick reversal for $positionOpenType with positionOpen=$positionOpen',
-    ({ prices, ticks, positionOpen, positionOpenType }) => {
+    'ignores a tick reversal for $positionActiveType with positionActive=$positionActive',
+    ({ prices, ticks, positionActive, positionActiveType }) => {
       const strategy = new Macd();
-      const state = { positionOpen, positionOpenType };
+      const state = { positionActive, positionActiveType };
       const params = { fast: 1, slow: 2, signal: 2 };
       const bars: Bar[] = [];
 
@@ -41,8 +41,8 @@ describe('MACD strategy', () => {
         bars.at(-1)!.prices = { open: price, high: price, low: price, close: price };
         strategy.stepSetSignals(bars, state, params);
         expect(bars.at(-1)!.backtest.signals).toEqual([]);
-        expect(state.positionOpen).toBe(positionOpen);
-        expect(state.positionOpenType).toBe(positionOpenType);
+        expect(state.positionActive).toBe(positionActive);
+        expect(state.positionActiveType).toBe(positionActiveType);
       }
     },
   );
@@ -109,22 +109,22 @@ describe('MACD strategy', () => {
       expect(state.barDone).toBe(expected[index].length > 0);
 
       if (index === 5) {
-        expect(state.positionOpen).toBe(true);
-        expect(state.positionOpenType).toBe(firstEntry);
+        expect(state.positionActive).toBe(true);
+        expect(state.positionActiveType).toBe(firstEntry);
       }
 
-      if (index === 7) expect(state.positionOpen).toBe(false);
+      if (index === 7) expect(state.positionActive).toBe(false);
 
       if (index === 9) {
-        expect(state.positionOpen).toBe(true);
-        expect(state.positionOpenType).toBe(secondEntry);
+        expect(state.positionActive).toBe(true);
+        expect(state.positionActiveType).toBe(secondEntry);
       }
     });
 
-    expect(state.positionOpen).toBe(false);
+    expect(state.positionActive).toBe(false);
   });
 
-  it('does not open positions when histogram reversals remain below the entry threshold', () => {
+  it('does not enter positions when histogram reversals remain below the entry threshold', () => {
     const strategy = new Macd();
     const state: any = {};
     const params = { fast: 1, slow: 2, signal: 2 };
@@ -137,6 +137,6 @@ describe('MACD strategy', () => {
       expect(bars.at(-1)!.backtest.signals).toEqual([]);
     });
 
-    expect(state.positionOpen).toBeUndefined();
+    expect(state.positionActive).toBeUndefined();
   });
 });

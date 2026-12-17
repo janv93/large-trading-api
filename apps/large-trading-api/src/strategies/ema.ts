@@ -4,46 +4,46 @@ import { stepEma } from '../patterns/indicators/ema';
 
 export default class Ema extends Base {
   public stepSetSignals(bars: Bar[], state: any, params: any): void {
-    const periodOpen = Number(params.periodOpen);
+    const periodEntry = Number(params.periodEntry);
     const periodExit = Number(params.periodExit);
-    stepEma(bars, periodOpen);
+    stepEma(bars, periodEntry);
     stepEma(bars, periodExit);
 
     const bar: Bar = bars[bars.length - 1];
-    const eOpen: number | undefined = getPeriodValue(bar.indicators?.ema, periodOpen);
+    const eEntry: number | undefined = getPeriodValue(bar.indicators?.ema, periodEntry);
     const eExit: number | undefined = getPeriodValue(bar.indicators?.ema, periodExit);
-    const previousEmaOpen: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, periodOpen);
+    const previousEmaEntry: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, periodEntry);
     const previousEmaExit: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, periodExit);
-    const earlierEmaOpen: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, periodOpen);
+    const earlierEmaEntry: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, periodEntry);
     const earlierEmaExit: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, periodExit);
 
-    if ([eOpen, eExit, previousEmaOpen, previousEmaExit, earlierEmaOpen, earlierEmaExit].includes(undefined)) return;
+    if ([eEntry, eExit, previousEmaEntry, previousEmaExit, earlierEmaEntry, earlierEmaExit].includes(undefined)) return;
 
     const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
-    const moveOpen = eOpen! - previousEmaOpen! > 0 ? 'up' : 'down';
+    const moveEntry = eEntry! - previousEmaEntry! > 0 ? 'up' : 'down';
     const moveExit = eExit! - previousEmaExit! > 0 ? 'up' : 'down';
-    const previousMoveOpen = previousEmaOpen! - earlierEmaOpen! > 0 ? 'up' : 'down';
+    const previousMoveEntry = previousEmaEntry! - earlierEmaEntry! > 0 ? 'up' : 'down';
     const previousMoveExit = previousEmaExit! - earlierEmaExit! > 0 ? 'up' : 'down';
-    const momentumSwitchOpen = moveOpen !== previousMoveOpen;
+    const momentumSwitchEntry = moveEntry !== previousMoveEntry;
     const momentumSwitchExit = moveExit !== previousMoveExit;
 
-    if (state.positionOpen && momentumSwitchExit && previousMoveOpen !== moveExit) {
+    if (state.positionActive && momentumSwitchExit && previousMoveEntry !== moveExit) {
       signals.push({ signal: Signal.ExitAll, price: closePrice });
-      state.positionOpen = false;
+      state.positionActive = false;
       state.barDone = true;
     }
 
-    if (!state.positionOpen && momentumSwitchOpen) {
-      if (moveOpen === 'up') {
+    if (!state.positionActive && momentumSwitchEntry) {
+      if (moveEntry === 'up') {
         signals.push({ signal: Signal.ExitAll, price: closePrice });
         signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
-        state.positionOpen = true;
+        state.positionActive = true;
         state.barDone = true;
-      } else if (moveOpen === 'down') {
+      } else if (moveEntry === 'down') {
         signals.push({ signal: Signal.ExitAll, price: closePrice });
         signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
-        state.positionOpen = true;
+        state.positionActive = true;
         state.barDone = true;
       }
     }

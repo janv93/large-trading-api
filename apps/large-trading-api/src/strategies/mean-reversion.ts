@@ -20,7 +20,7 @@ export default class MeanReversion extends Base {
     state.streak ??= startStreak;
     state.peak ??= bar.prices.close;
     state.low ??= bar.prices.close;
-    state.isOpen ??= false;
+    state.isActive ??= false;
     state.isTrailing ??= false;
 
     const action: Action = this.getAction(bar, state);
@@ -83,11 +83,11 @@ export default class MeanReversion extends Base {
     const close: number = bar.prices.close;
     const diffFromLow: number = (close - state.low) / state.low;
     const diffFromLowSufficient: boolean = diffFromLow > 2 * state.threshold;
-    return state.isOpen && diffFromLowSufficient;
+    return state.isActive && diffFromLowSufficient;
   }
 
   private isExit(bar: Bar, state: any): boolean {
-    if (!state.isOpen || !state.isTrailing) return false;
+    if (!state.isActive || !state.isTrailing) return false;
 
     const close: number = bar.prices.close;
     const diffFromPeak: number = (state.peak - close) / state.peak;
@@ -98,7 +98,7 @@ export default class MeanReversion extends Base {
 
   private isSetHigh(bar: Bar, state: any): boolean {
     const close: number = bar.prices.close;
-    return (!state.isOpen || state.isTrailing) && close > state.peak;
+    return (!state.isActive || state.isTrailing) && close > state.peak;
   }
 
   private buy(bar: Bar, state: any) {
@@ -112,7 +112,7 @@ export default class MeanReversion extends Base {
     });
 
     state.streak++;
-    state.isOpen = true;
+    state.isActive = true;
     state.low = bar.prices.close;
     state.barDone = true;
   }
@@ -136,7 +136,7 @@ export default class MeanReversion extends Base {
     });
 
     state.streak = startStreak;
-    state.isOpen = false;
+    state.isActive = false;
     state.isTrailing = false;
     state.peak = bar.prices.close;
     state.barDone = true;

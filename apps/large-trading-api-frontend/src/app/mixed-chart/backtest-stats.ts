@@ -15,12 +15,12 @@ export function calculateBacktestStats(bars: Bar[], includeTradingCosts: boolean
 
   bars.forEach((bar: Bar, index: number) => {
     const profit: number = getBarProfit(bar, includeTradingCosts);
-    const openSignals: BacktestSignal[] = bar.backtest.signals.filter((signal: BacktestSignal) => !isExitSignal(signal.signal));
+    const entrySignals: BacktestSignal[] = bar.backtest.signals.filter((signal: BacktestSignal) => !isExitSignal(signal.signal));
     highestProfit = Math.max(highestProfit, profit);
-    investedAmount += openSignals.reduce((sum: number, signal: BacktestSignal) => sum + signal.size!, 0);
-    numberOfTrades += openSignals.length;
+    investedAmount += entrySignals.reduce((sum: number, signal: BacktestSignal) => sum + signal.size!, 0);
+    numberOfTrades += entrySignals.length;
     bucketDrawdown = Math.max(bucketDrawdown, highestProfit - profit);
-    bucketTrades += openSignals.length;
+    bucketTrades += entrySignals.length;
 
     if ((index + 1) % bucketSize === 0 || index === bars.length - 1) {
       profitHistory.push(profit);

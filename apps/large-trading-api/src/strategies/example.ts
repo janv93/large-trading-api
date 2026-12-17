@@ -16,7 +16,7 @@ export default class Example extends Base {
     if (i === interval * 3) signals.push({ signal: Signal.ExitAll, price: closePrice });
     if (i === interval * 4) signals.push({ signal: Signal.Buy, size, price: closePrice });
     if (i === interval * 5)
-      signals.push({ signal: Signal.Exit, price: closePrice, openSignalReferences: [{ barIndex: interval * 4, signalIndex: 0 }] });
+      signals.push({ signal: Signal.Exit, price: closePrice, entrySignalReferences: [{ barIndex: interval * 4, signalIndex: 0 }] });
     if (i === interval * 6)
       signals.push({ signal: Signal.Buy, size, price: closePrice, positionExitTrigger: { tpSl: { takeProfit: 0.05, stopLoss: 0.02 } } });
     if (i === interval * 7)

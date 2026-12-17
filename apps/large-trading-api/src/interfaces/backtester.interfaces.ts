@@ -17,6 +17,6 @@ export interface BacktesterPosition {
   liquidationPrice: number;
   takeProfitPrice?: number;
   stopLossPrice?: number;
-  openSignalReference: SignalReference;
+  entrySignalReference: SignalReference;
   exitSignalReference?: SignalReference;
 }

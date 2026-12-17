@@ -30,7 +30,7 @@ export enum Signal {
   Buy = 'BUY',
   Sell = 'SELL',
   Exit = 'EXIT', // exit a specific position
-  ExitAll = 'EXITALL', // exit all open positions
+  ExitAll = 'EXITALL', // exit all active positions
   // these are only set by the backtester
   Liquidation = 'LIQUIDATION',
   TakeProfit = 'TAKEPROFIT',
@@ -127,7 +127,7 @@ export interface BacktestData {
   signals: BacktestSignal[]; // allow multiple independent signals for multiple independent positions
   profitWithCosts?: number; // calculated profit at current bar
   profitWithoutCosts?: number;
-  openPositionSize?: number; // calculated position size open at current bar
+  activePositionSize?: number; // calculated position size active at current bar
 }
 
 export interface BacktestSignal {
@@ -136,7 +136,7 @@ export interface BacktestSignal {
   price: number;
   size?: number; // not required if exit
   positionExitTrigger?: PositionExitTrigger;
-  openSignalReferences?: SignalReference[]; // only for exits to refer to the position which is exited
+  entrySignalReferences?: SignalReference[]; // only for exits to refer to the position which is exited
 }
 
 export interface SignalReference {

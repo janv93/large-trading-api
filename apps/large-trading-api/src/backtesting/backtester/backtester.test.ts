@@ -902,7 +902,7 @@ describe('Backtester', () => {
       runStep(bars, 0);
 
       expect(bars[1].backtest.signals).toEqual([
-        { signal: exitSignal, price: prices.open, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
+        { signal: exitSignal, price: prices.open, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
       ]);
       expect(bars[1].backtest.profitWithCosts).toBeCloseTo(profit);
     });
@@ -939,7 +939,7 @@ describe('Backtester', () => {
         {
           ...baseBar,
           prices: { open: 80, high: 86, low: 78, close: 85 },
-          backtest: { signals: [{ signal: Signal.Exit, price: 85, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] }] },
+          backtest: { signals: [{ signal: Signal.Exit, price: 85, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] }] },
         },
       ];
 
@@ -948,7 +948,7 @@ describe('Backtester', () => {
       expect(bars[1].backtest.signals[1]).toEqual({
         signal: Signal.StopLoss,
         price: 80,
-        openSignalReferences: [{ barIndex: 0, signalIndex: 0 }],
+        entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }],
       });
 
       expect(bars[1].backtest.profitWithCosts).toBeCloseTo(-0.2);
@@ -969,7 +969,7 @@ describe('Backtester', () => {
       runStep(bars, 0);
 
       expect(bars[1].backtest.signals).toEqual([
-        { signal: Signal.TakeProfit, price: 125, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
+        { signal: Signal.TakeProfit, price: 125, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
       ]);
       expect(bars[1].backtest.profitWithCosts).toBeCloseTo(0.25);
     });
@@ -989,7 +989,7 @@ describe('Backtester', () => {
       runStep(bars, 0.001);
 
       expect(bars[1].backtest.signals).toEqual([
-        { signal: Signal.Liquidation, price: 200, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
+        { signal: Signal.Liquidation, price: 200, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
       ]);
       expect(bars[1].backtest.profitWithCosts).toBeCloseTo(-1.001);
     });
@@ -1020,10 +1020,10 @@ describe('Backtester', () => {
       expect(bars[1].backtest.signals[0].signal).toBe(Signal.StopLoss);
       expect(bars[1].backtest.signals[0].price).toBeCloseTo(135);
       expect(bars[1].backtest.profitWithCosts).toBeCloseTo(0.35);
-      expect(bars[1].backtest.openPositionSize).toBe(0);
+      expect(bars[1].backtest.activePositionSize).toBe(0);
     });
 
-    it('long sl of a position whose opening bar closes beyond it exits in that bar at the stop loss price', () => {
+    it('long sl of a position whose entry bar closes beyond it exits in that bar at the stop loss price', () => {
       const bars: Bar[] = [
         {
           ...baseBar,
@@ -1039,14 +1039,14 @@ describe('Backtester', () => {
       expect(bars[0].backtest.signals[1]).toEqual({
         signal: Signal.StopLoss,
         price: 90,
-        openSignalReferences: [{ barIndex: 0, signalIndex: 0 }],
+        entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }],
       });
 
       expect(bars[0].backtest.profitWithCosts).toBeCloseTo(-0.1);
-      expect(bars[0].backtest.openPositionSize).toBe(0);
+      expect(bars[0].backtest.activePositionSize).toBe(0);
     });
 
-    it('short whose opening bar closes beyond the liquidation price is liquidated in that bar', () => {
+    it('short whose entry bar closes beyond the liquidation price is liquidated in that bar', () => {
       const bars: Bar[] = [
         {
           ...baseBar,
@@ -1060,14 +1060,14 @@ describe('Backtester', () => {
       expect(bars[0].backtest.signals[1]).toEqual({
         signal: Signal.Liquidation,
         price: 200,
-        openSignalReferences: [{ barIndex: 0, signalIndex: 0 }],
+        entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }],
       });
 
       expect(bars[0].backtest.profitWithCosts).toBeCloseTo(-1);
-      expect(bars[0].backtest.openPositionSize).toBe(0);
+      expect(bars[0].backtest.activePositionSize).toBe(0);
     });
 
-    it('long whose opening bar reaches the stop loss but closes before it stays open and is valued at the close', () => {
+    it('long whose entry bar reaches the stop loss but closes before it stays active and is valued at the close', () => {
       const bars: Bar[] = [
         {
           ...baseBar,
@@ -1082,11 +1082,11 @@ describe('Backtester', () => {
 
       expect(bars[0].backtest.signals).toHaveLength(1);
       expect(bars[0].backtest.profitWithCosts).toBeCloseTo(-0.05);
-      expect(bars[0].backtest.openPositionSize).toBeCloseTo(0.95);
+      expect(bars[0].backtest.activePositionSize).toBeCloseTo(0.95);
     });
   });
 
-  it('opens no position for a signal with size 0', () => {
+  it('enters no position for a signal with size 0', () => {
     const bar: Bar = {
       symbol: 'BTCUSDT',
       timeframe: Timeframe._1Day,
@@ -1117,22 +1117,22 @@ describe('Backtester', () => {
 
     const bars: Bar[] = [
       {
-        // 0: open position A
+        // 0: enter position A
         ...baseBar,
         prices: { ...basePrices, close: 100 },
         backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] },
       },
       {
-        // 1: open position B
+        // 1: enter position B
         ...baseBar,
         prices: { ...basePrices, close: 200 },
         backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 1 }] },
       },
       {
-        // 2: exit only position A (targeting barIndex:0, signalIndex:0) — position B stays open
+        // 2: exit only position A (targeting barIndex:0, signalIndex:0) — position B stays active
         ...baseBar,
         prices: { ...basePrices, close: 300 },
-        backtest: { signals: [{ signal: Signal.Exit, price: 300, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] }] },
+        backtest: { signals: [{ signal: Signal.Exit, price: 300, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] }] },
       },
       {
         // 3: exit remaining position B
@@ -1145,16 +1145,16 @@ describe('Backtester', () => {
     const state: BacktesterState = runStep(bars, 0);
     const backtests: BacktestData[] = bars.map((k) => k.backtest);
 
-    expect(backtests[0].profitWithCosts).toBe(0); // A just opened
+    expect(backtests[0].profitWithCosts).toBe(0); // A just entered
     expect(backtests[1].profitWithCosts).toBe(1); // A unrealised: 100→200 (+100%)
     expect(backtests[2].profitWithCosts).toBe(2.5); // A exited (200→300, +100%) + B unrealised (200→300, +50%)
-    expect(backtests[2].openPositionSize).toBeCloseTo(1.5); // only B remains open (size = 1 * (1 + 0.5))
+    expect(backtests[2].activePositionSize).toBeCloseTo(1.5); // only B remains active (size = 1 * (1 + 0.5))
     expect(backtests[3].profitWithCosts).toBe(3); // B exited (300→400, +50%)
-    expect(backtests[3].openPositionSize).toBe(0);
+    expect(backtests[3].activePositionSize).toBe(0);
     expect(state.positions!.map((position) => position.exitSignalReference)).toEqual([{ barIndex: 3, signalIndex: 0 }]);
   });
 
-  it('keeps one position per opening reference while repeatedly evaluating the same bar', () => {
+  it('keeps one position per entry reference while repeatedly evaluating the same bar', () => {
     const bar: Bar = {
       symbol: 'BTCUSDT',
       timeframe: Timeframe._1Day,
@@ -1193,10 +1193,10 @@ describe('Backtester', () => {
     expect(state.positions).toHaveLength(1);
     expect(state.positions![0].exited).toBe(true);
     expect(state.positions![0].exitSignalReference).toEqual({ barIndex: 0, signalIndex: 1 });
-    expect(bar.backtest.openPositionSize).toBe(0);
+    expect(bar.backtest.activePositionSize).toBe(0);
   });
 
-  it('replaces ExitAll with one exit of all open positions before opening replacement positions', () => {
+  it('replaces ExitAll with one exit of all active positions before entering replacement positions', () => {
     const first: Bar = {
       symbol: 'BTCUSDT',
       timeframe: Timeframe._1Day,
@@ -1232,16 +1232,16 @@ describe('Backtester', () => {
     backtester.stepCalcBacktestPerformance([first, second], state, 0);
 
     expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Exit, Signal.Buy]);
-    expect(second.backtest.signals[0].openSignalReferences).toEqual([
+    expect(second.backtest.signals[0].entrySignalReferences).toEqual([
       { barIndex: 0, signalIndex: 0 },
       { barIndex: 0, signalIndex: 1 },
     ]);
-    const openPositions: BacktesterPosition[] = state.positions!.filter((position) => !position.exited);
-    expect(openPositions).toHaveLength(1);
-    expect(openPositions[0].openSignalReference).toEqual({ barIndex: 1, signalIndex: 1 });
+    const activePositions: BacktesterPosition[] = state.positions!.filter((position) => !position.exited);
+    expect(activePositions).toHaveLength(1);
+    expect(activePositions[0].entrySignalReference).toEqual({ barIndex: 1, signalIndex: 1 });
   });
 
-  it('charges the funding of a bar in the next bar to the positions open at its start on their value at its open', () => {
+  it('charges the funding of a bar in the next bar to the positions active at its start on their value at its open', () => {
     const baseBar = { symbol: 'BTCUSDT', timeframe: Timeframe._1Hour, exchange: Exchange.Binance, volume: 0, fundingRate: 0 };
 
     const bars: Bar[] = [
@@ -1263,7 +1263,7 @@ describe('Backtester', () => {
         prices: { open: 110, high: 110, low: 110, close: 110 },
         backtest: {
           signals: [
-            { signal: Signal.Exit, price: 110, openSignalReferences: [{ barIndex: 0, signalIndex: 1 }] },
+            { signal: Signal.Exit, price: 110, entrySignalReferences: [{ barIndex: 0, signalIndex: 1 }] },
             { signal: Signal.Buy, price: 110, size: 1 },
           ],
         },
@@ -1294,7 +1294,7 @@ describe('Backtester', () => {
     expect(fundingPaid[3]).toBeCloseTo(fundingOfSecondBar + 0.001 * 2 * 1.2 + 0.001 * 1 * (120 / 110), 10);
   });
 
-  it('charges the funding of a bar that ran tick by tick once in the next bar to the positions open at its start', () => {
+  it('charges the funding of a bar that ran tick by tick once in the next bar to the positions active at its start', () => {
     const baseBar = { symbol: 'BTCUSDT', timeframe: Timeframe._1Hour, exchange: Exchange.Binance, volume: 0, fundingRate: 0 };
 
     const first: Bar = {
@@ -1330,7 +1330,7 @@ describe('Backtester', () => {
     second.prices = { open: 105, high: 105, low: 105, close: 105 };
 
     second.backtest.signals.push(
-      { signal: Signal.Exit, price: 105, openSignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
+      { signal: Signal.Exit, price: 105, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
       { signal: Signal.Buy, price: 105, size: 1 },
     );
 

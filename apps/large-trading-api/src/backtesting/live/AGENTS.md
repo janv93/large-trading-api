@@ -23,7 +23,7 @@ A whole bar can still pass without a processed price, for example while a worker
 
 Repeated ticks belong to the same bar, so indicator accumulators and bar counters must not treat each tick as an additional bar.
 
-Positions are not reset between ticks, because an opened or exited position cannot be taken back: a position opened on one tick stays open, and a stop loss hit on one tick stays hit even if the price recovers. For the same reason, nothing runs again when the bar completes. Running the strategy again would produce signals that never acted on any position, and running the backtester again would open and exit positions a second time and could stop out a position because of a price extreme from before it was opened.
+Positions are not reset between ticks, because an entered or exited position cannot be taken back: a position entered on one tick stays active, and a stop loss hit on one tick stays hit even if the price recovers. For the same reason, nothing runs again when the bar completes. Running the strategy again would produce signals that never acted on any position, and running the backtester again would enter and exit positions a second time and could stop out a position because of a price extreme from before it was entered.
 
 Live results therefore differ from a backtest on the same period: a live bar contains only the prices that were actually observed, and decisions were made on them as they arrived.
 

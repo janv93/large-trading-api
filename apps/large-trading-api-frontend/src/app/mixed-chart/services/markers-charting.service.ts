@@ -69,10 +69,10 @@ export class MarkersChartingService {
     }
   }
 
-  public highlightOpenSignals(bar: Bar, bars: Bar[]): void {
+  public highlightEntrySignals(bar: Bar, bars: Bar[]): void {
     const openTimes = new Set<number>(
       bar.backtest.signals.flatMap((signal: BacktestSignal) =>
-        (signal.openSignalReferences ?? []).map((reference) => bars[reference.barIndex].times.open),
+        (signal.entrySignalReferences ?? []).map((reference) => bars[reference.barIndex].times.open),
       ),
     );
 

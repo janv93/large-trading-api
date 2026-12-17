@@ -23,28 +23,28 @@ export default class Macd extends Base {
     const momentumSwitch = move !== previousMove;
 
     if (momentumSwitch) {
-      if (!state.positionOpen) {
+      if (!state.positionActive) {
         if (move === 'down' && histogram > 0) {
           if (histogram > 0.003) {
             signals.push({ signal: Signal.ExitAll, price: closePrice });
             signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
-            state.positionOpen = true;
-            state.positionOpenType = Signal.Sell;
+            state.positionActive = true;
+            state.positionActiveType = Signal.Sell;
             state.barDone = true;
           }
         } else if (move === 'up' && histogram < 0) {
           if (histogram < -0.003) {
             signals.push({ signal: Signal.ExitAll, price: closePrice });
             signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
-            state.positionOpen = true;
-            state.positionOpenType = Signal.Buy;
+            state.positionActive = true;
+            state.positionActiveType = Signal.Buy;
             state.barDone = true;
           }
         }
       } else {
-        if ((state.positionOpenType === Signal.Sell && histogram < 0) || (state.positionOpenType === Signal.Buy && histogram > 0)) {
+        if ((state.positionActiveType === Signal.Sell && histogram < 0) || (state.positionActiveType === Signal.Buy && histogram > 0)) {
           signals.push({ signal: Signal.ExitAll, price: closePrice });
-          state.positionOpen = false;
+          state.positionActive = false;
           state.barDone = true;
         }
       }
