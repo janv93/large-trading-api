@@ -1086,6 +1086,76 @@ describe('Backtester', () => {
     });
   });
 
+  describe('should pick between an exit signal and a triggered exit in the same bar', () => {
+    const baseBar = {
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      volume: 0,
+      fundingRate: 0,
+    };
+
+    it.each([
+      {
+        name: 'long sl wins over an exit signal priced beyond the stop loss',
+        signal: Signal.Buy,
+        positionExitTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } },
+        prices: { open: 98, high: 99, low: 80, close: 85 },
+        exitSignalPrice: 85,
+        exit: { signal: Signal.StopLoss, price: 90 },
+        profit: -0.1,
+      },
+      {
+        name: 'short liquidation wins over an exit signal priced beyond the liquidation price',
+        signal: Signal.Sell,
+        positionExitTrigger: undefined,
+        prices: { open: 150, high: 260, low: 150, close: 250 },
+        exitSignalPrice: 250,
+        exit: { signal: Signal.Liquidation, price: 200 },
+        profit: -1,
+      },
+      {
+        name: 'an exit signal priced before the take profit wins over a long tp',
+        signal: Signal.Buy,
+        positionExitTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } },
+        prices: { open: 105, high: 125, low: 104, close: 110 },
+        exitSignalPrice: 110,
+        exit: { signal: Signal.Exit, price: 110 },
+        profit: 0.1,
+      },
+      {
+        name: 'long tp wins over an exit signal priced beyond the take profit',
+        signal: Signal.Buy,
+        positionExitTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 0.1 } },
+        prices: { open: 105, high: 130, low: 104, close: 125 },
+        exitSignalPrice: 125,
+        exit: { signal: Signal.TakeProfit, price: 120 },
+        profit: 0.2,
+      },
+    ])('$name', ({ signal, positionExitTrigger, prices, exitSignalPrice, exit, profit }) => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: { signals: [{ signal, price: 100, size: 1, positionExitTrigger }] },
+        },
+        {
+          ...baseBar,
+          prices,
+          backtest: {
+            signals: [{ signal: Signal.Exit, price: exitSignalPrice, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] }],
+          },
+        },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[1].backtest.signals.at(-1)).toMatchObject(exit);
+      expect(bars[1].backtest.profitWithCosts).toBeCloseTo(profit);
+    });
+  });
+
   it('enters no position for a signal with size 0', () => {
     const bar: Bar = {
       symbol: 'BTCUSDT',

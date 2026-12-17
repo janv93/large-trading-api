@@ -98,6 +98,8 @@ export default class Backtester extends Base {
 
     if (!triggeredExitSignal) return exitSignal;
     if (!exitSignal) return triggeredExitSignal;
+    // the triggered exit came first if the exit signal's price lies beyond it
+    if (this.isExitTriggeredAt(position, exitSignal.price)) return triggeredExitSignal;
 
     if (position.entrySize > 0) {
       // long
@@ -128,6 +130,10 @@ export default class Backtester extends Base {
     }
 
     return undefined;
+  }
+
+  private isExitTriggeredAt(position: BacktesterPosition, price: number): boolean {
+    return this.getTriggeredExitSignal(position, price, price) !== undefined;
   }
 
   private createTriggeredExitSignal(position: BacktesterPosition, signal: Signal, price: number): BacktestSignal {
