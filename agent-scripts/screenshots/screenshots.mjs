@@ -222,10 +222,10 @@ async function cleanUp() {
     .filter((startedProcess) => startedProcess.exitCode === null)
     .forEach((startedProcess) => spawnSync('taskkill', ['/T', '/F', '/PID', String(startedProcess.pid)], { stdio: 'ignore' }));
 
-  if (profileDirectory) await waitUntil(() => isRemoved(profileDirectory), 10_000, `Could not remove ${profileDirectory}`);
+  if (profileDirectory) await waitUntil(() => hasRemovedDirectory(profileDirectory), 10_000, `Could not remove ${profileDirectory}`);
 }
 
-function isRemoved(directory) {
+function hasRemovedDirectory(directory) {
   try {
     rmSync(directory, { recursive: true, force: true });
     return true;
