@@ -5,7 +5,7 @@ import clock from '@clock';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
-import { calcStartTime, createUrl, cutOngoingBar, timeframeToMilliseconds, timeframeToMinutes, timestampsToDateRange } from '@utils';
+import { calcStartTime, createUrl, cutOngoingBar, getFinalBars, timeframeToMilliseconds, timeframeToMinutes, timestampsToDateRange } from '@utils';
 
 class Kucoin extends FuturesExchange {
   readonly exchange = Exchange.Kucoin;
@@ -90,14 +90,16 @@ class Kucoin extends FuturesExchange {
    */
   public async initBarsDatabase(symbol: string, timeframe: Timeframe): Promise<Bar[]> {
     const startTime = calcStartTime(timeframe);
+    const downloadStartTime: number = clock.now();
     const dbBars = await database.readBars(symbol, timeframe, this.exchange);
 
     if (!dbBars?.length) {
       const newBars = await this.getBarsFromStartUntilNow(symbol, startTime, timeframe);
 
       if (newBars.length) {
-        await database.writeBars(newBars);
-        this.log('Database initialized with ' + newBars.length + ' bars');
+        const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
+        await database.writeBars(finalBars);
+        this.log('Database initialized with ' + finalBars.length + ' bars');
       }
 
       return newBars;
@@ -105,8 +107,9 @@ class Kucoin extends FuturesExchange {
       const lastBar = dbBars[dbBars.length - 1];
       const newBars = await this.getBarsFromStartUntilNow(symbol, lastBar.times.open, timeframe);
       newBars.shift(); // remove first bar, since it's the same as last of dbBars
-      this.log(`Added ${newBars.length} new bars to the database`);
-      await database.writeBars(newBars);
+      const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
+      this.log(`Added ${finalBars.length} new bars to the database`);
+      await database.writeBars(finalBars);
       await this.addFundingRates(dbBars);
       const mergedBars = dbBars.concat(newBars);
       return mergedBars;

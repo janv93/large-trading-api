@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Bar, Timeframe } from '@shared';
 
-function createAlpaca(get: jest.Mock<any>): any {
+function createAlpaca(get: jest.Mock<any>, database: any = {}): any {
   let alpaca: any;
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
-  jest.doMock('../data/database', () => ({ __esModule: true, default: {} }));
+  jest.doMock('../data/database', () => ({ __esModule: true, default: database }));
 
   jest.isolateModules(() => {
     alpaca = require('./alpaca').default;
@@ -46,6 +46,30 @@ describe('alpaca bars', () => {
     const bars: Bar[] = await alpaca.getBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([openTimes[0]]);
+  });
+
+  it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
+    const openTimes: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
+    const writtenBars: Bar[] = [];
+
+    const get = jest.fn(async () => {
+      const bars = openTimes.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+      return { data: { bars, next_page_token: null }, headers: {} };
+    });
+
+    const database = {
+      readBars: async () => [],
+      writeBars: async (bars: Bar[]) => {
+        writtenBars.push(...bars);
+      },
+    };
+
+    const alpaca: any = createAlpaca(get, database);
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) + 29_000 });
+    const bars: Bar[] = await alpaca.initBarsDatabase('AAPL', Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(openTimes);
+    expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([openTimes[0]]);
   });
 
   it('downloads up to 10000 bars per request', async () => {

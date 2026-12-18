@@ -10,6 +10,7 @@ import {
   createUrl,
   cutOngoingBar,
   getExchangeTimeZone,
+  getFinalBars,
   getTimeZoneOffset,
   isBarOutdated,
   timestampsToDateRange,
@@ -106,6 +107,7 @@ class Alpaca extends Base {
    */
   public async initBarsDatabase(symbol: string, timeframe: Timeframe, feed?: AlpacaFeed, fetchLatest?: boolean): Promise<Bar[]> {
     const startTime: number = calcStartTime(timeframe);
+    const downloadStartTime: number = clock.now();
     let dbBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, feed);
 
     // not in database yet
@@ -113,8 +115,9 @@ class Alpaca extends Base {
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
 
       if (newBars.length) {
-        await database.writeBars(newBars);
-        this.log(`${newBars.length} ${symbol} bars initialized in database`);
+        const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
+        await database.writeBars(finalBars);
+        this.log(`${finalBars.length} ${symbol} bars initialized in database`);
       }
 
       return newBars;
@@ -138,10 +141,11 @@ class Alpaca extends Base {
       const newStart: number = hasNewStockSplits ? startTime : lastBarTime;
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, newStart, timeframe, feed);
       if (!hasNewStockSplits) newBars.shift(); // remove first bar, since it's the same as last of dbBars
-      this.log(`${newBars.length} new ${symbol} bars added to database`);
+      const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
+      this.log(`${finalBars.length} new ${symbol} bars added to database`);
       this.lastFetchTime.set(cacheKey, clock.now());
       await database.updateBarFetchTime(symbol, timeframe, this.exchange, feed);
-      await database.writeBars(newBars);
+      await database.writeBars(finalBars);
       const mergedBars: Bar[] = dbBars.concat(newBars);
       return mergedBars;
     } else {

@@ -3,10 +3,16 @@ import { Bar, Timeframe } from '@shared';
 
 const existingContract = { code: '200000', data: { symbol: 'XBTUSDTM' } };
 
-const emptyFundingDatabase = {
+let writtenBars: Bar[];
+
+const emptyDatabase = {
   readLatestFundingPaymentTime: async () => undefined,
   writeFundingPayments: async () => undefined,
   readFundingPayments: async () => [],
+  readBars: async () => [],
+  writeBars: async (bars: Bar[]) => {
+    writtenBars.push(...bars);
+  },
 };
 
 let contractAnswer: unknown;
@@ -51,11 +57,12 @@ describe('kucoin', () => {
     barsAnswer = undefined;
     klineOpenTimes = [];
     barRequestDurationMs = 0;
+    writtenBars = [];
     fundingAnswer = { code: '200000', data: null };
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
-    jest.doMock('../data/database', () => ({ __esModule: true, default: emptyFundingDatabase }));
+    jest.doMock('../data/database', () => ({ __esModule: true, default: emptyDatabase }));
 
     jest.isolateModules(() => {
       kucoin = require('./kucoin').default;
@@ -69,6 +76,15 @@ describe('kucoin', () => {
     const bars: Bar[] = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
+  });
+
+  it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
+    const bars: Bar[] = await kucoin.initBarsDatabase('XBTUSDTM', Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
+    expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
   });
 
   it('downloads every bar since the start in pages of 200 bars', async () => {

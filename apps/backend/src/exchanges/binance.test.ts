@@ -23,6 +23,7 @@ let fundingPublishDelayMs = 0;
 let isFundingUnavailable = false;
 let isBarsUnavailable = false;
 let barRequestDurationMs = 0;
+let writtenBars: Bar[] = [];
 
 const exchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
 
@@ -62,6 +63,10 @@ function createFundingDatabase(): any {
     },
     readBinanceRateLimit: async (): Promise<any> => null,
     updateBinanceRateLimit: async (_rateLimit: any): Promise<void> => undefined,
+    readBars: async (_symbol: string, _timeframe: Timeframe, _exchange: Exchange): Promise<Bar[]> => [],
+    writeBars: async (bars: Bar[]): Promise<void> => {
+      writtenBars.push(...bars);
+    },
   };
 }
 
@@ -82,6 +87,7 @@ describe('binance bars', () => {
     isFundingUnavailable = false;
     isBarsUnavailable = false;
     barRequestDurationMs = 0;
+    writtenBars = [];
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
@@ -136,6 +142,15 @@ describe('binance bars', () => {
     const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
+  });
+
+  it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
+    const bars: Bar[] = await binance.initBarsDatabase('BTCUSDT', Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
+    expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
   });
 
   it('does not ask for funding payments before the next one is due', async () => {

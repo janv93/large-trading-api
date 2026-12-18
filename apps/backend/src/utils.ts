@@ -176,6 +176,11 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+export function getFinalBars(bars: Bar[], requestTime: number): Bar[] {
+  const maxBarUpdateDelayMs = 30_000;
+  return bars.filter((bar: Bar) => calcBarCloseTime(bar.times.open, bar.timeframe, bar.exchange) + maxBarUpdateDelayMs <= requestTime);
+}
+
 export function cutOngoingBar(bars: Bar[], requestTime: number): Bar[] {
   if (!bars.length) return bars;
   const last: Bar = bars[bars.length - 1];

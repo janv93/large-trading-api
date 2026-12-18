@@ -5,7 +5,7 @@ import clock from '@clock';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
-import { calcStartTime, createUrl, cutOngoingBar, isBarOutdated, timestampsToDateRange } from '@utils';
+import { calcStartTime, createUrl, cutOngoingBar, getFinalBars, isBarOutdated, timestampsToDateRange } from '@utils';
 
 class Binance extends FuturesExchange {
   readonly exchange = Exchange.Binance;
@@ -89,6 +89,7 @@ class Binance extends FuturesExchange {
    */
   public async initBarsDatabase(symbol: string, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
     const startTime: number = calcStartTime(timeframe);
+    const downloadStartTime: number = clock.now();
     const dbBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange);
 
     // not in database yet
@@ -96,8 +97,9 @@ class Binance extends FuturesExchange {
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, startTime, timeframe);
 
       if (newBars.length) {
-        await database.writeBars(newBars);
-        this.log(`${newBars.length} ${symbol} bars initialized in database`);
+        const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
+        await database.writeBars(finalBars);
+        this.log(`${finalBars.length} ${symbol} bars initialized in database`);
       }
 
       return newBars;
@@ -109,8 +111,9 @@ class Binance extends FuturesExchange {
     if (fetchLatest || isBarOutdated(timeframe, newStart)) {
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, newStart, timeframe);
       newBars.shift(); // remove first bar, since it's the same as last of dbBars
-      this.log(`${newBars.length} new ${symbol} bars added to database`);
-      await database.writeBars(newBars);
+      const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
+      this.log(`${finalBars.length} new ${symbol} bars added to database`);
+      await database.writeBars(finalBars);
       await this.addFundingRates(dbBars);
       const mergedBars: Bar[] = dbBars.concat(newBars);
       return mergedBars;
