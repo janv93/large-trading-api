@@ -166,6 +166,14 @@ describe('calcScore', () => {
     expect(winnerTradesMore).toBeGreaterThan(loserTradesMore);
   });
 
+  it('ignores entry signals with size 0 when weighting tickers', () => {
+    const tickers: Bar[][] = [createTicker(steadyWinner), createTicker(breakEven, 0)];
+    const scoreWithoutZeroSizeEntry: number = calcScore(tickers);
+    tickers[1][0].backtest.signals.push({ signal: Signal.Buy, price: 100, size: 0 });
+
+    expect(calcScore(tickers)).toBe(scoreWithoutZeroSizeEntry);
+  });
+
   it('is negative when the losses of the losing tickers outweigh the profitable ones', () => {
     expect(calcScore([createTicker(steadyWinner), createTicker(steadyLoser), createTicker(steadyLoser)])).toBeLessThan(0);
   });

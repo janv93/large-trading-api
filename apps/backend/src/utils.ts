@@ -1,4 +1,4 @@
-import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isExitSignal } from '@shared';
+import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isExitSignal, opensPosition } from '@shared';
 import { AutoParamsTickerMetrics } from '@interfaces';
 import clock from '@clock';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND, MS_PER_WEEK } from '@constants';
@@ -140,7 +140,8 @@ export function calcTickerMetrics(bars: Bar[]): AutoParamsTickerMetrics {
     const profit = bar.backtest.profitWithCosts ?? 0;
     if (profit !== previousProfit) profitChanges.push(profit - previousProfit);
     previousProfit = profit;
-    signalCount += bar.backtest.signals?.length ?? 0;
+    signalCount +=
+      bar.backtest.signals?.filter((signal: BacktestSignal) => isExitSignal(signal.signal) || opensPosition(signal)).length ?? 0;
   }
 
   const rawProfit = bars.at(-1)?.backtest.profitWithCosts ?? 0;
