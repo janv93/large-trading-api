@@ -75,11 +75,10 @@ describe('alpaca bars', () => {
   it('downloads up to 10000 bars per request', async () => {
     const openTimes: number[] = Array.from({ length: 25_000 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60_000);
 
-    const get = jest.fn(async (url: string) => {
-      const searchParams: URLSearchParams = new URL(url).searchParams;
-      const limit = Number(searchParams.get('limit') ?? 1000);
+    const get = jest.fn(async (_url: string, config: any) => {
+      const limit = Number(config.params.limit ?? 1000);
       if (limit > 10_000) throw new Error('invalid limit');
-      const firstIndex = Number(searchParams.get('page_token') ?? 0);
+      const firstIndex = Number(config.params.page_token ?? 0);
       const page: number[] = openTimes.slice(firstIndex, firstIndex + limit);
       const nextPageToken: string | null = firstIndex + limit < openTimes.length ? String(firstIndex + limit) : null;
       const bars = page.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
@@ -100,8 +99,8 @@ describe('alpaca bars', () => {
   ])(
     'downloads %s bars and leaves out the last one until it has completed in New York',
     async (timeframe, alpacaTimeframe, openTimes, closeTime) => {
-      const get = jest.fn(async (url: string) => {
-        if (new URL(url).searchParams.get('timeframe') !== alpacaTimeframe) throw new Error('invalid timeframe');
+      const get = jest.fn(async (_url: string, config: any) => {
+        if (config.params.timeframe !== alpacaTimeframe) throw new Error('invalid timeframe');
         const bars = openTimes.map((t: string) => ({ t, o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
         return { data: { bars, next_page_token: null }, headers: {} };
       });

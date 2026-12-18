@@ -1,6 +1,6 @@
 import { Bar } from '@shared';
 
-export interface AlpacaResponse {
+export interface AlpacaBarPage {
   nextPageToken: string;
   bars: Bar[];
 }

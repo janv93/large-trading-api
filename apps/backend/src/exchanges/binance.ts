@@ -5,12 +5,12 @@ import clock from '@clock';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
-import { calcStartTime, createUrl, cutOngoingBar, getFinalBars, isBarOutdated, timestampsToDateRange } from '@utils';
 
 class Binance extends FuturesExchange {
   readonly exchange = Exchange.Binance;
-  private readonly usdPairs: string[] = ['USDT', 'BUSD', 'USDC'];
+  private readonly usdQuoteAssets: string[] = ['USDT', 'BUSD', 'USDC'];
   private readonly barsPerRequest = 1000;
+  private readonly fundingPaymentsPerRequest = 1000;
   private rateLimiter?: Promise<RateLimiter>;
   private fundingResponseTimes: number[] = [];
 
@@ -30,123 +30,45 @@ class Binance extends FuturesExchange {
     return new Map(response.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.time }]));
   }
 
-  public async fetchBars(symbol: string, timeframe: Timeframe, endTime?: number, startTime?: number): Promise<Bar[]> {
-    const baseUrl = 'https://fapi.binance.com/fapi/v1/klines';
-
-    const query = {
-      limit: this.barsPerRequest,
-      interval: timeframe ? timeframe : Timeframe._1Minute,
-      symbol: symbol,
-    };
-
-    if (endTime && endTime > 0) {
-      query['endTime'] = endTime;
-    }
-
-    if (startTime && startTime > 0) {
-      query['startTime'] = startTime;
-    }
-
-    const barUrl = createUrl(baseUrl, query);
-    this.log('GET ' + barUrl);
-
-    const rateLimiter: RateLimiter = await this.getRateLimiter();
-    const requestTime: number = clock.now();
-    const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(barUrl));
-    const result: Bar[] = cutOngoingBar(this.mapBars(symbol, timeframe, response.data), requestTime);
-    return result;
-  }
-
   /**
    * get startTime to now timeframes
    */
   public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
     const bars: Bar[] = [];
-    let nextStart = startTime;
+    let nextStartTime: number = startTime;
 
     while (true) {
-      const newBars: Bar[] = await this.fetchBars(symbol, timeframe, undefined, nextStart);
-      bars.push(...newBars);
-      if (newBars.length < this.barsPerRequest) break;
-      nextStart = newBars.at(-1)!.times.open + 1;
+      const pageBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStartTime);
+      bars.push(...pageBars);
+      if (pageBars.length < this.barsPerRequest) break;
+      nextStartTime = pageBars.at(-1)!.times.open + 1;
     }
 
-    if (bars.length === 0) {
-      return [];
-    }
-
-    const dateRange = timestampsToDateRange(bars[0].times.open, bars[bars.length - 1].times.open);
-    this.log(`${bars.length} ${symbol} bars received - ${dateRange}`);
-
+    if (!bars.length) return [];
     bars.sort((a, b) => a.times.open - b.times.open);
+    this.logReceivedBars(symbol, bars);
     await this.addFundingRates(bars);
     return bars;
   }
 
-  /**
-   * initialize database with bars from predefined start date until now
-   * allows to cache already requested bars and only request recent bars
-   */
-  public async initBarsDatabase(symbol: string, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
-    const startTime: number = calcStartTime(timeframe);
-    const downloadStartTime: number = clock.now();
-    const dbBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange);
-
-    // not in database yet
-    if (!dbBars || !dbBars.length) {
-      const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, startTime, timeframe);
-
-      if (newBars.length) {
-        const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
-        await database.writeBars(finalBars);
-        this.log(`${finalBars.length} ${symbol} bars initialized in database`);
-      }
-
-      return newBars;
-    }
-
-    // already in database
-    const newStart: number = dbBars[dbBars.length - 1].times.open;
-
-    if (fetchLatest || isBarOutdated(timeframe, newStart)) {
-      const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, newStart, timeframe);
-      newBars.shift(); // remove first bar, since it's the same as last of dbBars
-      const finalBars: Bar[] = getFinalBars(newBars, downloadStartTime);
-      this.log(`${finalBars.length} new ${symbol} bars added to database`);
-      await database.writeBars(finalBars);
-      await this.addFundingRates(dbBars);
-      const mergedBars: Bar[] = dbBars.concat(newBars);
-      return mergedBars;
-    } else {
-      this.log(`${symbol} already up to date`);
-      await this.addFundingRates(dbBars);
-      return dbBars;
-    }
-  }
-
   public async getPairs(): Promise<string[]> {
     this.log(`Get binance usd pairs`);
-    const dbSymbols: string[] | null = await database.readBinanceSymbolsIfUpToDate();
-    if (dbSymbols) return dbSymbols;
-    const rateLimiter: RateLimiter = await this.getRateLimiter();
-    const res: AxiosResponse = await rateLimiter.send(1, () => axios.get('https://fapi.binance.com/fapi/v1/exchangeInfo'));
-
-    const symbols: string[] = res.data.symbols
-      .filter((s) => s.contractType === 'PERPETUAL' && s.status === 'TRADING' && this.usdPairs.includes(s.quoteAsset))
-      .map((s) => s.symbol)
-      .sort();
-
-    await database.updateBinanceSymbols(symbols);
-    return symbols;
+    const storedSymbols: string[] | null = await database.readBinanceSymbolsIfUpToDate();
+    if (storedSymbols) return storedSymbols;
+    const pairs: string[] = await this.fetchPairs();
+    await database.updateBinanceSymbols(pairs);
+    return pairs;
   }
 
   // 'btc' to e.g. 'BTCUSDT' or 'BTCBUSD'
   public symbolsToPairs(symbols: string[], pairList: string[]): Array<string | undefined> {
-    return symbols.map((s) => this.symbolToPair(s, pairList));
+    return symbols.map((symbol: string) => this.symbolToPair(symbol, pairList));
   }
 
   public symbolToPair(symbol: string, pairList: string[]): string | undefined {
-    return this.usdPairs.map((coin) => symbol.toUpperCase() + coin).find((pair) => pairList.includes(pair));
+    return this.usdQuoteAssets
+      .map((quoteAsset: string) => symbol.toUpperCase() + quoteAsset)
+      .find((pair: string) => pairList.includes(pair));
   }
 
   protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
@@ -156,33 +78,59 @@ class Binance extends FuturesExchange {
     const url = 'https://fapi.binance.com/fapi/v1/fundingRate';
 
     while (true) {
-      const params = { symbol, startTime: nextStartTime, endTime, limit: 1000 };
-      this.log('GET ' + createUrl(url, params));
+      const params = { symbol, startTime: nextStartTime, endTime, limit: this.fundingPaymentsPerRequest };
+      this.log('GET ' + this.createUrl(url, params));
       const response: AxiosResponse = await this.fundingRateLimiter.send(1, () => axios.get(url, { params }));
 
       fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
-      if (response.data.length < 1000) return fundingPayments;
+      if (response.data.length < this.fundingPaymentsPerRequest) return fundingPayments;
       nextStartTime = response.data.at(-1).fundingTime + 1;
     }
   }
 
-  private mapBars(symbol: string, timeframe: Timeframe, bars: any): Bar[] {
-    return bars.map((k) => {
+  private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bar[]> {
+    const url = 'https://fapi.binance.com/fapi/v1/klines';
+    const params = { limit: this.barsPerRequest, interval: timeframe, symbol, startTime };
+    this.log('GET ' + this.createUrl(url, params));
+
+    const rateLimiter: RateLimiter = await this.getRateLimiter();
+    const requestTime: number = clock.now();
+    const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(url, { params }));
+    return this.cutOngoingBar(this.mapBars(symbol, timeframe, response.data), requestTime);
+  }
+
+  private async fetchPairs(): Promise<string[]> {
+    const url = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
+    this.log('GET ' + url);
+    const rateLimiter: RateLimiter = await this.getRateLimiter();
+    const response: AxiosResponse = await rateLimiter.send(1, () => axios.get(url));
+
+    return response.data.symbols
+      .filter(
+        (contract: any) =>
+          contract.contractType === 'PERPETUAL' && contract.status === 'TRADING' && this.usdQuoteAssets.includes(contract.quoteAsset),
+      )
+      .map((contract: any) => contract.symbol)
+      .sort();
+  }
+
+  private mapBars(symbol: string, timeframe: Timeframe, klines: any[]): Bar[] {
+    return klines.map((kline: any) => {
       return {
         symbol,
         exchange: this.exchange,
         timeframe,
         times: {
-          open: k[0],
+          open: kline[0],
         },
         prices: {
-          open: Number(k[1]),
-          high: Number(k[2]),
-          low: Number(k[3]),
-          close: Number(k[4]),
+          open: Number(kline[1]),
+          high: Number(kline[2]),
+          low: Number(kline[3]),
+          close: Number(kline[4]),
         },
-        volume: Number(k[5]),
-        numberOfTrades: k[8],
+        volume: Number(kline[5]),
+        numberOfTrades: kline[8],
         fundingRate: 0,
         backtest: { signals: [] },
       };
@@ -229,8 +177,8 @@ class Binance extends FuturesExchange {
   private async fetchRateLimit(): Promise<any> {
     const url = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
     this.log('GET ' + url);
-    const exchangeInfo: AxiosResponse = await axios.get(url);
-    return exchangeInfo.data.rateLimits.find((rateLimit: any) => rateLimit.rateLimitType === 'REQUEST_WEIGHT');
+    const response: AxiosResponse = await axios.get(url);
+    return response.data.rateLimits.find((rateLimit: any) => rateLimit.rateLimitType === 'REQUEST_WEIGHT');
   }
 
   private getBudgetReport(

@@ -23,6 +23,7 @@ let fundingPublishDelayMs = 0;
 let isFundingUnavailable = false;
 let isBarsUnavailable = false;
 let barRequestDurationMs = 0;
+let storedBars: Bar[] = [];
 let writtenBars: Bar[] = [];
 
 const exchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
@@ -30,7 +31,7 @@ const exchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval:
 const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
   if (url.includes('/exchangeInfo')) return { data: exchangeInfo, headers: {} };
 
-  if (config) {
+  if (url.includes('/fundingRate')) {
     if (isFundingUnavailable) throw new Error('funding download failed');
     const { startTime, endTime } = config.params;
     const publishedEntries = fundingEntries.filter((entry) => entry.fundingTime + fundingPublishDelayMs <= Date.now());
@@ -38,16 +39,15 @@ const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; 
   }
 
   if (isBarsUnavailable) throw new Error('bar download failed');
-  const searchParams: URLSearchParams = new URL(url).searchParams;
-  const startTime = Number(searchParams.get('startTime'));
+  const startTime = Number(config.params.startTime);
   const openedBars: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= Date.now());
-  const page: number[] = openedBars.slice(0, Number(searchParams.get('limit')));
+  const page: number[] = openedBars.slice(0, Number(config.params.limit));
   if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
   return { data: page.map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]), headers: {} };
 });
 
 function getFundingRequestRanges(): number[][] {
-  const fundingRequestConfigs: any[] = get.mock.calls.map(([, config]) => config).filter((config) => config);
+  const fundingRequestConfigs: any[] = get.mock.calls.filter(([url]) => url.includes('/fundingRate')).map(([, config]) => config);
   return fundingRequestConfigs.map((config) => [config.params.startTime, config.params.endTime]);
 }
 
@@ -63,7 +63,7 @@ function createFundingDatabase(): any {
     },
     readBinanceRateLimit: async (): Promise<any> => null,
     updateBinanceRateLimit: async (_rateLimit: any): Promise<void> => undefined,
-    readBars: async (_symbol: string, _timeframe: Timeframe, _exchange: Exchange): Promise<Bar[]> => [],
+    readBars: async (_symbol: string, _timeframe: Timeframe, _exchange: Exchange): Promise<Bar[]> => storedBars,
     writeBars: async (bars: Bar[]): Promise<void> => {
       writtenBars.push(...bars);
     },
@@ -87,6 +87,7 @@ describe('binance bars', () => {
     isFundingUnavailable = false;
     isBarsUnavailable = false;
     barRequestDurationMs = 0;
+    storedBars = [];
     writtenBars = [];
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -151,6 +152,16 @@ describe('binance bars', () => {
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
     expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
+  });
+
+  it('adds only the bars after the last stored bar', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 9)];
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 10, 30) });
+    storedBars = (await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour)).slice(0, 1);
+    const bars: Bar[] = await binance.initBarsDatabase('BTCUSDT', Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
+    expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes.slice(1));
   });
 
   it('does not ask for funding payments before the next one is due', async () => {

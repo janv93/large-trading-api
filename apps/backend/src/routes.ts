@@ -215,7 +215,7 @@ export default class Routes extends Base {
       case Exchange.Binance:
         return binance.initBarsDatabase(symbol, timeframe, fetchLatest);
       case Exchange.Kucoin:
-        return kucoin.initBarsDatabase(symbol, timeframe);
+        return kucoin.initBarsDatabase(symbol, timeframe, fetchLatest);
       case Exchange.Alpaca:
         return alpaca.initBarsDatabase(symbol, timeframe, feed, fetchLatest);
     }

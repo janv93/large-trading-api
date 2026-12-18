@@ -87,34 +87,6 @@ export function timeframeToMinutes(timeframe: Timeframe): number {
   return timeframeToSeconds(timeframe) / 60;
 }
 
-export function createUrl(baseUrl: string, queryObj: any): string {
-  let url = baseUrl;
-  let firstParam = true;
-
-  Object.keys(queryObj).forEach((param) => {
-    const query = param + '=' + queryObj[param];
-    url += firstParam ? '?' : '&';
-    url += query;
-    firstParam = false;
-  });
-
-  return url;
-}
-
-export function timestampToDate(timestamp: number): string {
-  return new Date(timestamp).toLocaleString('de-DE', {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-export function timestampsToDateRange(timestampStart: number, timestampEnd: number): string {
-  return `From ${timestampToDate(timestampStart)} to ${timestampToDate(timestampEnd)}`;
-}
-
 export function calcStartTime(timeframe: Timeframe): number {
   const unit = timeframe.slice(-1);
   const value = Number(timeframe.slice(0, timeframe.length - 1));
@@ -138,24 +110,6 @@ export function calcStartTime(timeframe: Timeframe): number {
   }
 }
 
-export function isBarOutdated(timeframe: Timeframe, lastOpen: number, lastFetch?: number): boolean {
-  const unit = timeframe.slice(-1);
-  const now = clock.now();
-  const timeframeMs = timeframeToMilliseconds(timeframe);
-
-  // e.g. if timeframe 1h and last fetch < 1h ago there are no new bars
-  if (lastFetch && now - lastFetch < timeframeMs) return false;
-
-  const diff = now - lastOpen;
-
-  switch (unit) {
-    case 'm':
-      return diff > 15 * 60 * 1000; // 15 min
-    default:
-      return diff > 3 * timeframeMs; // 3 timeframes for anything > minutes
-  }
-}
-
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const onAbort = (): void => {
@@ -174,22 +128,6 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       signal?.addEventListener('abort', onAbort, { once: true });
     }
   });
-}
-
-export function getFinalBars(bars: Bar[], requestTime: number): Bar[] {
-  const maxBarUpdateDelayMs = 30_000;
-  return bars.filter((bar: Bar) => calcBarCloseTime(bar.times.open, bar.timeframe, bar.exchange) + maxBarUpdateDelayMs <= requestTime);
-}
-
-export function cutOngoingBar(bars: Bar[], requestTime: number): Bar[] {
-  if (!bars.length) return bars;
-  const last: Bar = bars[bars.length - 1];
-
-  if (calcBarCloseTime(last.times.open, last.timeframe, last.exchange) > requestTime) {
-    return bars.slice(0, -1);
-  }
-
-  return bars;
 }
 
 export function calcTickerMetrics(bars: Bar[]): AutoParamsTickerMetrics {

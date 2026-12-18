@@ -21,23 +21,22 @@ let fundingAnswer: unknown;
 let klineOpenTimes: number[];
 let barRequestDurationMs: number;
 
-function getBarsAnswer(url: string): unknown {
-  const searchParams: URLSearchParams = new URL(url).searchParams;
-  const startTime = Number(searchParams.get('from'));
-  const endTime: number = Math.min(Number(searchParams.get('to') ?? Infinity), Date.now());
+function getBarsAnswer(params: any): unknown {
+  const startTime = Number(params.from);
+  const endTime: number = Math.min(Number(params.to ?? Infinity), Date.now());
   const page: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= endTime).slice(0, 200);
   if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
   return { code: '200000', data: page.map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
 }
 
-function getAnswer(url: string): unknown {
+function getAnswer(url: string, config?: any): unknown {
   if (url.includes('/contracts/')) return contractAnswer;
-  if (url.includes('/kline/')) return barsAnswer ?? getBarsAnswer(url);
+  if (url.includes('/kline/')) return barsAnswer ?? getBarsAnswer(config.params);
   return fundingAnswer;
 }
 
-const get = jest.fn(async (url: string): Promise<{ data: unknown; headers: unknown }> => {
-  const answer: unknown = getAnswer(url);
+const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
+  const answer: unknown = getAnswer(url, config);
   if (answer instanceof Error) throw answer;
   return { data: answer, headers: {} };
 });
