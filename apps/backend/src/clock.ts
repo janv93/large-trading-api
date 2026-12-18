@@ -16,7 +16,7 @@ class Clock {
 
   public now(): number {
     if (this.internetTimeOffset === undefined) throw new Error('The clock has not been synced with internet time');
-    return this.getMonotonicTime() + this.internetTimeOffset;
+    return Math.floor(this.getMonotonicTime() + this.internetTimeOffset);
   }
 
   public async syncWithInternetTime(): Promise<void> {
