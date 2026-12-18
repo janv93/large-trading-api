@@ -1208,7 +1208,7 @@ describe('Backtester', () => {
     });
   });
 
-  it('removes entry signals with size 0', () => {
+  it('enters no position for entry signals with size 0 and keeps them in place', () => {
     const bar: Bar = {
       symbol: 'BTCUSDT',
       timeframe: Timeframe._1Day,
@@ -1227,8 +1227,46 @@ describe('Backtester', () => {
 
     const state: BacktesterState = runStep([bar], 0);
 
-    expect(bar.backtest.signals).toEqual([]);
+    expect(bar.backtest.signals).toHaveLength(2);
     expect(state.positions).toEqual([]);
+  });
+
+  it('exits the referenced position when an entry signal with size 0 comes before it in the same bar', () => {
+    const baseBar = {
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      volume: 0,
+      fundingRate: 0,
+    };
+
+    const bars: Bar[] = [
+      {
+        ...baseBar,
+        prices: { open: 100, high: 100, low: 100, close: 100 },
+        backtest: {
+          signals: [
+            { signal: Signal.Buy, price: 100, size: 0 },
+            { signal: Signal.Buy, price: 100, size: 10 },
+          ],
+        },
+      },
+      {
+        ...baseBar,
+        prices: { open: 105, high: 105, low: 105, close: 105 },
+        backtest: { signals: [{ signal: Signal.Exit, price: 105, entrySignalReferences: [{ barIndex: 0, signalIndex: 1 }] }] },
+      },
+      {
+        ...baseBar,
+        prices: { open: 120, high: 120, low: 120, close: 120 },
+        backtest: { signals: [] },
+      },
+    ];
+
+    runStep(bars, 0);
+
+    expect(bars[2].backtest.profitWithCosts).toBeCloseTo(0.5);
   });
 
   it.each(

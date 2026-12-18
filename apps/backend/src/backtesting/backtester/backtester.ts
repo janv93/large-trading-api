@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal, SignalReference, TakeProfitStopLoss, TrailingStopLoss, isExitSignal } from '@shared';
+﻿import { BacktestSignal, Bar, Signal, SignalReference, TakeProfitStopLoss, TrailingStopLoss, isExitSignal, opensPosition } from '@shared';
 import { BacktesterPosition, BacktesterState } from '@interfaces';
 import Base from '../../base';
 import { calcPriceChange, isTriggeredExitSignal } from '@utils';
@@ -45,15 +45,13 @@ export default class Backtester extends Base {
   }
 
   private catchBadSignalSizes(bar: Bar): void {
-    bar.backtest.signals = bar.backtest.signals.filter((signal: BacktestSignal) => {
-      if (isExitSignal(signal.signal)) return true;
+    bar.backtest.signals.forEach((signal: BacktestSignal) => {
+      if (isExitSignal(signal.signal)) return;
       const size: number | undefined = signal.size;
 
       if (size === undefined || !Number.isFinite(size) || size < 0) {
         throw new Error(`${signal.signal} signal has size ${size}, but an entry needs a positive finite size, or 0 for no trade`);
       }
-
-      return size !== 0;
     });
   }
 
@@ -275,7 +273,7 @@ export default class Backtester extends Base {
     const entrySignals: BacktestSignal[] = [];
 
     signals.forEach((signal: BacktestSignal, signalIndex: number) => {
-      if (isExitSignal(signal.signal)) return;
+      if (!opensPosition(signal)) return;
 
       const entrySignalReference: SignalReference = { barIndex, signalIndex };
 

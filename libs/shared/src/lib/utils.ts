@@ -1,4 +1,4 @@
-﻿import { Bar, Exchange, PeriodValue, Signal, Timeframe } from './interfaces';
+﻿import { BacktestSignal, Bar, Exchange, PeriodValue, Signal, Timeframe } from './interfaces';
 
 export function getExchangeTimeframes(exchange: Exchange): Timeframe[] {
   const unsupportedTimeframes: Timeframe[] = getUnsupportedTimeframes(exchange);
@@ -50,4 +50,8 @@ export function getPeriodValue(periodValues: PeriodValue[] | undefined, period: 
 export function isExitSignal(signal?: Signal): boolean {
   if (!signal) return false;
   return [Signal.ExitAll, Signal.Exit, Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].includes(signal);
+}
+
+export function opensPosition(backtestSignal: BacktestSignal): boolean {
+  return !isExitSignal(backtestSignal.signal) && backtestSignal.size !== 0;
 }
