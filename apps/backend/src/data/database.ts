@@ -367,10 +367,37 @@ class Database extends Base {
     try {
       await mongoose.connect(process.env.mongo_connection_string as string);
       this.log('Mongo connected');
+
+      await this.bar.createIndexes().catch(async (err: any) => {
+        const isDuplicateKeyError: boolean = err.code === 11000;
+        if (!isDuplicateKeyError) throw err;
+        await this.deleteDuplicateBars();
+        await this.bar.createIndexes();
+      });
     } catch (err) {
       this.logErr(err);
       throw err;
     }
+  }
+
+  private async deleteDuplicateBars(): Promise<void> {
+    this.log('Deleting duplicate bars');
+
+    const duplicateGroups = await this.bar
+      .aggregate([
+        {
+          $group: {
+            _id: { exchange: '$exchange', symbol: '$symbol', feed: '$feed', timeframe: '$timeframe', openTime: '$openTime' },
+            ids: { $push: '$_id' },
+          },
+        },
+        { $match: { 'ids.1': { $exists: true } } },
+      ])
+      .allowDiskUse(true);
+
+    const deleteOperations = duplicateGroups.map((group) => ({ deleteMany: { filter: { _id: { $in: group.ids.slice(1) } } } }));
+    await this.bar.bulkWrite(deleteOperations);
+    this.log(`Deleted duplicates of ${duplicateGroups.length} bars`);
   }
 }
 

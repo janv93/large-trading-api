@@ -52,6 +52,7 @@ export const BarSchema = new mongoose.Schema({
   },
 });
 
+BarSchema.set('autoIndex', false);
 BarSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, openTime: 1 }, { unique: true });
 
 export const FundingPaymentSchema = new mongoose.Schema({
