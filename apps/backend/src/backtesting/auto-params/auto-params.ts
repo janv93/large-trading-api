@@ -13,6 +13,7 @@ import { countBars } from '@utils';
 export default class AutoParams extends Base {
   private readonly maxParallelWorkers = Math.max(1, os.cpus().length - 2); // reserve 2 cores for MongoDB/OS
   private readonly workerHeapHeadroom = 1.5;
+  private readonly floatingPointTolerance = 1e-9;
 
   /** every combo walks all bars twice, once for the signals and once for the backtest, plus a final signal pass with the best params */
   public countSteps(tickers: Bar[][], autoParamsRanges: StrategyParamRanges): number {
@@ -196,13 +197,9 @@ export default class AutoParams extends Base {
   }
 
   private buildRanges(paramRanges: StrategyParamRanges): AutoParamsParamRange[] {
-    return Object.entries(paramRanges).map(([key, paramRange]) => {
-      const values: number[] = [];
-
-      for (let v = paramRange.min; v <= paramRange.max + paramRange.step * 0.5; v += paramRange.step) {
-        values.push(Math.round(v * 1e10) / 1e10);
-      }
-
+    return Object.entries(paramRanges).map(([key, { min, max, step }]) => {
+      const stepCount: number = Math.floor((max - min) / step + this.floatingPointTolerance);
+      const values: number[] = Array.from({ length: stepCount + 1 }, (_, i: number) => Math.round((min + i * step) * 1e10) / 1e10);
       return { key, values };
     });
   }

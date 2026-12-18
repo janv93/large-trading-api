@@ -11,6 +11,19 @@ describe('auto params', () => {
 
     expect(new AutoParams().countSteps(tickers, autoParamsRanges)).toBe(signalAndBacktestPasses * tickers[0].length);
   });
+
+  it.each([
+    { range: { min: 5, max: 10, step: 3 }, count: 2 },
+    { range: { min: 10, max: 30, step: 5 }, count: 5 },
+    { range: { min: 0.1, max: 0.28, step: 0.1 }, count: 2 },
+    { range: { min: 0.1, max: 0.7, step: 0.1 }, count: 7 },
+    { range: { min: 0.1, max: 0.3, step: 0.05 }, count: 5 },
+  ])('searches $count values of the range $range, the last at or below its max', ({ range, count }) => {
+    const tickers: Bar[][] = [[createBar(0)]];
+    const signalAndBacktestPasses: number = count * 2 + 1;
+
+    expect(new AutoParams().countSteps(tickers, { param: range })).toBe(signalAndBacktestPasses);
+  });
 });
 
 function createBar(openTime: number): Bar {
