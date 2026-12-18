@@ -1,6 +1,7 @@
 import { RateLimitBudgetReport } from '@interfaces';
 import { AxiosResponse } from 'axios';
 import { EventEmitter, once } from 'events';
+import clock from '@clock';
 import clientDisconnect from '../client-disconnect';
 import { sleep } from '@utils';
 
@@ -62,7 +63,7 @@ export default class RateLimiter {
   }
 
   private async waitForBudgetReset(): Promise<void> {
-    await sleep(this.getNextResetTime() - Date.now(), clientDisconnect.signal);
+    await sleep(this.getNextResetTime() - clock.now(), clientDisconnect.signal);
   }
 
   private async waitForBudgetReport(): Promise<void> {
@@ -87,7 +88,7 @@ export default class RateLimiter {
   }
 
   private getCurrentBudgetReports(): RateLimitBudgetReport[] {
-    return this.budgetReports.filter((report: RateLimitBudgetReport) => report.resetTime > Date.now());
+    return this.budgetReports.filter((report: RateLimitBudgetReport) => report.resetTime > clock.now());
   }
 
   private addBudgetReport(budgetReport: RateLimitBudgetReport | undefined): void {

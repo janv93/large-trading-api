@@ -2,6 +2,7 @@
 import { AlpacaResponse, AlpacaSession, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import Base from '../base';
+import clock from '@clock';
 import database from '../data/database';
 import RateLimiter from './rate-limiter';
 import {
@@ -37,7 +38,7 @@ class Alpaca extends Base {
   private sessionsByFeed: Map<AlpacaFeed | undefined, AlpacaSession[]> = new Map();
 
   public async isInSession(feed?: AlpacaFeed): Promise<boolean> {
-    const now: number = Date.now();
+    const now: number = clock.now();
 
     if (!this.sessionsByFeed.get(feed)?.some((session: AlpacaSession) => session.close > now)) {
       this.sessionsByFeed.set(feed, await this.fetchSessions(feed));
@@ -137,7 +138,7 @@ class Alpaca extends Base {
       const newBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, newStart, timeframe, feed);
       if (!hasNewStockSplits) newBars.shift(); // remove first bar, since it's the same as last of dbBars
       this.log(`${newBars.length} new ${symbol} bars added to database`);
-      this.lastFetchTime.set(cacheKey, Date.now());
+      this.lastFetchTime.set(cacheKey, clock.now());
       await database.updateBarFetchTime(symbol, timeframe, this.exchange, feed);
       await database.writeBars(newBars);
       const mergedBars: Bar[] = dbBars.concat(newBars);
@@ -255,8 +256,8 @@ class Alpaca extends Base {
 
   private async fetchSessions(feed?: AlpacaFeed): Promise<AlpacaSession[]> {
     const params = {
-      start: this.getNewYorkDate(Date.now()),
-      end: this.getNewYorkDate(Date.now() + 14 * 24 * 60 * 60 * 1000),
+      start: this.getNewYorkDate(clock.now()),
+      end: this.getNewYorkDate(clock.now() + 14 * 24 * 60 * 60 * 1000),
     };
 
     const url = `${this.baseUrls.baseUrlDatav2}/calendar`;
@@ -337,12 +338,12 @@ class Alpaca extends Base {
   }
 
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {
-    if (response.status === 429) return { remainingWeight: 0, resetTime: Date.now() + 60_000 };
+    if (response.status === 429) return { remainingWeight: 0, resetTime: clock.now() + 60_000 };
     const remainingWeight: string | undefined = response.headers['x-ratelimit-remaining'];
     if (remainingWeight === undefined) return undefined;
     const serverTime: number = Date.parse(response.headers.date);
     const serverResetTime: number = Number(response.headers['x-ratelimit-reset']) * 1000;
-    return { remainingWeight: Number(remainingWeight), resetTime: Date.now() + serverResetTime - serverTime };
+    return { remainingWeight: Number(remainingWeight), resetTime: clock.now() + serverResetTime - serverTime };
   }
 }
 

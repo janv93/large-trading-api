@@ -1,5 +1,6 @@
 import { BacktestSignal, Bar, BarPrices } from '@shared';
 import { BacktesterState, LiveLatestPrice, LiveWorkerLifecycleOptions, StrategyState } from '@interfaces';
+import clock from '@clock';
 import { calcBarCloseTime } from '@utils';
 
 export default class LiveWorkerLifecycle {
@@ -29,7 +30,7 @@ export default class LiveWorkerLifecycle {
   }
 
   public getCompletedBar(): Bar | undefined {
-    return this.observedPrices && Date.now() >= this.getNextOpenTime() ? this.bars.at(-1) : undefined;
+    return this.observedPrices && clock.now() >= this.getNextOpenTime() ? this.bars.at(-1) : undefined;
   }
 
   public finalizeBar(fundingRate: number): void {

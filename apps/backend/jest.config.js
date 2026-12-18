@@ -1,5 +1,6 @@
 module.exports = {
   testEnvironment: 'node',
+  setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   transform: {
     '^.+\\.tsx?$': [
       '@swc/jest',
@@ -20,5 +21,6 @@ module.exports = {
     '^@shared$': '<rootDir>/../../libs/shared/src/index.ts',
     '^@interfaces$': '<rootDir>/src/interfaces/index.ts',
     '^@utils$': '<rootDir>/src/utils.ts',
+    '^@clock$': '<rootDir>/src/clock.ts',
   },
 };

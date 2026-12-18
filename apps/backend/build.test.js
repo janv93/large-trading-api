@@ -80,7 +80,7 @@ describe('bundled backend', () => {
         queueMicrotask(args.at(-1));
         return { address: () => ({ address: '127.0.0.1', port: 0 }) };
       };
-      require('axios').head = async () => ({ headers: { date: new Date().toUTCString() } });
+      require(path.join(output, 'clock.js')).default.syncWithInternetTime = async () => {};
       const database = require(path.join(output, 'data/database.js')).default;
       database.deleteOutdatedBars = async () => 0;
       database.readHadStockSplitCleanup = async () => true;

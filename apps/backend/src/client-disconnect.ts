@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import { setImmediate } from 'timers/promises';
+import clock from '@clock';
 
 class ClientDisconnect extends AsyncLocalStorage<AbortSignal> {
   private lastYieldTime = 0;
@@ -10,8 +11,8 @@ class ClientDisconnect extends AsyncLocalStorage<AbortSignal> {
 
   public async throwIfDisconnected(): Promise<void> {
     this.signal.throwIfAborted();
-    if (Date.now() - this.lastYieldTime < 50) return;
-    this.lastYieldTime = Date.now();
+    if (clock.now() - this.lastYieldTime < 50) return;
+    this.lastYieldTime = clock.now();
     await setImmediate();
   }
 }

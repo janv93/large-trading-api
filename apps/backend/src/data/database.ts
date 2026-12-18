@@ -1,6 +1,7 @@
 ﻿import mongoose from 'mongoose';
 import Base from '../base';
 import clientDisconnect from '../client-disconnect';
+import clock from '@clock';
 import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
 import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
 import {
@@ -174,7 +175,7 @@ class Database extends Base {
   // delete bars before a certain time too far in the past
   public async deleteOutdatedBars(): Promise<number | null> {
     const appConfig: DatabaseMaintenanceState | null = await this.readAppConfig();
-    const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
 
     if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) {
       return null;
@@ -203,7 +204,7 @@ class Database extends Base {
   }
 
   public async readAlpacaSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
 
     try {
       const document = await this.alpacaSymbols.findOne({});
@@ -223,7 +224,7 @@ class Database extends Base {
 
   public async updateAlpacaSymbols(symbols: string[]): Promise<void> {
     try {
-      await this.alpacaSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date() }, { upsert: true });
+      await this.alpacaSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
       this.log(`Updated alpaca symbols`);
     } catch (err) {
       this.logErr('Failed to update alpaca symbols: ', err);
@@ -232,7 +233,7 @@ class Database extends Base {
   }
 
   public async readBinanceSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
 
     try {
       const document = await this.binanceSymbols.findOne({});
@@ -252,7 +253,7 @@ class Database extends Base {
 
   public async updateBinanceSymbols(symbols: string[]): Promise<void> {
     try {
-      await this.binanceSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date() }, { upsert: true });
+      await this.binanceSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
       this.log(`Updated binance symbols`);
     } catch (err) {
       this.logErr('Failed to update binance symbols: ', err);
@@ -266,11 +267,11 @@ class Database extends Base {
 
   public async updateBinanceRateLimit(rateLimit: any): Promise<void> {
     const { interval, intervalNum, limit } = rateLimit;
-    await this.binanceRateLimit.findOneAndUpdate({}, { interval, intervalNum, limit, updatedAt: new Date() }, { upsert: true });
+    await this.binanceRateLimit.findOneAndUpdate({}, { interval, intervalNum, limit, updatedAt: new Date(clock.now()) }, { upsert: true });
   }
 
   public async readCmcTickersIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
 
     try {
       const document = await this.cmcTickers.findOne({});
@@ -290,7 +291,7 @@ class Database extends Base {
 
   public async updateCmcTickers(tickers: string[]): Promise<void> {
     try {
-      await this.cmcTickers.findOneAndUpdate({}, { tickers, updatedAt: new Date() }, { upsert: true });
+      await this.cmcTickers.findOneAndUpdate({}, { tickers, updatedAt: new Date(clock.now()) }, { upsert: true });
       this.log(`Updated CMC tickers`);
     } catch (err) {
       this.logErr('Failed to update CMC tickers: ', err);
@@ -317,7 +318,7 @@ class Database extends Base {
   public async updateBarFetchTime(symbol: string, timeframe: string, exchange: Exchange, feed?: AlpacaFeed): Promise<void> {
     try {
       const filter = { symbol, timeframe, exchange, ...(feed ? { feed } : { feed: { $exists: false } }) };
-      const update = { $set: { updatedAt: new Date(), ...(feed ? { feed } : {}) } };
+      const update = { $set: { updatedAt: new Date(clock.now()), ...(feed ? { feed } : {}) } };
       await this.barFetchTimes.findOneAndUpdate(filter, update, { upsert: true });
     } catch (err) {
       this.logErr(`Failed to update bar fetch time for ${symbol}`, err);
@@ -342,7 +343,7 @@ class Database extends Base {
 
   private async updateLastOutdatedBarRemoval(): Promise<void> {
     try {
-      await this.appConfig.findOneAndUpdate({}, { lastOutdatedBarRemoval: new Date() }, { upsert: true });
+      await this.appConfig.findOneAndUpdate({}, { lastOutdatedBarRemoval: new Date(clock.now()) }, { upsert: true });
       this.log(`Updated last outdated bar removal date`);
     } catch (err) {
       this.logErr(`Failed updating last outdated bar removal date`);

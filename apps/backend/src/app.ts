@@ -1,4 +1,4 @@
-﻿import axios, { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+﻿import axios, { InternalAxiosRequestConfig } from 'axios';
 import compression from 'compression';
 import config from 'config';
 import 'dotenv/config';
@@ -7,6 +7,7 @@ import { Server } from 'http';
 import { AddressInfo } from 'net';
 import Base from './base';
 import clientDisconnect from './client-disconnect';
+import clock from '@clock';
 import database from './data/database';
 import alpaca from './exchanges/alpaca';
 import Routes from './routes';
@@ -25,7 +26,7 @@ class App extends Base {
 
   public async start(): Promise<void> {
     this.log('Initializing App');
-    this.warnIfClockIsOff();
+    await clock.syncWithInternetTime();
 
     const [serverStarted, totalDeleted]: [Server, number | null, void] = await Promise.all([
       this.startServer(),
@@ -111,25 +112,6 @@ class App extends Base {
         resolve(server);
       });
     });
-  }
-
-  /** live mode completes bars by the system clock, so a clock that is off ignores prices at every bar boundary */
-  private async warnIfClockIsOff(): Promise<void> {
-    try {
-      const sentTime: number = Date.now();
-      const response: AxiosResponse = await axios.head('https://www.google.com');
-      const middleOfRequest: number = (sentTime + Date.now()) / 2;
-      const middleOfServerSecond: number = Date.parse(response.headers.date) + 500;
-      const offsetSeconds: number = (middleOfRequest - middleOfServerSecond) / 1000;
-
-      if (Math.abs(offsetSeconds) > 1) {
-        this.logErr(
-          `System clock is ${Math.abs(offsetSeconds).toFixed(1)} s ${offsetSeconds > 0 ? 'ahead' : 'behind'}. Enable automatic time sync.`,
-        );
-      }
-    } catch (err: any) {
-      this.logErr(`Could not check the system clock: ${err.message}`);
-    }
   }
 }
 

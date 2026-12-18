@@ -1,6 +1,7 @@
 ﻿import { Bar, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
+import clock from '@clock';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
@@ -155,7 +156,7 @@ class Kucoin extends FuturesExchange {
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {
     const remainingWeight: string | undefined = response.headers['gw-ratelimit-remaining'];
     if (remainingWeight === undefined) return undefined;
-    return { remainingWeight: Number(remainingWeight), resetTime: Date.now() + Number(response.headers['gw-ratelimit-reset']) };
+    return { remainingWeight: Number(remainingWeight), resetTime: clock.now() + Number(response.headers['gw-ratelimit-reset']) };
   }
 
   private getCheckedData(response: AxiosResponse): any {

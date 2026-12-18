@@ -14,6 +14,7 @@ import {
 } from '@shared';
 import { BacktesterState, StrategyState } from '@interfaces';
 import { createSignal } from '@utils';
+import clock from '@clock';
 import TrendLineController from '../../patterns/trend-line/trend-line';
 import CandlestickPatterns from '../../strategies/candlestick-patterns';
 import Ema from '../../strategies/ema';
@@ -572,7 +573,7 @@ describe('live worker lifecycle', () => {
       const liveBars: Bar[] = tickPaths.slice(0, warmupBarCount).map(createBarFromTicks);
       const lifecycle: InspectableLifecycle = createLifecycle(new RsiDivergence(), new RecordingBacktester(), params);
       await lifecycle.addCompletedBars([...liveBars]);
-      const now = jest.spyOn(Date, 'now');
+      const now = jest.spyOn(clock, 'now');
 
       for (let barIndex = warmupBarCount; barIndex < tickPaths.length; barIndex++) {
         for (const tick of tickPaths[barIndex]) await lifecycle.processTick(tick);
@@ -750,7 +751,7 @@ describe('live worker lifecycle', () => {
       const completedBacktest = structuredClone(completed.backtest);
       const backtesterCalls: number = stepBacktester.mock.calls.length;
 
-      jest.spyOn(Date, 'now').mockReturnValue(completed.times.open + 60_000);
+      jest.spyOn(clock, 'now').mockReturnValue(completed.times.open + 60_000);
       expect(lifecycle.finalizeBar()).toBe(completed);
       expect(completed.prices.close).toBe(close);
       expect(completed.indicators).toEqual(frozenIndicators);
@@ -799,7 +800,7 @@ describe('live worker lifecycle', () => {
       expect(tick.backtest.activePositionSize).toBeCloseTo(price / 70);
     }
 
-    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    jest.spyOn(clock, 'now').mockReturnValue(120_000);
     expect(lifecycle.finalizeBar()).toBe(bought);
 
     const nextBuy: Bar = await lifecycle.processTick(60);
@@ -816,7 +817,7 @@ describe('live worker lifecycle', () => {
   });
 
   it.each([false, true])('retains the mean-reversion trailing peak and exits once (new bar before drop: %s)', async (newBarBeforeDrop) => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    const now = jest.spyOn(clock, 'now').mockReturnValue(120_000);
 
     const lifecycle: InspectableLifecycle = createLifecycle(new MeanReversion(), new Backtester(), {
       startStreak: 0,
@@ -881,7 +882,7 @@ describe('live worker lifecycle', () => {
 
     await lifecycle.processTick(89);
     await lifecycle.processTick(100);
-    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    jest.spyOn(clock, 'now').mockReturnValue(120_000);
     const completedBar: Bar = lifecycle.finalizeBar(0.01)!;
     await lifecycle.processTick(95);
     const next: Bar = await lifecycle.processTick(96);
@@ -896,7 +897,7 @@ describe('live worker lifecycle', () => {
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
     for (const price of [100, 120, 80, 100]) await lifecycle.processTick(price);
-    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    jest.spyOn(clock, 'now').mockReturnValue(120_000);
     lifecycle.finalizeBar();
     await lifecycle.processTick(100);
     const dipped: Bar = await lifecycle.processTick(70);
@@ -913,7 +914,7 @@ describe('live worker lifecycle', () => {
 
     const active: Bar = await lifecycle.processTick(11);
     expect(await lifecycle.processTick(12)).toBe(active);
-    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    jest.spyOn(clock, 'now').mockReturnValue(120_000);
     const finalized: Bar | undefined = lifecycle.finalizeBar();
     const next: Bar = await lifecycle.processTick(13);
 
@@ -938,7 +939,7 @@ describe('live worker lifecycle', () => {
     expect(crossed.chart?.trendLineBreakthroughs).toHaveLength(1);
     expect(rebounded.chart?.trendLineBreakthroughs).toHaveLength(1);
 
-    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    jest.spyOn(clock, 'now').mockReturnValue(120_000);
     lifecycle.finalizeBar();
     await lifecycle.processTick(9);
 
@@ -1013,14 +1014,14 @@ describe('live worker lifecycle', () => {
     expect(confirmedCounts).toEqual(prices.map(() => 0));
     expect(candidateSlopes).toEqual(incomingSlopes);
 
-    jest.spyOn(Date, 'now').mockReturnValue(720_000);
+    jest.spyOn(clock, 'now').mockReturnValue(720_000);
     lifecycle.finalizeBar();
     await lifecycle.processTick(9);
 
     expect(pendingCounts.at(-1)).toBe(remaining);
     expect(confirmedCounts.at(-1)).toBe(0);
 
-    jest.spyOn(Date, 'now').mockReturnValue(780_000);
+    jest.spyOn(clock, 'now').mockReturnValue(780_000);
     lifecycle.finalizeBar();
     await lifecycle.processTick(9);
 
@@ -1060,7 +1061,7 @@ describe('live worker lifecycle', () => {
     expect(strategy.incomingMarkers).toEqual([0, 12]);
     expect(backtester.calls).toHaveLength(backtesterCallsAtFreeze + 1);
 
-    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    jest.spyOn(clock, 'now').mockReturnValue(120_000);
     const finalized: Bar | undefined = lifecycle.finalizeBar();
 
     expect(strategy.calls).toBe(strategyCallsAtFreeze);
@@ -1096,7 +1097,7 @@ describe('live worker lifecycle', () => {
 
     const callsBeforeRefresh: number = backtester.calls.length;
     const strategyCalls: number = strategy.calls;
-    const now = jest.spyOn(Date, 'now').mockReturnValue(119_999);
+    const now = jest.spyOn(clock, 'now').mockReturnValue(119_999);
     expect(lifecycle.finalizeBar()).toBeUndefined();
     expect(tickBars.at(-1)?.prices).toEqual({ open: 12, high: 12, low: 12, close: 12 });
     expect(backtester.calls).toHaveLength(callsBeforeRefresh);
@@ -1125,7 +1126,7 @@ describe('live worker lifecycle', () => {
     const active: Bar = await lifecycle.processTick(price);
     const strategyCalls: number = strategy.calls;
     const backtesterCalls: number = backtester.calls.length;
-    const now = jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    const now = jest.spyOn(clock, 'now').mockReturnValue(120_000);
     expect(lifecycle.finalizeBar()).toBe(active);
     expect(strategy.calls).toBe(strategyCalls);
     expect(backtester.calls).toHaveLength(backtesterCalls);
@@ -1141,7 +1142,7 @@ describe('live worker lifecycle', () => {
   it('finalizes only an observed bar after its timeframe has physically completed', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new DuplicateBuyStrategy(), new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10)]);
-    const now = jest.spyOn(Date, 'now');
+    const now = jest.spyOn(clock, 'now');
 
     now.mockReturnValue(120_000);
     expect(lifecycle.finalizeBar()).toBeUndefined();
@@ -1182,7 +1183,7 @@ describe('live worker lifecycle', () => {
     expect(strategy.calls).toBe(1);
     expect(backtester.calls).toHaveLength(2);
 
-    jest.spyOn(Date, 'now').mockReturnValue(120_000);
+    jest.spyOn(clock, 'now').mockReturnValue(120_000);
     lifecycle.finalizeBar();
     await lifecycle.processTick(12);
     expect(strategy.calls).toBe(2);
@@ -1209,7 +1210,7 @@ describe('live worker lifecycle', () => {
   it('ignores a price of a later bar until the clock completes the active bar', async () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10)]);
-    const now = jest.spyOn(Date, 'now').mockReturnValue(119_000);
+    const now = jest.spyOn(clock, 'now').mockReturnValue(119_000);
 
     const active: Bar = await lifecycle.processTick(11, 60_000);
     await lifecycle.processTick(12, 120_000);
@@ -1225,7 +1226,7 @@ describe('live worker lifecycle', () => {
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
-    const now = jest.spyOn(Date, 'now').mockReturnValue(119_000);
+    const now = jest.spyOn(clock, 'now').mockReturnValue(119_000);
     const active: Bar = await lifecycle.processTick(11, 60_000);
 
     now.mockReturnValue(240_000);
@@ -1290,7 +1291,7 @@ describe('live worker lifecycle', () => {
     async (exchange, timeframe, completedOpenTime, tickTime, openTime, closeTime) => {
       const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
       await lifecycle.addCompletedBars([{ ...createBar(completedOpenTime, 10), exchange, timeframe }]);
-      const now = jest.spyOn(Date, 'now');
+      const now = jest.spyOn(clock, 'now');
 
       expect((await lifecycle.processTick(11, tickTime)).times.open).toBe(openTime);
 
@@ -1313,7 +1314,7 @@ describe('live worker lifecycle', () => {
     await lifecycle.addCompletedBars(tickPaths.slice(0, 40).map(createBarFromTicks));
     const liveBars: Bar[] = lifecycle.bars;
     const copy = new Map<number, string>();
-    const now = jest.spyOn(Date, 'now');
+    const now = jest.spyOn(clock, 'now');
     let earlierBarUpdates: number = 0;
 
     const applyChangedBars = (observedTicks?: number[]): void => {

@@ -53,7 +53,7 @@ await Promise.all(
         {
           name: 'shared-module-entry-points',
           setup(build) {
-            build.onResolve({ filter: /^\./ }, async (args) => {
+            build.onResolve({ filter: /^[.@]/ }, async (args) => {
               if (args.kind === 'entry-point' || args.pluginData?.resolvingSharedImport) return;
 
               const resolution = await build.resolve(args.path, {

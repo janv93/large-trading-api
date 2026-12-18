@@ -12,6 +12,7 @@
 - Prefer `interface` over `type`: `interface Point { x: number; y: number }`, not `type Point = { x: number; y: number }`. Use `type` only when an interface would make it complicated, for example `type Scores = Record<string, number>` instead of an interface with an index signature.
 - Use `any` when typing interchangeable instances would add unnecessary complexity.
 - Use ordinary imports, not `import type` or inline `type` import modifiers.
+- Import a module through its path alias whenever one exists, not through a relative path: `import helper from '@helper'`, not `import helper from '../../helper'`.
 - Never use an indexed access type when an equivalent named type or interface already exists. Use the named declaration directly, for example `Price` instead of `Item['price']` when `price` is declared as `Price`.
 - Never use specific string values as types. Use `string` and check specific values at runtime.
 - In TypeScript string literals, always use single quotes (`'`), never double quotes (`"`).

@@ -1,5 +1,6 @@
 import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isExitSignal } from '@shared';
 import { AutoParamsTickerMetrics } from '@interfaces';
+import clock from '@clock';
 
 export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
   return { ...signal, uniqueIdentifier: JSON.stringify(signal.uniqueIdentifier) };
@@ -118,7 +119,7 @@ export function calcStartTime(timeframe: Timeframe): number {
   const unit = timeframe.slice(-1);
   const value = Number(timeframe.slice(0, timeframe.length - 1));
   const ms = timeframeToMilliseconds(timeframe);
-  const now = Date.now();
+  const now = clock.now();
   const minTimestamp = 1000000000000; // Sept 2001 — minimum valid 13-digit ms timestamp, relevant for kucoin
 
   switch (unit) {
@@ -139,7 +140,7 @@ export function calcStartTime(timeframe: Timeframe): number {
 
 export function isBarOutdated(timeframe: Timeframe, lastOpen: number, lastFetch?: number): boolean {
   const unit = timeframe.slice(-1);
-  const now = Date.now();
+  const now = clock.now();
   const timeframeMs = timeframeToMilliseconds(timeframe);
 
   // e.g. if timeframe 1h and last fetch < 1h ago there are no new bars
@@ -179,7 +180,7 @@ export function cutOngoingBar(bars: Bar[]): Bar[] {
   if (!bars.length) return bars;
   const last: Bar = bars[bars.length - 1];
 
-  if (calcBarCloseTime(last.times.open, last.timeframe, last.exchange) > Date.now()) {
+  if (calcBarCloseTime(last.times.open, last.timeframe, last.exchange) > clock.now()) {
     return bars.slice(0, -1);
   }
 

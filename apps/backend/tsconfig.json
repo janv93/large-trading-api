@@ -52,6 +52,9 @@
       ],
       "@utils": [
         "./src/utils.ts"
+      ],
+      "@clock": [
+        "./src/clock.ts"
       ]
     },
     // "rootDirs": [],                              /* List of root folders whose combined content represents the structure of the project at runtime. */

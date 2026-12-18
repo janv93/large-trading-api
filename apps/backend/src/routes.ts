@@ -10,6 +10,7 @@ import Live from './backtesting/live/live';
 import Strategy from './strategy';
 import Base from './base';
 import clientDisconnect from './client-disconnect';
+import clock from '@clock';
 import alpaca from './exchanges/alpaca';
 import binance from './exchanges/binance';
 import kucoin from './exchanges/kucoin';
@@ -30,7 +31,7 @@ export default class Routes extends Base {
   }
 
   public async backtest(req: Request, res: Response): Promise<void> {
-    const startTime = Date.now();
+    const startTime = clock.now();
     const { timeframe, times, commission, rank, strategy, params, autoParamsRanges, symbols, autoSymbols } = req.body;
 
     res.setHeader('Content-Type', 'application/x-ndjson');
@@ -54,7 +55,7 @@ export default class Routes extends Base {
         await this.streamBars(bars, res);
       }
 
-      this.log(`Run finished in ${formatDuration(Date.now() - startTime)}`);
+      this.log(`Run finished in ${formatDuration(clock.now() - startTime)}`);
     } finally {
       this.endProgress();
       clearInterval(heartbeat);
