@@ -22,5 +22,6 @@ module.exports = {
     '^@interfaces$': '<rootDir>/src/interfaces/index.ts',
     '^@utils$': '<rootDir>/src/utils.ts',
     '^@clock$': '<rootDir>/src/clock.ts',
+    '^@constants$': '<rootDir>/src/constants.ts',
   },
 };

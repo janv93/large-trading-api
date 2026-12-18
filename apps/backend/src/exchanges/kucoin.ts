@@ -2,6 +2,7 @@
 import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import clock from '@clock';
+import { NS_PER_MS } from '@constants';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
 import { timeframeToMilliseconds, timeframeToMinutes } from '@utils';
@@ -20,7 +21,7 @@ class Kucoin extends FuturesExchange {
     );
 
     return new Map(
-      this.getCheckedData(response).map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.ts / 1_000_000 }]),
+      this.getCheckedData(response).map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.ts / NS_PER_MS }]),
     );
   }
 

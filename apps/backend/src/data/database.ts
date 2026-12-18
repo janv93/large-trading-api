@@ -2,6 +2,7 @@
 import Base from '../base';
 import clientDisconnect from '../client-disconnect';
 import clock from '@clock';
+import { MS_PER_DAY } from '@constants';
 import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
 import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
 import {
@@ -175,7 +176,7 @@ class Database extends Base {
   // delete bars before a certain time too far in the past
   public async deleteOutdatedBars(): Promise<number | null> {
     const appConfig: DatabaseMaintenanceState | null = await this.readAppConfig();
-    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
 
     if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) {
       return null;
@@ -204,7 +205,7 @@ class Database extends Base {
   }
 
   public async readAlpacaSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
 
     try {
       const document = await this.alpacaSymbols.findOne({});
@@ -233,7 +234,7 @@ class Database extends Base {
   }
 
   public async readBinanceSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
 
     try {
       const document = await this.binanceSymbols.findOne({});
@@ -271,7 +272,7 @@ class Database extends Base {
   }
 
   public async readCmcTickersIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
 
     try {
       const document = await this.cmcTickers.findOne({});

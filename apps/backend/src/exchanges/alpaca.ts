@@ -2,6 +2,7 @@
 import { AlpacaBarPage, AlpacaSession, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import clock from '@clock';
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
 import database from '../data/database';
 import BaseExchange from './base-exchange';
 import RateLimiter from './rate-limiter';
@@ -222,7 +223,7 @@ class Alpaca extends BaseExchange {
   private async fetchSessions(feed?: AlpacaFeed): Promise<AlpacaSession[]> {
     const params = {
       start: this.getNewYorkDate(clock.now()),
-      end: this.getNewYorkDate(clock.now() + 14 * 24 * 60 * 60 * 1000),
+      end: this.getNewYorkDate(clock.now() + 14 * MS_PER_DAY),
     };
 
     const url = `${this.baseUrls.tradingV2}/calendar`;
@@ -241,7 +242,7 @@ class Alpaca extends BaseExchange {
 
   private getIexSession(tradingDay: any): AlpacaSession {
     const preMarketOpen = '08:00';
-    const postMarketDuration: number = 60 * 60 * 1000;
+    const postMarketDuration: number = MS_PER_HOUR;
 
     return {
       open: this.getNewYorkTimeAsUtc(tradingDay.date, preMarketOpen),
@@ -290,11 +291,11 @@ class Alpaca extends BaseExchange {
   }
 
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {
-    if (response.status === 429) return { remainingWeight: 0, resetTime: clock.now() + 60_000 };
+    if (response.status === 429) return { remainingWeight: 0, resetTime: clock.now() + MS_PER_MINUTE };
     const remainingWeight: string | undefined = response.headers['x-ratelimit-remaining'];
     if (remainingWeight === undefined) return undefined;
     const serverTime: number = Date.parse(response.headers.date);
-    const serverResetTime: number = Number(response.headers['x-ratelimit-reset']) * 1000;
+    const serverResetTime: number = Number(response.headers['x-ratelimit-reset']) * MS_PER_SECOND;
     return { remainingWeight: Number(remainingWeight), resetTime: clock.now() + serverResetTime - serverTime };
   }
 }

@@ -1,6 +1,7 @@
 import { Bar, Timeframe } from '@shared';
 import { FundingPayment } from '@interfaces';
 import clock from '@clock';
+import { MS_PER_HOUR } from '@constants';
 import database from '../data/database';
 import BaseExchange from './base-exchange';
 import { calcBarCloseTime } from '@utils';
@@ -48,8 +49,7 @@ export default abstract class FuturesExchange extends BaseExchange {
   private async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
     const latestPaymentTime: number = (await database.readLatestFundingPaymentTime(this.exchange, symbol)) ?? 0;
     const fetchedUntilTime: number = this.fundingFetchedUntilTimes.get(symbol) ?? latestPaymentTime;
-    const hourMs: number = 60 * 60 * 1000;
-    const nextPossiblePaymentTime: number = (Math.floor(fetchedUntilTime / hourMs) + 1) * hourMs;
+    const nextPossiblePaymentTime: number = (Math.floor(fetchedUntilTime / MS_PER_HOUR) + 1) * MS_PER_HOUR;
 
     if (nextPossiblePaymentTime <= endTime) {
       const newPayments: FundingPayment[] = await this.fetchFundingPayments(symbol, latestPaymentTime + 1, endTime);

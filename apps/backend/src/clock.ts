@@ -2,6 +2,7 @@ import { createSocket, Socket } from 'dgram';
 import { lookup } from 'dns/promises';
 import { once } from 'events';
 import { getEnvironmentData, setEnvironmentData } from 'worker_threads';
+import { MS_PER_SECOND, NS_PER_MS } from '@constants';
 
 class Clock {
   private internetTimeOffset?: number;
@@ -34,14 +35,14 @@ class Clock {
       this.internetTimeOffset = serverTime - (sentTime + receivedTime) / 2;
       setEnvironmentData(this.offsetEnvironmentKey, this.internetTimeOffset);
     } catch (err: any) {
-      throw err.name === 'AbortError' ? new Error(`${this.ntpServer} did not answer within ${this.ntpTimeoutMs / 1000} s`) : err;
+      throw err.name === 'AbortError' ? new Error(`${this.ntpServer} did not answer within ${this.ntpTimeoutMs / MS_PER_SECOND} s`) : err;
     } finally {
       socket.close();
     }
   }
 
   private getMonotonicTime(): number {
-    return Number(process.hrtime.bigint()) / 1_000_000;
+    return Number(process.hrtime.bigint()) / NS_PER_MS;
   }
 
   private createNtpRequest(): Buffer {
@@ -54,7 +55,7 @@ class Clock {
     const seconds: number = response.readUInt32BE(byteOffset);
     const secondsFraction: number = response.readUInt32BE(byteOffset + 4) / 2 ** 32;
     const secondsSince1900: number = seconds < 2 ** 31 ? seconds + 2 ** 32 : seconds;
-    return (secondsSince1900 - 2_208_988_800 + secondsFraction) * 1000;
+    return (secondsSince1900 - 2_208_988_800 + secondsFraction) * MS_PER_SECOND;
   }
 }
 

@@ -1,6 +1,7 @@
 import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isExitSignal } from '@shared';
 import { AutoParamsTickerMetrics } from '@interfaces';
 import clock from '@clock';
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND, MS_PER_WEEK } from '@constants';
 
 export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
   return { ...signal, uniqueIdentifier: JSON.stringify(signal.uniqueIdentifier) };
@@ -14,15 +15,15 @@ export function timeframeToMilliseconds(timeframe: Timeframe): number {
 
   switch (unit) {
     case 'm':
-      return value * 60000;
+      return value * MS_PER_MINUTE;
     case 'h':
-      return value * 60 * 60000;
+      return value * MS_PER_HOUR;
     case 'd':
-      return value * 24 * 60 * 60000;
+      return value * MS_PER_DAY;
     case 'w':
-      return value * 7 * 24 * 60 * 60000;
+      return value * MS_PER_WEEK;
     case 'M':
-      return value * 30 * 24 * 60 * 60000;
+      return value * 30 * MS_PER_DAY;
     default:
       return -1;
   }
@@ -52,7 +53,7 @@ export function getTimeZoneOffset(time: number, timeZone: string): number {
   const parts: Intl.DateTimeFormatPart[] = getDateTimeFormat(timeZone).formatToParts(time);
   const local: Record<string, number> = Object.fromEntries(parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]));
   const localTime: number = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
-  return localTime - Math.floor(time / 60_000) * 60_000;
+  return localTime - Math.floor(time / MS_PER_MINUTE) * MS_PER_MINUTE;
 }
 
 function getDateTimeFormat(timeZone: string): Intl.DateTimeFormat {
@@ -80,11 +81,11 @@ function calcCalendarCloseTime(openTime: number, timeframe: Timeframe): number {
 }
 
 export function timeframeToSeconds(timeframe: Timeframe): number {
-  return timeframeToMilliseconds(timeframe) / 1000;
+  return timeframeToMilliseconds(timeframe) / MS_PER_SECOND;
 }
 
 export function timeframeToMinutes(timeframe: Timeframe): number {
-  return timeframeToSeconds(timeframe) / 60;
+  return timeframeToMilliseconds(timeframe) / MS_PER_MINUTE;
 }
 
 export function calcStartTime(timeframe: Timeframe): number {
@@ -178,9 +179,8 @@ export function calcScore(tickers: Bar[][]): number {
 }
 
 export function formatDuration(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
+  const minutes = Math.floor(ms / MS_PER_MINUTE);
+  const seconds = Math.floor((ms % MS_PER_MINUTE) / MS_PER_SECOND);
   return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
 

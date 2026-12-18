@@ -2,6 +2,7 @@
 import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import clock from '@clock';
+import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
@@ -150,7 +151,7 @@ class Binance extends FuturesExchange {
 
   private async createRateLimiter(): Promise<RateLimiter> {
     const rateLimit: any = await this.getRateLimit();
-    const windowMs: number = rateLimit.intervalNum * { SECOND: 1000, MINUTE: 60_000, DAY: 86_400_000 }[rateLimit.interval];
+    const windowMs: number = rateLimit.intervalNum * { SECOND: MS_PER_SECOND, MINUTE: MS_PER_MINUTE, DAY: MS_PER_DAY }[rateLimit.interval];
     const usedWeightHeader = `x-mbx-used-weight-${rateLimit.intervalNum}${rateLimit.interval[0].toLowerCase()}`;
 
     return new RateLimiter(
@@ -161,7 +162,7 @@ class Binance extends FuturesExchange {
 
   private async getRateLimit(): Promise<any> {
     const storedRateLimit: any = await database.readBinanceRateLimit();
-    const oneDayAgo: Date = new Date(clock.now() - 24 * 60 * 60 * 1000);
+    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
     if (storedRateLimit?.updatedAt > oneDayAgo) return storedRateLimit;
 
     try {
@@ -194,7 +195,7 @@ class Binance extends FuturesExchange {
   }
 
   private getFundingBudgetReport(response: AxiosResponse): RateLimitBudgetReport {
-    const windowMs: number = 5 * 60_000;
+    const windowMs: number = 5 * MS_PER_MINUTE;
     const windowStart: number = clock.now() - windowMs;
     this.fundingResponseTimes = [...this.fundingResponseTimes.filter((responseTime: number) => responseTime > windowStart), clock.now()];
     const remainingWeight: number = response.status === 429 ? 0 : 100 - this.fundingResponseTimes.length;

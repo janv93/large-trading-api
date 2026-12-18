@@ -1,5 +1,6 @@
 import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
 import clock from '@clock';
+import { MS_PER_MINUTE } from '@constants';
 import Base from '../base';
 import database from '../data/database';
 import { calcBarCloseTime, calcStartTime, timeframeToMilliseconds } from '@utils';
@@ -49,7 +50,7 @@ export default abstract class BaseExchange extends Base {
 
     switch (unit) {
       case 'm':
-        return timeSinceLastOpen > 15 * 60 * 1000; // 15 min
+        return timeSinceLastOpen > 15 * MS_PER_MINUTE; // 15 min
       default:
         return timeSinceLastOpen > 3 * timeframeMs; // 3 timeframes for anything > minutes
     }
