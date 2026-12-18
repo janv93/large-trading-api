@@ -1208,7 +1208,7 @@ describe('Backtester', () => {
     });
   });
 
-  it('enters no position for a signal with size 0', () => {
+  it('removes entry signals with size 0', () => {
     const bar: Bar = {
       symbol: 'BTCUSDT',
       timeframe: Timeframe._1Day,
@@ -1217,12 +1217,37 @@ describe('Backtester', () => {
       prices: { open: 100, high: 100, low: 100, close: 100 },
       volume: 0,
       fundingRate: 0,
-      backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 0 }] },
+      backtest: {
+        signals: [
+          { signal: Signal.Buy, price: 100, size: 0 },
+          { signal: Signal.Sell, price: 100, size: 0 },
+        ],
+      },
     };
 
     const state: BacktesterState = runStep([bar], 0);
 
+    expect(bar.backtest.signals).toEqual([]);
     expect(state.positions).toEqual([]);
+  });
+
+  it.each(
+    [Signal.Buy, Signal.Sell].flatMap((signal: Signal) => [-10, NaN, Infinity, undefined].map((size?: number) => ({ signal, size }))),
+  )('throws for a $signal signal with size $size', ({ signal, size }) => {
+    const bar: Bar = {
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      prices: { open: 100, high: 100, low: 100, close: 100 },
+      volume: 0,
+      fundingRate: 0,
+      backtest: { signals: [{ signal, price: 100, size }] },
+    };
+
+    expect(() => runStep([bar], 0)).toThrow(
+      `${signal} signal has size ${size}, but an entry needs a positive finite size, or 0 for no trade`,
+    );
   });
 
   it('should exit only the targeted position when using Signal.Exit', () => {

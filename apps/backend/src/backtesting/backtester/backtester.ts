@@ -17,6 +17,7 @@ export default class Backtester extends Base {
 
     if (state.barIndex < i) this.updateStateForNewBar(bars, i, state);
 
+    this.catchBadSignalSizes(bar);
     this.replaceExitAllSignals(state.positions, bar);
     this.exitPositionsBeforeBarClose(bar, commission, state);
     this.updateTrailingStopLosses(bar, bars, state);
@@ -41,6 +42,19 @@ export default class Backtester extends Base {
     state.profitWithCosts -= this.calcFundingCost(state.positions, bars[barIndex - 1], barIndex - 1);
     state.positions = state.positions.filter((position) => !position.exited);
     state.barIndex = barIndex;
+  }
+
+  private catchBadSignalSizes(bar: Bar): void {
+    bar.backtest.signals = bar.backtest.signals.filter((signal: BacktestSignal) => {
+      if (isExitSignal(signal.signal)) return true;
+      const size: number | undefined = signal.size;
+
+      if (size === undefined || !Number.isFinite(size) || size < 0) {
+        throw new Error(`${signal.signal} signal has size ${size}, but an entry needs a positive finite size, or 0 for no trade`);
+      }
+
+      return size !== 0;
+    });
   }
 
   private exitPositionsBeforeBarClose(bar: Bar, commission: number, state: Required<BacktesterState>): void {
@@ -261,7 +275,7 @@ export default class Backtester extends Base {
     const entrySignals: BacktestSignal[] = [];
 
     signals.forEach((signal: BacktestSignal, signalIndex: number) => {
-      if (isExitSignal(signal.signal) || signal.size === 0) return;
+      if (isExitSignal(signal.signal)) return;
 
       const entrySignalReference: SignalReference = { barIndex, signalIndex };
 
