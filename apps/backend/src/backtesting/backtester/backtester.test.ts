@@ -1086,6 +1086,58 @@ describe('Backtester', () => {
     });
   });
 
+  describe('should exit a short at the stop loss or the liquidation price, whichever the price reaches first', () => {
+    const baseBar = {
+      symbol: 'BTCUSDT',
+      timeframe: Timeframe._1Day,
+      exchange: Exchange.Binance,
+      times: { open: 0 },
+      volume: 0,
+      fundingRate: 0,
+    };
+
+    it.each([
+      { name: 'beyond the liquidation price is never reached', stopLoss: 1.2, exitSignal: Signal.Liquidation, price: 200, profit: -3 },
+      { name: 'before the liquidation price exits first', stopLoss: 0.1, exitSignal: Signal.StopLoss, price: 110, profit: -0.3 },
+    ])('a stop loss $name within a bar that reaches both', ({ stopLoss, exitSignal, price, profit }) => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 100, low: 100, close: 100 },
+          backtest: {
+            signals: [{ signal: Signal.Sell, price: 100, size: 3, positionExitTrigger: { tpSl: { takeProfit: 0.2, stopLoss } } }],
+          },
+        },
+        { ...baseBar, prices: { open: 105, high: 230, low: 100, close: 210 }, backtest: { signals: [] } },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[1].backtest.signals).toHaveLength(1);
+      expect(bars[1].backtest.signals[0].signal).toBe(exitSignal);
+      expect(bars[1].backtest.signals[0].price).toBeCloseTo(price);
+      expect(bars[1].backtest.profitWithCosts).toBeCloseTo(profit);
+    });
+
+    it('a stop loss beyond the liquidation price is never reached when the entry bar closes beyond both', () => {
+      const bars: Bar[] = [
+        {
+          ...baseBar,
+          prices: { open: 100, high: 240, low: 100, close: 230 },
+          backtest: {
+            signals: [{ signal: Signal.Sell, price: 100, size: 3, positionExitTrigger: { tpSl: { takeProfit: 0.2, stopLoss: 1.2 } } }],
+          },
+        },
+      ];
+
+      runStep(bars, 0);
+
+      expect(bars[0].backtest.signals[1].signal).toBe(Signal.Liquidation);
+      expect(bars[0].backtest.signals[1].price).toBeCloseTo(200);
+      expect(bars[0].backtest.profitWithCosts).toBeCloseTo(-3);
+    });
+  });
+
   describe('should pick between an exit signal and a triggered exit in the same bar', () => {
     const baseBar = {
       symbol: 'BTCUSDT',

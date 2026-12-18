@@ -115,8 +115,8 @@ export default class Backtester extends Base {
   }
 
   private getTriggeredExitSignal(position: BacktesterPosition, low: number, high: number): BacktestSignal | undefined {
-    if (this.isStopLossTrigger(position, low, high)) {
-      // sl has precedence over liquidation because sl will always be triggered before liquidation
+    if (this.isStopLossTrigger(position, low, high) && !this.isStopLossBeyondLiquidation(position)) {
+      // sl has precedence over liquidation because the price reaches it first, unless it lies beyond the liquidation price
       return this.createTriggeredExitSignal(position, Signal.StopLoss, position.stopLossPrice!);
     }
 
@@ -407,6 +407,11 @@ export default class Backtester extends Base {
       // short
       return high > position.stopLossPrice;
     }
+  }
+
+  private isStopLossBeyondLiquidation(position: BacktesterPosition): boolean {
+    const stopLossPrice: number = position.stopLossPrice!;
+    return position.entrySize > 0 ? stopLossPrice < position.liquidationPrice : stopLossPrice > position.liquidationPrice;
   }
 
   private resolveTpSl(
