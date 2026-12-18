@@ -54,9 +54,10 @@ class Kucoin extends FuturesExchange {
 
     this.log('GET ' + barUrl);
 
+    const requestTime: number = clock.now();
     const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(barUrl));
     const data: any[] = this.getCheckedData(response);
-    return data.length ? this.mapBars(symbol, timeframe, data) : [];
+    return data.length ? cutOngoingBar(this.mapBars(symbol, timeframe, data), requestTime) : [];
   }
 
   /**
@@ -79,9 +80,8 @@ class Kucoin extends FuturesExchange {
     this.log(`Received total of ${bars.length} bars: ${dateRange}`);
 
     bars.sort((a, b) => a.times.open - b.times.open);
-    const completedBars: Bar[] = cutOngoingBar(bars);
-    await this.addFundingRates(completedBars);
-    return completedBars;
+    await this.addFundingRates(bars);
+    return bars;
   }
 
   /**

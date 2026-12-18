@@ -51,8 +51,9 @@ class Binance extends FuturesExchange {
     this.log('GET ' + barUrl);
 
     const rateLimiter: RateLimiter = await this.getRateLimiter();
+    const requestTime: number = clock.now();
     const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(barUrl));
-    const result: Bar[] = cutOngoingBar(this.mapBars(symbol, timeframe, response.data));
+    const result: Bar[] = cutOngoingBar(this.mapBars(symbol, timeframe, response.data), requestTime);
     return result;
   }
 
@@ -78,9 +79,8 @@ class Binance extends FuturesExchange {
     this.log(`${bars.length} ${symbol} bars received - ${dateRange}`);
 
     bars.sort((a, b) => a.times.open - b.times.open);
-    const completedBars: Bar[] = cutOngoingBar(bars);
-    await this.addFundingRates(completedBars);
-    return completedBars;
+    await this.addFundingRates(bars);
+    return bars;
   }
 
   /**

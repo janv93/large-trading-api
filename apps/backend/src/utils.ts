@@ -176,11 +176,11 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-export function cutOngoingBar(bars: Bar[]): Bar[] {
+export function cutOngoingBar(bars: Bar[], requestTime: number): Bar[] {
   if (!bars.length) return bars;
   const last: Bar = bars[bars.length - 1];
 
-  if (calcBarCloseTime(last.times.open, last.timeframe, last.exchange) > clock.now()) {
+  if (calcBarCloseTime(last.times.open, last.timeframe, last.exchange) > requestTime) {
     return bars.slice(0, -1);
   }
 

@@ -93,9 +93,10 @@ class Alpaca extends Base {
     this.log('GET ' + finalUrl);
 
     const options: AxiosRequestConfig = this.getRequestOptions();
+    const requestTime: number = clock.now();
     const res: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(finalUrl, options));
     if (!res.data?.bars) return { nextPageToken: '', bars: [] };
-    const bars = cutOngoingBar(this.mapBars(symbol, timeframe, res.data.bars, feed));
+    const bars = cutOngoingBar(this.mapBars(symbol, timeframe, res.data.bars, feed), requestTime);
     return { nextPageToken: res.data.next_page_token, bars };
   }
 

@@ -22,6 +22,7 @@ let fundingEntries = eightHourFundingEntries;
 let fundingPublishDelayMs = 0;
 let isFundingUnavailable = false;
 let isBarsUnavailable = false;
+let barRequestDurationMs = 0;
 
 const exchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
 
@@ -40,6 +41,7 @@ const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; 
   const startTime = Number(searchParams.get('startTime'));
   const openedBars: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= Date.now());
   const page: number[] = openedBars.slice(0, Number(searchParams.get('limit')));
+  if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
   return { data: page.map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]), headers: {} };
 });
 
@@ -79,6 +81,7 @@ describe('binance bars', () => {
     fundingPublishDelayMs = 0;
     isFundingUnavailable = false;
     isBarsUnavailable = false;
+    barRequestDurationMs = 0;
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
@@ -124,6 +127,15 @@ describe('binance bars', () => {
     const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2025, 11, 1), Timeframe._1Month);
 
     expect(bars.map((bar: Bar) => bar.fundingRate)).toEqual([31 * 3, 31 * 3, 28 * 3]);
+  });
+
+  it('leaves out a bar that completes while its request is under way', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    barRequestDurationMs = 1000;
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
+    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
   });
 
   it('does not ask for funding payments before the next one is due', async () => {

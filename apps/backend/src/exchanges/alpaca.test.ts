@@ -32,6 +32,22 @@ describe('alpaca bars', () => {
     await expect(alpaca.getBarsFromStartUntilNow('AAPL', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow('bar download failed');
   });
 
+  it('leaves out a bar that completes while its request is under way', async () => {
+    const openTimes: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
+
+    const get = jest.fn(async () => {
+      const bars = openTimes.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+      jest.setSystemTime(Date.now() + 1000);
+      return { data: { bars, next_page_token: null }, headers: {} };
+    });
+
+    const alpaca: any = createAlpaca(get);
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) - 500 });
+    const bars: Bar[] = await alpaca.getBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual([openTimes[0]]);
+  });
+
   it('downloads up to 10000 bars per request', async () => {
     const openTimes: number[] = Array.from({ length: 25_000 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60_000);
 

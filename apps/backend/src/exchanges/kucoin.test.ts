@@ -13,12 +13,14 @@ let contractAnswer: unknown;
 let barsAnswer: unknown;
 let fundingAnswer: unknown;
 let klineOpenTimes: number[];
+let barRequestDurationMs: number;
 
 function getBarsAnswer(url: string): unknown {
   const searchParams: URLSearchParams = new URL(url).searchParams;
   const startTime = Number(searchParams.get('from'));
   const endTime: number = Math.min(Number(searchParams.get('to') ?? Infinity), Date.now());
   const page: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= endTime).slice(0, 200);
+  if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
   return { code: '200000', data: page.map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
 }
 
@@ -48,6 +50,7 @@ describe('kucoin', () => {
     contractAnswer = existingContract;
     barsAnswer = undefined;
     klineOpenTimes = [];
+    barRequestDurationMs = 0;
     fundingAnswer = { code: '200000', data: null };
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -57,6 +60,15 @@ describe('kucoin', () => {
     jest.isolateModules(() => {
       kucoin = require('./kucoin').default;
     });
+  });
+
+  it('leaves out a bar that completes while its request is under way', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
+    barRequestDurationMs = 1000;
+    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
+    const bars: Bar[] = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
+
+    expect(bars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
   });
 
   it('downloads every bar since the start in pages of 200 bars', async () => {
