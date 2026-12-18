@@ -38,7 +38,6 @@ class Database extends Base {
 
   constructor() {
     super();
-    this.init();
     this.bar = mongoose.model('Bar', BarSchema);
     this.fundingPayment = mongoose.model('FundingPayment', FundingPaymentSchema);
     this.alpacaSymbols = mongoose.model('AlpacaSymbols', AlpacaSymbolsSchema);
@@ -47,6 +46,23 @@ class Database extends Base {
     this.cmcTickers = mongoose.model('CmcTickers', CmcTickersSchema);
     this.appConfig = mongoose.model('AppConfig', AppConfigSchema);
     this.barFetchTimes = mongoose.model('BarFetchTimes', BarFetchTimesSchema);
+  }
+
+  public async init(): Promise<void> {
+    try {
+      await mongoose.connect(process.env.mongo_connection_string as string);
+      this.log('Mongo connected');
+
+      await this.bar.createIndexes().catch(async (err: any) => {
+        const isDuplicateKeyError: boolean = err.code === 11000;
+        if (!isDuplicateKeyError) throw err;
+        await this.deleteDuplicateBars();
+        await this.bar.createIndexes();
+      });
+    } catch (err) {
+      this.logErr(err);
+      throw err;
+    }
   }
 
   public async writeBars(bars: Bar[]): Promise<void> {
@@ -359,23 +375,6 @@ class Database extends Base {
       return appConfig;
     } catch (err) {
       this.logErr(`Failed to retrieve app config`, err);
-      throw err;
-    }
-  }
-
-  private async init() {
-    try {
-      await mongoose.connect(process.env.mongo_connection_string as string);
-      this.log('Mongo connected');
-
-      await this.bar.createIndexes().catch(async (err: any) => {
-        const isDuplicateKeyError: boolean = err.code === 11000;
-        if (!isDuplicateKeyError) throw err;
-        await this.deleteDuplicateBars();
-        await this.bar.createIndexes();
-      });
-    } catch (err) {
-      this.logErr(err);
       throw err;
     }
   }

@@ -27,6 +27,7 @@ class App extends Base {
   public async start(): Promise<void> {
     this.log('Initializing App');
     await clock.syncWithInternetTime();
+    await database.init();
 
     const [serverStarted, totalDeleted]: [Server, number | null, void] = await Promise.all([
       this.startServer(),

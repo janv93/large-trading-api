@@ -71,6 +71,7 @@ describe('bundled backend', () => {
       let connections = 0, registrations = 0, listens = 0;
       const model = mongoose.model.bind(mongoose);
       mongoose.connect = async () => { connections++; return mongoose; };
+      mongoose.Model.createIndexes = async () => {};
       mongoose.model = (...args) => {
         if (args.length > 1) registrations++;
         return model(...args);
