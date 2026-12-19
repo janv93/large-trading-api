@@ -25,18 +25,18 @@ export function getTickerKey(bar: Bar): string {
 }
 
 export function findBarIndex(bars: Bar[], openTime: number): number {
-  let low: number = 0;
-  let high: number = bars.length - 1;
+  let lowIndex: number = 0;
+  let highIndex: number = bars.length - 1;
 
-  while (low <= high) {
-    const middle: number = Math.floor((low + high) / 2);
-    const middleOpenTime: number = bars[middle].times.open;
-    if (middleOpenTime === openTime) return middle;
+  while (lowIndex <= highIndex) {
+    const middleIndex: number = Math.floor((lowIndex + highIndex) / 2);
+    const middleOpenTime: number = bars[middleIndex].times.open;
+    if (middleOpenTime === openTime) return middleIndex;
 
     if (middleOpenTime < openTime) {
-      low = middle + 1;
+      lowIndex = middleIndex + 1;
     } else {
-      high = middle - 1;
+      highIndex = middleIndex - 1;
     }
   }
 
@@ -47,8 +47,7 @@ export function getPeriodValue(periodValues: PeriodValue[] | undefined, period: 
   return periodValues?.find((periodValue: PeriodValue) => periodValue.period === period)?.value;
 }
 
-export function isExitSignal(signal?: Signal): boolean {
-  if (!signal) return false;
+export function isExitSignal(signal: Signal): boolean {
   return [Signal.ExitAll, Signal.Exit, Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].includes(signal);
 }
 

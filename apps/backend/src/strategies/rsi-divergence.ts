@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, RsiDivergenceData, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bar, RsiDivergenceData, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import { createSignal } from '@utils';
 import Strategy from '../strategy';
 import RsiDivergenceController from '../patterns/trend-line/rsi-divergence';
@@ -12,25 +12,24 @@ export default class RsiDivergence extends Strategy {
     state.trendLines ??= {};
 
     this.rsiDivergenceController.stepTrendLines(bars, state.trendLines, params.minLength, params.maxLength, false, false);
-    const rsiDiv: RsiDivergenceData | undefined = this.rsiDivergenceController.stepRsiDivergence(
+    const rsiDivergence: RsiDivergenceData | undefined = this.rsiDivergenceController.stepRsiDivergence(
       bars,
       state.trendLines,
       params.minStrength,
     );
 
     const bar: Bar = bars[bars.length - 1];
-    if (!rsiDiv) return;
+    if (!rsiDivergence) return;
 
-    const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
-    const { regular, hidden } = rsiDiv;
+    const { regular, hidden } = rsiDivergence;
 
     const strength: number = (regular ?? 0) + (hidden ?? 0);
 
     if (strength > 0) {
-      signals.push(
+      bar.backtest.signals.push(
         createSignal({
-          uniqueIdentifier: rsiDiv.originTrendLines,
+          uniqueIdentifier: rsiDivergence.originTrendLines,
           signal: Signal.Buy,
           size: strength,
           price: closePrice,
@@ -38,9 +37,9 @@ export default class RsiDivergence extends Strategy {
         }),
       );
     } else if (strength < 0) {
-      signals.push(
+      bar.backtest.signals.push(
         createSignal({
-          uniqueIdentifier: rsiDiv.originTrendLines,
+          uniqueIdentifier: rsiDivergence.originTrendLines,
           signal: Signal.Sell,
           size: Math.abs(strength),
           price: closePrice,

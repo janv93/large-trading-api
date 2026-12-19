@@ -46,13 +46,13 @@ class SignalMarkersPaneRenderer implements IPrimitivePaneRenderer {
   }
 
   private getMarkerBox(context: CanvasRenderingContext2D, renderedMarker: ChartRenderedSignalMarker): ChartSignalMarkerBox {
-    const marker: ChartSignalMarker = renderedMarker.marker;
-    const labelWidth: number = Math.max(this.markerHeight, this.getSegmentWidth(context, marker.label));
-    const sizeWidth: number = marker.sizeText === undefined ? 0 : this.getSegmentWidth(context, marker.sizeText);
+    const labelWidth: number = Math.max(this.markerHeight, this.getSegmentWidth(context, renderedMarker.marker.label));
+    const sizeWidth: number =
+      renderedMarker.marker.sizeText === undefined ? 0 : this.getSegmentWidth(context, renderedMarker.marker.sizeText);
     const width: number = labelWidth + sizeWidth;
 
     return {
-      marker,
+      marker: renderedMarker.marker,
       left: Math.round(renderedMarker.x - width / 2),
       top: Math.round(this.getTop(renderedMarker)),
       width,
@@ -74,17 +74,15 @@ class SignalMarkersPaneRenderer implements IPrimitivePaneRenderer {
   }
 
   private drawMarker(context: CanvasRenderingContext2D, markerBox: ChartSignalMarkerBox): void {
-    const marker: ChartSignalMarker = markerBox.marker;
-
-    if (marker.sizeText === undefined) {
-      this.fillSegment(context, markerBox.left, markerBox.top, markerBox.width, this.cornerRadius, marker.color);
+    if (markerBox.marker.sizeText === undefined) {
+      this.fillSegment(context, markerBox.left, markerBox.top, markerBox.width, this.cornerRadius, markerBox.marker.color);
     } else {
-      this.drawSizeSegment(context, markerBox, marker.sizeText);
+      this.drawSizeSegment(context, markerBox, markerBox.marker.sizeText);
       const labelRadii: number[] = [this.cornerRadius, 0, 0, this.cornerRadius];
-      this.fillSegment(context, markerBox.left, markerBox.top, markerBox.labelWidth, labelRadii, marker.color);
+      this.fillSegment(context, markerBox.left, markerBox.top, markerBox.labelWidth, labelRadii, markerBox.marker.color);
     }
 
-    this.drawSegmentText(context, marker.label, markerBox.left, markerBox.top, markerBox.labelWidth, this.textColor);
+    this.drawSegmentText(context, markerBox.marker.label, markerBox.left, markerBox.top, markerBox.labelWidth, this.textColor);
   }
 
   private drawSizeSegment(context: CanvasRenderingContext2D, markerBox: ChartSignalMarkerBox, sizeText: string): void {

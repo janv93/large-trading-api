@@ -1,4 +1,5 @@
 import { Bar } from '@shared';
+import { calcWilderAverage } from './wilder-average';
 
 export function stepAtr(bars: Bar[], period: number): void {
   const completedIndex: number = bars.length - 2;
@@ -11,14 +12,14 @@ export function stepAtr(bars: Bar[], period: number): void {
     for (let barIndex = 1; barIndex <= period; barIndex++) atr += calcTrueRange(bars, barIndex);
     atr /= period;
   } else {
-    atr = (previousAtr * (period - 1) + calcTrueRange(bars, completedIndex)) / period;
+    atr = calcWilderAverage(previousAtr, calcTrueRange(bars, completedIndex), period);
   }
 
   const completedBar: Bar = bars[completedIndex];
   completedBar.indicators = { ...completedBar.indicators, atr };
 }
 
-function calcTrueRange(bars: Bar[], index: number): number {
+export function calcTrueRange(bars: Bar[], index: number): number {
   const high: number = bars[index].prices.high;
   const low: number = bars[index].prices.low;
   const previousClose: number = bars[index - 1].prices.close;

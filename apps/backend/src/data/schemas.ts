@@ -76,29 +76,25 @@ export const FundingPaymentSchema = new mongoose.Schema({
 
 FundingPaymentSchema.index({ exchange: 1, symbol: 1, time: 1 }, { unique: true });
 
-export const AlpacaSymbolsSchema = new mongoose.Schema(
-  {
-    symbols: [
-      {
-        type: String,
-        required: true,
-      },
-    ],
-  },
-  { timestamps: true },
-);
+function createSymbolListSchema(listFieldName: string): mongoose.Schema {
+  return new mongoose.Schema(
+    {
+      [listFieldName]: [
+        {
+          type: String,
+          required: true,
+        },
+      ],
+    },
+    { timestamps: true },
+  );
+}
 
-export const BinanceSymbolsSchema = new mongoose.Schema(
-  {
-    symbols: [
-      {
-        type: String,
-        required: true,
-      },
-    ],
-  },
-  { timestamps: true },
-);
+export const AlpacaSymbolsSchema = createSymbolListSchema('symbols');
+
+export const BinanceSymbolsSchema = createSymbolListSchema('symbols');
+
+export const CmcTickersSchema = createSymbolListSchema('tickers');
 
 export const BinanceRateLimitSchema = new mongoose.Schema(
   {
@@ -114,18 +110,6 @@ export const BinanceRateLimitSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
-  },
-  { timestamps: true },
-);
-
-export const CmcTickersSchema = new mongoose.Schema(
-  {
-    tickers: [
-      {
-        type: String,
-        required: true,
-      },
-    ],
   },
   { timestamps: true },
 );

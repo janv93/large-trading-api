@@ -68,7 +68,6 @@ class Database extends Base {
   public async writeBars(bars: Bar[]): Promise<void> {
     if (bars.length === 0) {
       this.log('0 bars to write. Exiting...');
-      return;
     } else {
       // check if doc with "filter" props exists. if not, adds doc with "filter" and "$setOnInsert" properties combined
       const bulkWriteOperations = bars.map((bar) => ({
@@ -190,13 +189,10 @@ class Database extends Base {
   }
 
   // delete bars before a certain time too far in the past
-  public async deleteOutdatedBars(): Promise<number | null> {
+  public async deleteOutdatedBars(): Promise<void> {
     const appConfig: DatabaseMaintenanceState | null = await this.readAppConfig();
     const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) {
-      return null;
-    }
+    if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) return;
 
     this.log('Deleting outdated bars');
 
@@ -210,10 +206,8 @@ class Database extends Base {
         $or: deleteConditions,
       });
 
-      const totalDeleted = result.deletedCount;
-      this.log(`${totalDeleted} outdated bars deleted`);
+      this.log(`${result.deletedCount} outdated bars deleted`);
       await this.updateLastOutdatedBarRemoval();
-      return totalDeleted;
     } catch (err) {
       this.logErr('Failed to delete bars: ', err);
       throw err;
@@ -221,61 +215,19 @@ class Database extends Base {
   }
 
   public async readAlpacaSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    try {
-      const document = await this.alpacaSymbols.findOne({});
-
-      if (document && document.updatedAt < oneDayAgo) {
-        this.log(`Alpaca symbols outdated`);
-        return null;
-      }
-
-      this.log(`Read alpaca symbols`);
-      return document ? document.symbols : null;
-    } catch (err) {
-      this.logErr(`Failed to retrieve alpaca symbols`, err);
-      throw err;
-    }
+    return this.readSymbolListIfUpToDate(this.alpacaSymbols, 'symbols', 'alpaca symbols');
   }
 
   public async updateAlpacaSymbols(symbols: string[]): Promise<void> {
-    try {
-      await this.alpacaSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
-      this.log(`Updated alpaca symbols`);
-    } catch (err) {
-      this.logErr('Failed to update alpaca symbols: ', err);
-      throw err;
-    }
+    await this.updateSymbolList(this.alpacaSymbols, 'symbols', 'alpaca symbols', symbols);
   }
 
   public async readBinanceSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    try {
-      const document = await this.binanceSymbols.findOne({});
-
-      if (document && document.updatedAt < oneDayAgo) {
-        this.log(`Binance symbols outdated`);
-        return null;
-      }
-
-      this.log(`Read binance symbols`);
-      return document ? document.symbols : null;
-    } catch (err) {
-      this.logErr(`Failed to retrieve binance symbols`, err);
-      throw err;
-    }
+    return this.readSymbolListIfUpToDate(this.binanceSymbols, 'symbols', 'binance symbols');
   }
 
   public async updateBinanceSymbols(symbols: string[]): Promise<void> {
-    try {
-      await this.binanceSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
-      this.log(`Updated binance symbols`);
-    } catch (err) {
-      this.logErr('Failed to update binance symbols: ', err);
-      throw err;
-    }
+    await this.updateSymbolList(this.binanceSymbols, 'symbols', 'binance symbols', symbols);
   }
 
   public async readBinanceRateLimit(): Promise<any> {
@@ -288,32 +240,11 @@ class Database extends Base {
   }
 
   public async readCmcTickersIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    try {
-      const document = await this.cmcTickers.findOne({});
-
-      if (document && document.updatedAt < oneDayAgo) {
-        this.log(`CMC tickers outdated`);
-        return null;
-      }
-
-      this.log(`Read CMC tickers`);
-      return document ? document.tickers : null;
-    } catch (err) {
-      this.logErr(`Failed to retrieve CMC tickers`, err);
-      throw err;
-    }
+    return this.readSymbolListIfUpToDate(this.cmcTickers, 'tickers', 'CMC tickers');
   }
 
   public async updateCmcTickers(tickers: string[]): Promise<void> {
-    try {
-      await this.cmcTickers.findOneAndUpdate({}, { tickers, updatedAt: new Date(clock.now()) }, { upsert: true });
-      this.log(`Updated CMC tickers`);
-    } catch (err) {
-      this.logErr('Failed to update CMC tickers: ', err);
-      throw err;
-    }
+    await this.updateSymbolList(this.cmcTickers, 'tickers', 'CMC tickers', tickers);
   }
 
   public async readBarFetchTime(symbol: string, timeframe: string, exchange: Exchange, feed?: AlpacaFeed): Promise<number | undefined> {
@@ -354,6 +285,35 @@ class Database extends Base {
       this.log(`Set stock split cleanup flag`);
     } catch (err) {
       this.logErr(`Failed setting stock split cleanup flag`);
+      throw err;
+    }
+  }
+
+  private async readSymbolListIfUpToDate(model: mongoose.Model<any>, listFieldName: string, listLabel: string): Promise<string[] | null> {
+    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
+
+    try {
+      const document = await model.findOne({});
+
+      if (document && document.updatedAt < oneDayAgo) {
+        this.log(`${listLabel} outdated`);
+        return null;
+      }
+
+      this.log(`Read ${listLabel}`);
+      return document ? document[listFieldName] : null;
+    } catch (err) {
+      this.logErr(`Failed to retrieve ${listLabel}`, err);
+      throw err;
+    }
+  }
+
+  private async updateSymbolList(model: mongoose.Model<any>, listFieldName: string, listLabel: string, symbols: string[]): Promise<void> {
+    try {
+      await model.findOneAndUpdate({}, { [listFieldName]: symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
+      this.log(`Updated ${listLabel}`);
+    } catch (err) {
+      this.logErr(`Failed to update ${listLabel}: `, err);
       throw err;
     }
   }

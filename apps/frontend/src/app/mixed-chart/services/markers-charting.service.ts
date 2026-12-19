@@ -116,12 +116,13 @@ export class MarkersChartingService {
     this.pivotPointMarkers = [];
     this.compactPivotPointMarkers = [];
 
-    bars.forEach((bar: Bar) => {
-      if (!bar.chart?.pivotPoint) return;
-      const marker: SeriesMarker<Time> = this.getPivotPointMarker(bar.chart.pivotPoint, bar);
-      this.pivotPointMarkers.push(marker);
-      this.compactPivotPointMarkers.push(this.getCompactMarker(bar, marker.position === 'belowBar', marker.color));
-    });
+    bars
+      .filter((bar: Bar) => bar.chart?.pivotPoint)
+      .forEach((bar: Bar) => {
+        const marker: SeriesMarker<Time> = this.getPivotPointMarker(bar.chart!.pivotPoint!, bar);
+        this.pivotPointMarkers.push(marker);
+        this.compactPivotPointMarkers.push(this.getCompactMarker(bar, marker.position === 'belowBar', marker.color));
+      });
   }
 
   private setSignalMarkers(bars: Bar[]): void {
@@ -243,10 +244,13 @@ export class MarkersChartingService {
     const linesByPrice = new Map<number, ChartSignalPriceLine>();
 
     bar.backtest.signals.forEach((backtestSignal: BacktestSignal, signalIndex: number) => {
-      const price: number = backtestSignal.price;
       const color: string = this.getSignalColor(backtestSignal.signal);
-      if (!linesByPrice.has(price)) linesByPrice.set(price, { time: getBarTime(bar), price, colors: [], signalMarkerIds: [] });
-      const line: ChartSignalPriceLine = linesByPrice.get(price)!;
+
+      if (!linesByPrice.has(backtestSignal.price)) {
+        linesByPrice.set(backtestSignal.price, { time: getBarTime(bar), price: backtestSignal.price, colors: [], signalMarkerIds: [] });
+      }
+
+      const line: ChartSignalPriceLine = linesByPrice.get(backtestSignal.price)!;
       if (!line.colors.includes(color)) line.colors.push(color);
       line.signalMarkerIds.push(this.getSignalMarkerId(barIndex, signalIndex));
     });

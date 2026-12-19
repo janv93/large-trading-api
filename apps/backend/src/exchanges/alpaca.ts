@@ -98,12 +98,12 @@ class Alpaca extends BaseExchange {
     return response.data.map((asset: any) => asset.symbol).sort();
   }
 
-  // get {top} most active stocks by volume
-  public async getMostActiveStocks(top: number): Promise<string[]> {
-    this.log(`Get ${top} most active stocks`);
+  // get {stockCount} most active stocks by volume
+  public async getMostActiveStocks(stockCount: number): Promise<string[]> {
+    this.log(`Get ${stockCount} most active stocks`);
     const storedSymbols: string[] | null = await database.readAlpacaSymbolsIfUpToDate();
-    if (storedSymbols && storedSymbols.length >= top) return storedSymbols.slice(0, top);
-    const mostActiveSymbols: string[] = await this.fetchMostActiveSymbols(top);
+    if (storedSymbols && storedSymbols.length >= stockCount) return storedSymbols.slice(0, stockCount);
+    const mostActiveSymbols: string[] = await this.fetchMostActiveSymbols(stockCount);
     await database.updateAlpacaSymbols(mostActiveSymbols);
     return mostActiveSymbols;
   }
@@ -173,9 +173,9 @@ class Alpaca extends BaseExchange {
     return { nextPageToken: response.data.next_page_token, bars };
   }
 
-  private async fetchMostActiveSymbols(top: number): Promise<string[]> {
+  private async fetchMostActiveSymbols(stockCount: number): Promise<string[]> {
     const url = `${this.baseUrls.marketDataV1}/screener/stocks/most-actives`;
-    const params = { top };
+    const params = { top: stockCount };
     this.log('GET ' + this.createUrl(url, params));
     const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
     return response.data.most_actives.map((stock: any) => stock.symbol);

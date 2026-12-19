@@ -23,8 +23,11 @@ export default class TrendLineController extends TrendLineBase {
 
     for (const candidate of state.candidateTrendLines) {
       for (const position of [TrendLinePosition.Below, TrendLinePosition.Above]) {
-        const isSlopeUpdated: boolean = this.updateSlope(bars, candidate, position);
-        if (!isSlopeUpdated || i - candidate.startIndex < minLength) continue;
+        const slope: number = this.calcSlope(bars, candidate.startIndex, i, position);
+        if (!this.isSlopeAtLeastAsExtreme(slope, this.getExtremeSlope(candidate, position), position)) continue;
+
+        this.setExtremeSlope(candidate, position, slope);
+        if (i - candidate.startIndex < minLength) continue;
 
         const trendLine: TrendLine = this.createTrendLine(bars, candidate.startIndex, i, position);
         if (this.isTrendLineAccepted(bars, trendLine, againstTrend)) this.addTrendLine(bars, state, trendLine, rightBuffer);
@@ -55,22 +58,20 @@ export default class TrendLineController extends TrendLineBase {
     state.candidateTrendLines = state.candidateTrendLines!.filter((candidate) => i - candidate.startIndex <= maxLength);
   }
 
-  private updateSlope(bars: Bar[], candidate: TrendLineStartEntry, position: TrendLinePosition): boolean {
-    const extremeSlope: number = position === TrendLinePosition.Below ? candidate.minSlopeBelow : candidate.maxSlopeAbove;
-    const slope: number = this.calcSlope(bars, candidate.startIndex, bars.length - 1, position);
-    if (!this.isSlopeAtLeastAsExtreme(slope, extremeSlope, position)) return false;
+  private getExtremeSlope(candidate: TrendLineStartEntry, position: TrendLinePosition): number {
+    return position === TrendLinePosition.Below ? candidate.minSlopeBelow : candidate.maxSlopeAbove;
+  }
 
+  private setExtremeSlope(candidate: TrendLineStartEntry, position: TrendLinePosition, slope: number): void {
     if (position === TrendLinePosition.Below) {
       candidate.minSlopeBelow = slope;
     } else {
       candidate.maxSlopeAbove = slope;
     }
-
-    return true;
   }
 
   private addTrendLine(bars: Bar[], state: TrendLineStepState, trendLine: TrendLine, rightBuffer: boolean): void {
-    if (rightBuffer && Math.round(trendLine.length * this.bufferPercentage) > 0) {
+    if (rightBuffer && this.getBufferLength(trendLine) > 0) {
       if (!this.hasPendingTrendLine(state, trendLine)) state.pendingTrendLines!.push(trendLine);
     } else {
       this.confirmTrendLine(bars, state, trendLine);
@@ -82,6 +83,6 @@ export default class TrendLineController extends TrendLineBase {
   }
 
   private hasPendingTrendLine(state: TrendLineStepState, trendLine: TrendLine): boolean {
-    return state.pendingTrendLines!.some((existing) => this.isSameTrendLine(existing, trendLine));
+    return state.pendingTrendLines!.some((existingTrendLine) => this.isSameTrendLine(existingTrendLine, trendLine));
   }
 }

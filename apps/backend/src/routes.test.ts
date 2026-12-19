@@ -1,8 +1,27 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, StrategyParams, Timeframe } from '@shared';
+import { Bar, Exchange, StrategyParamRanges, StrategyParams, Timeframe } from '@shared';
 import { EventEmitter } from 'events';
+import { StrategyState } from '@interfaces';
+import Strategy from './strategy';
+
+class TestStrategy extends Strategy {
+  public readonly defaultParams: StrategyParams = {};
+  public readonly defaultAutoParamsRanges: StrategyParamRanges = {};
+
+  constructor(private readonly onStepSetSignals: (bars: Bar[], state: StrategyState, params: StrategyParams) => void | Promise<void>) {
+    super();
+  }
+
+  public stepSetSignals(bars: Bar[], state: StrategyState, params: StrategyParams): void | Promise<void> {
+    return this.onStepSetSignals(bars, state, params);
+  }
+}
 
 let clientDisconnect: any;
+
+function createIdleStrategy(): Strategy {
+  return new TestStrategy(async (_bars: Bar[], _state: StrategyState, _params: StrategyParams): Promise<void> => undefined);
+}
 
 function loadRoutes(binance: object, alpaca: object): any {
   jest.doMock('./exchanges/binance', () => ({ __esModule: true, default: binance }));
@@ -67,7 +86,7 @@ describe('routes', () => {
 
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes(binance, {});
-    routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
+    routes.strategies.test = createIdleStrategy();
 
     await expect(runBacktest(routes, Exchange.Binance, 'BTCUSDX')).rejects.toThrow('BINANCE BTCUSDX: Invalid symbol.');
   });
@@ -76,7 +95,7 @@ describe('routes', () => {
     const alpaca = { getBars: async (): Promise<Bar[]> => [] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
+    routes.strategies.test = createIdleStrategy();
 
     await expect(runBacktest(routes, Exchange.Alpaca, 'NOTAREALSYMBOL')).rejects.toThrow('ALPACA NOTAREALSYMBOL: no bars');
   });
@@ -94,7 +113,7 @@ describe('routes', () => {
     const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
+    routes.strategies.test = createIdleStrategy();
     const abortController = new AbortController();
 
     const res: EventEmitter = createResponse(() => {
@@ -116,7 +135,7 @@ describe('routes', () => {
       abortController.abort();
     });
 
-    routes.strategies.test = { stepSetSignals };
+    routes.strategies.test = new TestStrategy(stepSetSignals);
 
     const backtest: Promise<void> = clientDisconnect.run(abortController.signal, () => runBacktest(routes, Exchange.Alpaca, 'AAPL'));
     await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
@@ -128,7 +147,7 @@ describe('routes', () => {
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     const stepSetSignals = jest.fn((_bars: Bar[], _state: any, _params: StrategyParams): void => undefined);
-    routes.strategies.test = { stepSetSignals };
+    routes.strategies.test = new TestStrategy(stepSetSignals);
     const res: EventEmitter = createResponse(() => true);
 
     await runBacktest(routes, Exchange.Alpaca, 'AAPL', res, { size: 7 });
@@ -139,7 +158,7 @@ describe('routes', () => {
     const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
+    routes.strategies.test = createIdleStrategy();
     routes.strategyModulePaths.test = 'test-strategy.js';
     const run = jest.spyOn(routes.live, 'run').mockResolvedValue(undefined);
     const res: EventEmitter = createResponse(() => true);

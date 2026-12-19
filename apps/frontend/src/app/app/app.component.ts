@@ -26,8 +26,8 @@ export class AppComponent {
   public readonly totalPages = computed(() => Math.ceil(this.tickers().length / this.pageSize));
 
   public readonly pagedTickers = computed(() => {
-    const start: number = this.currentPage() * this.pageSize;
-    return this.tickers().slice(start, start + this.pageSize);
+    const startIndex: number = this.currentPage() * this.pageSize;
+    return this.tickers().slice(startIndex, startIndex + this.pageSize);
   });
 
   protected readonly getTickerKey = getTickerKey;

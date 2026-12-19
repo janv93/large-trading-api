@@ -29,14 +29,13 @@ async function setDisplayOptions(displayOptions) {
 
 function getTrendLineHoverPoint() {
   const chartComponent = getComponent('mixed-chart');
-  const markersCharting = chartComponent.markersCharting;
-  const trendLines = markersCharting.trendLinesPrimitive.paneView.paneRenderer.lines;
+  const trendLines = chartComponent.markersCharting.trendLinesPrimitive.paneView.paneRenderer.lines;
   const longestTrendLinesFirst = [...trendLines].sort((a, b) => getLineLength(b) - getLineLength(a));
 
   const hoverPoint = longestTrendLinesFirst
     .flatMap((trendLine) => [0.5, 0.4, 0.6, 0.3, 0.7].map((lineFraction) => getPointOnLine(trendLine, lineFraction)))
     .filter((point) => trendLines.filter((trendLine) => getPointToLineDistance(point, trendLine) <= 15).length === 1)
-    .find((point) => !markersCharting.isOnSignalMarker(point));
+    .find((point) => !chartComponent.markersCharting.isOnSignalMarker(point));
 
   if (!hoverPoint) throw new Error('No trend line can be hovered without other trend lines or signals nearby');
   return getPagePoint(chartComponent, hoverPoint.x, hoverPoint.y);
@@ -76,10 +75,9 @@ async function getTradeHoverPoint(chartIndex, visibleBarCount) {
 
 function getFittingTrades(chartComponent, visibleBarCount) {
   const bars = chartComponent.bars();
-  const signalMarkers = chartComponent.markersCharting.signalMarkers;
-  const markerBarIndices = signalMarkers.map((marker) => getMarkerBarIndex(marker.id));
+  const markerBarIndices = chartComponent.markersCharting.signalMarkers.map((marker) => getMarkerBarIndex(marker.id));
 
-  return signalMarkers
+  return chartComponent.markersCharting.signalMarkers
     .filter((marker) => marker.exitSignalMarkerIds.length)
     .map((entryMarker) => getTrade(entryMarker, bars, visibleBarCount, markerBarIndices))
     .filter((trade) => trade.exitBarIndex - trade.entryBarIndex >= visibleBarCount * 0.15)

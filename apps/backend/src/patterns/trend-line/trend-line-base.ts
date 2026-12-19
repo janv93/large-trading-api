@@ -3,7 +3,7 @@ import { TrendLinesFromPivotPointsStepState, TrendLineStepState } from '@interfa
 import Base from '../../base';
 
 export default abstract class TrendLineBase extends Base {
-  protected readonly bufferPercentage = 0.2;
+  private readonly bufferPercentage = 0.2;
   private readonly breakthroughMaxLengthFactor = 1;
 
   public stepTrendLineBreakthroughs(
@@ -23,7 +23,7 @@ export default abstract class TrendLineBase extends Base {
     });
 
     for (const trendLine of state.confirmedTrendLines) {
-      const buffer: number = rightBuffer ? Math.round(trendLine.length * this.bufferPercentage) : 0;
+      const buffer: number = rightBuffer ? this.getBufferLength(trendLine) : 0;
       const rangeStart: number = trendLine.endIndex + 1 + buffer;
 
       if (i < rangeStart) continue;
@@ -97,7 +97,7 @@ export default abstract class TrendLineBase extends Base {
   }
 
   protected isRightBufferCleared(bars: Bar[], trendLine: TrendLine, lastIndex: number): boolean {
-    const bufferEnd: number = trendLine.endIndex + Math.round(trendLine.length * this.bufferPercentage);
+    const bufferEnd: number = trendLine.endIndex + this.getBufferLength(trendLine);
 
     for (let index = trendLine.endIndex + 1; index <= Math.min(lastIndex, bufferEnd); index++) {
       if (this.isPriceCrossingTrendLine(bars, trendLine, index)) return false;
@@ -107,13 +107,14 @@ export default abstract class TrendLineBase extends Base {
   }
 
   protected isRightBufferCompleted(bars: Bar[], trendLine: TrendLine): boolean {
-    const bufferEnd: number = trendLine.endIndex + Math.round(trendLine.length * this.bufferPercentage);
+    const bufferEnd: number = trendLine.endIndex + this.getBufferLength(trendLine);
     return bars.length - 2 >= bufferEnd;
   }
 
   protected removeTrendLine(bars: Bar[], trendLine: TrendLine): void {
     const chart = bars[trendLine.startIndex]?.chart;
-    if (chart?.trendLines) chart.trendLines = chart.trendLines.filter((existing) => !this.isSameTrendLine(existing, trendLine));
+    if (chart?.trendLines)
+      chart.trendLines = chart.trendLines.filter((existingTrendLine) => !this.isSameTrendLine(existingTrendLine, trendLine));
   }
 
   protected updatePendingTrendLines(bars: Bar[], state: TrendLineStepState | TrendLinesFromPivotPointsStepState, lastIndex: number): void {
@@ -128,8 +129,12 @@ export default abstract class TrendLineBase extends Base {
     });
   }
 
-  protected isSameTrendLine(first: TrendLine, second: TrendLine): boolean {
-    return this.isSameCurrentBarTrendLine(first, second) && first.endIndex === second.endIndex;
+  protected isSameTrendLine(firstTrendLine: TrendLine, secondTrendLine: TrendLine): boolean {
+    return this.isSameCurrentBarTrendLine(firstTrendLine, secondTrendLine) && firstTrendLine.endIndex === secondTrendLine.endIndex;
+  }
+
+  protected getBufferLength(trendLine: TrendLine): number {
+    return Math.round(trendLine.length * this.bufferPercentage);
   }
 
   private getPrice(bar: Bar, position: TrendLinePosition): number {
@@ -137,19 +142,19 @@ export default abstract class TrendLineBase extends Base {
   }
 
   private hasConfirmedTrendLine(state: TrendLineStepState | TrendLinesFromPivotPointsStepState, trendLine: TrendLine): boolean {
-    return state.confirmedTrendLines!.some((existing) => this.isSameTrendLine(existing, trendLine));
+    return state.confirmedTrendLines!.some((existingTrendLine) => this.isSameTrendLine(existingTrendLine, trendLine));
   }
 
   private hasTrendLineBreakthrough(bar: Bar, trendLine: TrendLine): boolean {
-    return bar.chart!.trendLineBreakthroughs!.some((existing) => this.isSameTrendLine(existing, trendLine));
+    return bar.chart!.trendLineBreakthroughs!.some((existingTrendLine) => this.isSameTrendLine(existingTrendLine, trendLine));
   }
 
-  private isSameCurrentBarTrendLine(first: TrendLine, second: TrendLine): boolean {
-    return first.startIndex === second.startIndex && first.position === second.position;
+  private isSameCurrentBarTrendLine(firstTrendLine: TrendLine, secondTrendLine: TrendLine): boolean {
+    return firstTrendLine.startIndex === secondTrendLine.startIndex && firstTrendLine.position === secondTrendLine.position;
   }
 
   private isLeftBufferUninterrupted(bars: Bar[], trendLine: TrendLine): boolean {
-    const buffer: number = Math.round(trendLine.length * this.bufferPercentage);
+    const buffer: number = this.getBufferLength(trendLine);
     if (trendLine.startIndex < buffer) return false;
 
     for (let index = trendLine.startIndex - buffer; index < trendLine.startIndex; index++) {

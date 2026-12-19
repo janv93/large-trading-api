@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { Bar, StrategyParams } from '@shared';
-import { AutoParamsBenchmark, StrategyState } from '@interfaces';
+import { AutoParamsBenchmark } from '@interfaces';
 import Backtester from '../backtester/backtester';
 import Strategy from '../../strategy';
 import { calcScore } from '@utils';
@@ -38,24 +38,8 @@ async function evaluateCombo(combo: StrategyParams): Promise<void> {
   resetBars();
 
   for (const currentTicker of tickers) {
-    const signalState: StrategyState = {};
-    const signalWindow: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
-
-    for (let i = 0; i < currentTicker.length; i++) {
-      signalWindow.push(currentTicker[i]);
-      await strategyInstance.stepSetSignals(signalWindow, signalState, combo);
-      reportProgress();
-    }
-
-    const backtesterState: any = {};
-    const backtesterWindow: Bar[] = [];
-
-    for (let i = 0; i < currentTicker.length; i++) {
-      backtesterWindow.push(currentTicker[i]);
-      backtester.stepCalcBacktestPerformance(backtesterWindow, backtesterState, commission);
-      reportProgress();
-    }
-
+    await strategyInstance.setSignals(currentTicker, combo, reportProgress);
+    await backtester.calcBacktestPerformance(currentTicker, commission, reportProgress);
     peakMemory = Math.max(peakMemory, getWorkerMemory());
   }
 

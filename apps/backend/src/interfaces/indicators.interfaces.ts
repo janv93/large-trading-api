@@ -14,3 +14,8 @@ export interface RsiDivergenceStrengths {
   regular?: number;
   hidden?: number;
 }
+
+export interface RsiAverages {
+  avgGain: number;
+  avgLoss: number;
+}

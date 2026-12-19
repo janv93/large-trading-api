@@ -63,18 +63,18 @@ class Logger {
   public logProgress(percent: number, caller: string): void {
     if (this.passesLogLevelCheck(caller)) {
       // progress bar with 20 segments, each segment represents 5%
-      const filled: number = Math.min(20, Math.floor(percent / 5));
-      const bar: string = '█'.repeat(filled) + '░'.repeat(20 - filled);
-      const rounded: number = Math.round(percent);
+      const filledSegmentCount: number = Math.min(20, Math.floor(percent / 5));
+      const bar: string = '█'.repeat(filledSegmentCount) + '░'.repeat(20 - filledSegmentCount);
+      const roundedPercent: number = Math.round(percent);
 
       if (percent >= 100) {
         process.stdout.write(`\x1b[2K\r\x1b[?25h`);
         this.progressActive = false;
         this.lastLoggedPercent = -1;
-      } else if (rounded !== this.lastLoggedPercent) {
+      } else if (roundedPercent !== this.lastLoggedPercent) {
         this.progressActive = true;
-        this.lastLoggedPercent = rounded;
-        process.stdout.write(`\x1b[?25l\x1b[?7l\x1b[2K\r${this.getParentLog(caller)} ${bar} ${rounded}%\x1b[?7h`);
+        this.lastLoggedPercent = roundedPercent;
+        process.stdout.write(`\x1b[?25l\x1b[?7l\x1b[2K\r${this.getParentLog(caller)} ${bar} ${roundedPercent}%\x1b[?7h`);
       }
     }
   }
@@ -129,9 +129,7 @@ class Logger {
   }
 
   private passesLogLevelCheck(caller: string): boolean {
-    if (this.logLevel === LogLevel.NoDb) {
-      return caller !== 'Database';
-    } else return true;
+    return this.logLevel !== LogLevel.NoDb || caller !== 'Database';
   }
 }
 

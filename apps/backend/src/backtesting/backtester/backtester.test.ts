@@ -22,19 +22,21 @@ describe('Backtester', () => {
     return state;
   };
 
-  it('should calculate profit correctly without commission', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
+  const baseBar = {
+    symbol: 'BTCUSDT',
+    timeframe: Timeframe._1Day,
+    exchange: Exchange.Binance,
+    times: { open: 0 },
+    volume: 0,
+    fundingRate: 0,
+  };
 
-    const basePrices = { open: 1, high: 0, low: 1, close: 0 };
+  const hourlyBaseBar = { symbol: 'BTCUSDT', timeframe: Timeframe._1Hour, exchange: Exchange.Binance, volume: 0, fundingRate: 0 };
 
-    const bars: Bar[] = [
+  const createProfitTestBars = (): Bar[] => {
+    const basePrices = { open: 1, high: 0, low: 1 };
+
+    return [
       {
         ...baseBar,
         prices: { ...basePrices, close: 100 },
@@ -123,9 +125,13 @@ describe('Backtester', () => {
         backtest: { signals: [] },
       },
     ];
+  };
+
+  it('should calculate profit correctly without commission', () => {
+    const bars: Bar[] = createProfitTestBars();
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest);
+    const backtests: BacktestData[] = bars.map((bar) => bar.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0);
     expect(backtests[1].profitWithCosts).toBe(1);
@@ -147,109 +153,10 @@ describe('Backtester', () => {
   });
 
   it('should calculate profit correctly with commission', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
-    const basePrices = { open: 1, high: 0, low: 1 };
-
-    const bars: Bar[] = [
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 1 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.ExitAll, price: 200, size: 1 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 1 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 300 },
-        backtest: {
-          signals: [
-            { signal: Signal.ExitAll, price: 300 },
-            { signal: Signal.Buy, price: 300, size: 1 },
-          ],
-        },
-      },
-      {
-        // 4
-        ...baseBar,
-        prices: { ...basePrices, close: 450 },
-        backtest: {
-          signals: [
-            { signal: Signal.ExitAll, price: 450 },
-            { signal: Signal.Sell, price: 450, size: 1 },
-          ],
-        },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 900 },
-        backtest: { signals: [{ signal: Signal.ExitAll, price: 900 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 10 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 200, size: 10 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.ExitAll, price: 100 }] },
-      },
-      {
-        // 9
-        ...baseBar,
-        prices: { ...basePrices, close: 100 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 100, size: 2 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.Buy, price: 200, size: 2 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 400 },
-        backtest: { signals: [] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 400 },
-        backtest: { signals: [{ signal: Signal.Sell, price: 400, size: 2 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 200 },
-        backtest: { signals: [{ signal: Signal.ExitAll, price: 200 }] },
-      },
-      {
-        ...baseBar,
-        prices: { ...basePrices, close: 100 },
-        backtest: { signals: [] },
-      },
-    ];
+    const bars: Bar[] = createProfitTestBars();
 
     runStep(bars, 0.001);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest);
+    const backtests: BacktestData[] = bars.map((bar) => bar.backtest);
 
     expect(backtests[0].profitWithCosts).toBeCloseTo(-0.001);
     expect(backtests[1].profitWithCosts).toBeCloseTo(0.997);
@@ -277,15 +184,6 @@ describe('Backtester', () => {
   });
 
   it('should calculate profit correctly in case of liquidation', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     const basePrices = { open: 0 };
 
     const bars: Bar[] = [
@@ -317,7 +215,7 @@ describe('Backtester', () => {
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest);
+    const backtests: BacktestData[] = bars.map((bar) => bar.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0);
     expect(backtests[1].profitWithCosts).toBe(-0.5);
@@ -327,15 +225,6 @@ describe('Backtester', () => {
   });
 
   it('should calculate profit correctly in case of shrinking short position', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     const basePrices = { open: 0, high: 0, low: 0 };
 
     const bars: Bar[] = [
@@ -357,7 +246,7 @@ describe('Backtester', () => {
     ];
 
     runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest);
+    const backtests: BacktestData[] = bars.map((bar) => bar.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0);
     expect(backtests[1].profitWithCosts).toBe(-0.2);
@@ -365,15 +254,6 @@ describe('Backtester', () => {
   });
 
   describe('should calculate profit correctly in case of tp/sl', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     it('long sl', () => {
       const barsBuySl: Bar[] = [
         {
@@ -401,7 +281,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsBuySl, 0);
-      const backtestsBuySl: BacktestData[] = barsBuySl.map((k) => k.backtest);
+      const backtestsBuySl: BacktestData[] = barsBuySl.map((bar) => bar.backtest);
 
       expect(backtestsBuySl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsBuySl[1].profitWithCosts).toBeCloseTo(0.1);
@@ -437,7 +317,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsBuyTp, 0);
-      const backtestsBuyTp: BacktestData[] = barsBuyTp.map((k) => k.backtest);
+      const backtestsBuyTp: BacktestData[] = barsBuyTp.map((bar) => bar.backtest);
 
       expect(backtestsBuyTp[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsBuyTp[1].profitWithCosts).toBeCloseTo(0.1);
@@ -473,7 +353,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsSellSl, 0);
-      const backtestsSellSl: BacktestData[] = barsSellSl.map((k) => k.backtest);
+      const backtestsSellSl: BacktestData[] = barsSellSl.map((bar) => bar.backtest);
 
       expect(backtestsSellSl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsSellSl[1].profitWithCosts).toBeCloseTo(-0.1);
@@ -509,7 +389,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsSellTp, 0);
-      const backtestsSellTp: BacktestData[] = barsSellTp.map((k) => k.backtest);
+      const backtestsSellTp: BacktestData[] = barsSellTp.map((bar) => bar.backtest);
 
       expect(backtestsSellTp[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsSellTp[1].profitWithCosts).toBeCloseTo(0.1);
@@ -520,15 +400,6 @@ describe('Backtester', () => {
   });
 
   describe('should calculate profit correctly with trailing stop loss', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     it('long', () => {
       const barsLongTsl: Bar[] = [
         {
@@ -554,7 +425,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsLongTsl, 0);
-      const backtestsLongTsl: BacktestData[] = barsLongTsl.map((k) => k.backtest);
+      const backtestsLongTsl: BacktestData[] = barsLongTsl.map((bar) => bar.backtest);
 
       expect(backtestsLongTsl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsLongTsl[1].profitWithCosts).toBeCloseTo(0.2);
@@ -588,7 +459,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsShortTsl, 0);
-      const backtestsShortTsl: BacktestData[] = barsShortTsl.map((k) => k.backtest);
+      const backtestsShortTsl: BacktestData[] = barsShortTsl.map((bar) => bar.backtest);
 
       expect(backtestsShortTsl[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsShortTsl[1].profitWithCosts).toBeCloseTo(0.1);
@@ -599,15 +470,6 @@ describe('Backtester', () => {
   });
 
   describe('should calculate profit correctly with trailing stop loss and percentOfProfit', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     it('long triggered by percentOfProfit', () => {
       // long triggered by percentOfProfit
       const barsLongTslWithPercentOfProfit: Bar[] = [
@@ -636,7 +498,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsLongTslWithPercentOfProfit, 0);
-      const backtestsLongTslPercentOfProfit: BacktestData[] = barsLongTslWithPercentOfProfit.map((k) => k.backtest);
+      const backtestsLongTslPercentOfProfit: BacktestData[] = barsLongTslWithPercentOfProfit.map((bar) => bar.backtest);
 
       expect(backtestsLongTslPercentOfProfit[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsLongTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.5);
@@ -678,7 +540,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsShortTslWithPercentOfProfit, 0);
-      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((k) => k.backtest);
+      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((bar) => bar.backtest);
 
       expect(backtestsShortTslPercentOfProfit[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsShortTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.15);
@@ -710,7 +572,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsShortTslWithPercentOfProfit, 0);
-      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((k) => k.backtest);
+      const backtestsShortTslPercentOfProfit: BacktestData[] = barsShortTslWithPercentOfProfit.map((bar) => bar.backtest);
 
       expect(backtestsShortTslPercentOfProfit[1].profitWithCosts).toBeCloseTo(0.5);
       expect(backtestsShortTslPercentOfProfit[2].profitWithCosts).toBeCloseTo(0.4);
@@ -740,7 +602,7 @@ describe('Backtester', () => {
       ];
 
       runStep(barsLongTslStopLossTriggersFirst, 0);
-      const backtestsLongStopLossTriggersFirst: BacktestData[] = barsLongTslStopLossTriggersFirst.map((k) => k.backtest);
+      const backtestsLongStopLossTriggersFirst: BacktestData[] = barsLongTslStopLossTriggersFirst.map((bar) => bar.backtest);
 
       expect(backtestsLongStopLossTriggersFirst[0].profitWithCosts).toBeCloseTo(0);
       expect(backtestsLongStopLossTriggersFirst[1].profitWithCosts).toBeCloseTo(0.01);
@@ -750,15 +612,6 @@ describe('Backtester', () => {
   });
 
   describe('should scale tp/sl by volatility when asVolatilityFactor is true', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     // bars 0–1 establish ATR=20 on price=100 → volatility=0.2 at end of bar 1.
     // The Buy signal on bar 2 uses tp/sl factors of 1, so effective tp=0.2 and sl=0.2,
     // giving tpPrice=120 and slPrice=80.
@@ -800,7 +653,7 @@ describe('Backtester', () => {
       ];
 
       runStep(bars, 0);
-      const backtests: BacktestData[] = bars.map((k) => k.backtest);
+      const backtests: BacktestData[] = bars.map((bar) => bar.backtest);
 
       expect(backtests[2].profitWithCosts).toBeCloseTo(0);
       expect(backtests[3].profitWithCosts).toBeCloseTo(0.2);
@@ -842,7 +695,7 @@ describe('Backtester', () => {
       ];
 
       runStep(bars, 0);
-      const backtests: BacktestData[] = bars.map((k) => k.backtest);
+      const backtests: BacktestData[] = bars.map((bar) => bar.backtest);
 
       expect(backtests[2].profitWithCosts).toBeCloseTo(0);
       expect(backtests[3].profitWithCosts).toBeCloseTo(-0.2);
@@ -851,15 +704,6 @@ describe('Backtester', () => {
   });
 
   describe('should calculate profit correctly when a bar opens beyond the stop loss or take profit', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     it.each([
       {
         name: 'long sl',
@@ -996,15 +840,6 @@ describe('Backtester', () => {
   });
 
   describe('should calculate profit correctly when a bar closes beyond the stop loss or liquidation price', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     it('long trailing sl raised beyond the close exits in the same bar at the stop loss price', () => {
       const bars: Bar[] = [
         {
@@ -1087,15 +922,6 @@ describe('Backtester', () => {
   });
 
   describe('should exit a short at the stop loss or the liquidation price, whichever the price reaches first', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     it.each([
       { name: 'beyond the liquidation price is never reached', stopLoss: 1.2, exitSignal: Signal.Liquidation, price: 200, profit: -3 },
       { name: 'before the liquidation price exits first', stopLoss: 0.1, exitSignal: Signal.StopLoss, price: 110, profit: -0.3 },
@@ -1139,15 +965,6 @@ describe('Backtester', () => {
   });
 
   describe('should pick between an exit signal and a triggered exit in the same bar', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     it.each([
       {
         name: 'long sl wins over an exit signal priced beyond the stop loss',
@@ -1232,15 +1049,6 @@ describe('Backtester', () => {
   });
 
   it('exits the referenced position when an entry signal with size 0 comes before it in the same bar', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     const bars: Bar[] = [
       {
         ...baseBar,
@@ -1289,15 +1097,6 @@ describe('Backtester', () => {
   });
 
   it('should exit only the targeted position when using Signal.Exit', () => {
-    const baseBar = {
-      symbol: 'BTCUSDT',
-      timeframe: Timeframe._1Day,
-      exchange: Exchange.Binance,
-      times: { open: 0 },
-      volume: 0,
-      fundingRate: 0,
-    };
-
     const basePrices = { open: 1, high: 0, low: 1 };
 
     const bars: Bar[] = [
@@ -1328,7 +1127,7 @@ describe('Backtester', () => {
     ];
 
     const state: BacktesterState = runStep(bars, 0);
-    const backtests: BacktestData[] = bars.map((k) => k.backtest);
+    const backtests: BacktestData[] = bars.map((bar) => bar.backtest);
 
     expect(backtests[0].profitWithCosts).toBe(0); // A just entered
     expect(backtests[1].profitWithCosts).toBe(1); // A unrealised: 100→200 (+100%)
@@ -1427,11 +1226,9 @@ describe('Backtester', () => {
   });
 
   it('charges the funding of a bar in the next bar to the positions active at its start on their value at its open', () => {
-    const baseBar = { symbol: 'BTCUSDT', timeframe: Timeframe._1Hour, exchange: Exchange.Binance, volume: 0, fundingRate: 0 };
-
     const bars: Bar[] = [
       {
-        ...baseBar,
+        ...hourlyBaseBar,
         times: { open: 0 },
         prices: { open: 100, high: 100, low: 100, close: 100 },
         backtest: {
@@ -1442,7 +1239,7 @@ describe('Backtester', () => {
         },
       },
       {
-        ...baseBar,
+        ...hourlyBaseBar,
         times: { open: 1 },
         fundingRate: 0.01,
         prices: { open: 110, high: 110, low: 110, close: 110 },
@@ -1454,14 +1251,14 @@ describe('Backtester', () => {
         },
       },
       {
-        ...baseBar,
+        ...hourlyBaseBar,
         times: { open: 2 },
         fundingRate: 0.001,
         prices: { open: 120, high: 120, low: 120, close: 120 },
         backtest: { signals: [] },
       },
       {
-        ...baseBar,
+        ...hourlyBaseBar,
         times: { open: 3 },
         fundingRate: 0.1,
         prices: { open: 130, high: 130, low: 130, close: 130 },
@@ -1480,10 +1277,8 @@ describe('Backtester', () => {
   });
 
   it('charges the funding of a bar that ran tick by tick once in the next bar to the positions active at its start', () => {
-    const baseBar = { symbol: 'BTCUSDT', timeframe: Timeframe._1Hour, exchange: Exchange.Binance, volume: 0, fundingRate: 0 };
-
-    const first: Bar = {
-      ...baseBar,
+    const firstBar: Bar = {
+      ...hourlyBaseBar,
       times: { open: 0 },
       prices: { open: 100, high: 100, low: 100, close: 100 },
       backtest: {
@@ -1494,15 +1289,15 @@ describe('Backtester', () => {
       },
     };
 
-    const second: Bar = {
-      ...baseBar,
+    const secondBar: Bar = {
+      ...hourlyBaseBar,
       times: { open: 1 },
       prices: { open: 110, high: 110, low: 110, close: 110 },
       backtest: { signals: [] },
     };
 
-    const third: Bar = {
-      ...baseBar,
+    const thirdBar: Bar = {
+      ...hourlyBaseBar,
       times: { open: 2 },
       prices: { open: 107, high: 107, low: 107, close: 107 },
       backtest: { signals: [] },
@@ -1510,25 +1305,25 @@ describe('Backtester', () => {
 
     const state: BacktesterState = {};
 
-    backtester.stepCalcBacktestPerformance([first], state, 0);
-    backtester.stepCalcBacktestPerformance([first, second], state, 0);
-    second.prices = { open: 105, high: 105, low: 105, close: 105 };
+    backtester.stepCalcBacktestPerformance([firstBar], state, 0);
+    backtester.stepCalcBacktestPerformance([firstBar, secondBar], state, 0);
+    secondBar.prices = { open: 105, high: 105, low: 105, close: 105 };
 
-    second.backtest.signals.push(
+    secondBar.backtest.signals.push(
       { signal: Signal.Exit, price: 105, entrySignalReferences: [{ barIndex: 0, signalIndex: 0 }] },
       { signal: Signal.Buy, price: 105, size: 1 },
     );
 
-    backtester.stepCalcBacktestPerformance([first, second], state, 0);
-    second.prices = { open: 106, high: 106, low: 106, close: 106 };
-    backtester.stepCalcBacktestPerformance([first, second], state, 0);
-    second.prices = { open: 110, high: 110, low: 105, close: 106 };
-    second.fundingRate = 0.01;
-    backtester.stepCalcBacktestPerformance([first, second, third], state, 0);
-    third.prices = { open: 108, high: 108, low: 108, close: 108 };
-    backtester.stepCalcBacktestPerformance([first, second, third], state, 0);
+    backtester.stepCalcBacktestPerformance([firstBar, secondBar], state, 0);
+    secondBar.prices = { open: 106, high: 106, low: 106, close: 106 };
+    backtester.stepCalcBacktestPerformance([firstBar, secondBar], state, 0);
+    secondBar.prices = { open: 110, high: 110, low: 105, close: 106 };
+    secondBar.fundingRate = 0.01;
+    backtester.stepCalcBacktestPerformance([firstBar, secondBar, thirdBar], state, 0);
+    thirdBar.prices = { open: 108, high: 108, low: 108, close: 108 };
+    backtester.stepCalcBacktestPerformance([firstBar, secondBar, thirdBar], state, 0);
 
-    expect(second.backtest.profitWithoutCosts! - second.backtest.profitWithCosts!).toBe(0);
-    expect(third.backtest.profitWithoutCosts! - third.backtest.profitWithCosts!).toBeCloseTo(0.01 * 3 * 1.1, 10);
+    expect(secondBar.backtest.profitWithoutCosts! - secondBar.backtest.profitWithCosts!).toBe(0);
+    expect(thirdBar.backtest.profitWithoutCosts! - thirdBar.backtest.profitWithCosts!).toBeCloseTo(0.01 * 3 * 1.1, 10);
   });
 });

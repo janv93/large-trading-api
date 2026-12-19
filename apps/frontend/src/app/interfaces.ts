@@ -108,7 +108,7 @@ export interface ChartRenderedLine {
   y1: number;
   x2: number;
   y2: number;
-  highlighted: boolean;
+  isHighlighted: boolean;
 }
 
 export interface ChartBacktestStats {

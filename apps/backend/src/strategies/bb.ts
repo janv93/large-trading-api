@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import { BollingerBand } from '@interfaces';
 import { createSignal } from '@utils';
 import Strategy from '../strategy';
@@ -18,11 +18,10 @@ export default class Bb extends Strategy {
     const threshold = 0.003;
     const takeProfit = threshold * 4;
     const stopLoss = threshold * 1;
-    const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
 
     if (closePrice < bb.lower - bb.lower * threshold) {
-      signals.push(
+      bar.backtest.signals.push(
         createSignal({
           uniqueIdentifier: { period: params.period, band: BollingerBand.Lower },
           signal: Signal.Buy,
@@ -32,7 +31,7 @@ export default class Bb extends Strategy {
         }),
       );
     } else if (closePrice > bb.upper + bb.upper * threshold) {
-      signals.push(
+      bar.backtest.signals.push(
         createSignal({
           uniqueIdentifier: { period: params.period, band: BollingerBand.Upper },
           signal: Signal.Sell,

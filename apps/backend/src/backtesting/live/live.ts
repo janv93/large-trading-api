@@ -110,9 +110,9 @@ export default class Live extends Base {
   private async publishPriceTicksUntilStopped(
     workersByBar: Map<Bar, Worker>,
     busyWorkers: Set<Worker>,
-    stopped: AbortSignal,
+    stopSignal: AbortSignal,
   ): Promise<void> {
-    while (!stopped.aborted) {
+    while (!stopSignal.aborted) {
       await this.publishPriceTicks(workersByBar, busyWorkers);
       await sleep(this.pollingIntervalMs);
     }

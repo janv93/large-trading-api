@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 import { stepRsi } from '../patterns/indicators/rsi';
 
@@ -15,35 +15,18 @@ export default class Rsi extends Strategy {
 
     const rsiThresholdHigh = 60;
     const rsiThresholdLow = 40;
-    const signals: BacktestSignal[] = bar.backtest.signals;
-    const closePrice: number = bar.prices.close;
 
-    if (state.lastSignal === Signal.Buy) {
-      if (rsiValue > rsiThresholdHigh) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
-        state.lastSignal = Signal.Sell;
-        state.barDone = true;
-      }
-    } else if (state.lastSignal === Signal.Sell) {
-      if (rsiValue < rsiThresholdLow) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
-        state.lastSignal = Signal.Buy;
-        state.barDone = true;
-      }
-    } else {
-      if (rsiValue > rsiThresholdHigh) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
-        state.lastSignal = Signal.Sell;
-        state.barDone = true;
-      } else if (rsiValue < rsiThresholdLow) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
-        state.lastSignal = Signal.Buy;
-        state.barDone = true;
-      }
+    if (state.lastSignal !== Signal.Sell && rsiValue > rsiThresholdHigh) {
+      this.reversePosition(bar, state, Signal.Sell);
+    } else if (state.lastSignal !== Signal.Buy && rsiValue < rsiThresholdLow) {
+      this.reversePosition(bar, state, Signal.Buy);
     }
+  }
+
+  private reversePosition(bar: Bar, state: any, signal: Signal.Buy | Signal.Sell): void {
+    bar.backtest.signals.push({ signal: Signal.ExitAll, price: bar.prices.close });
+    bar.backtest.signals.push({ signal, size: 1, price: bar.prices.close });
+    state.lastSignal = signal;
+    state.barDone = true;
   }
 }

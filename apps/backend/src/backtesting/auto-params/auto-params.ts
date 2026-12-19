@@ -1,13 +1,11 @@
 import { Bar, StrategyParamRanges, StrategyParams } from '@shared';
-import { AutoParamsParamRange, AutoParamsWorkerResult, AutoParamsBenchmark, StrategyState } from '@interfaces';
+import { AutoParamsParamRange, AutoParamsWorkerResult, AutoParamsBenchmark } from '@interfaces';
 import { ChildProcess, fork } from 'child_process';
-import deepmerge from 'deepmerge';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import Base from '../../base';
 import clientDisconnect from '../../client-disconnect';
-import Strategy from '../../strategy';
 import { countBars } from '@utils';
 
 export default class AutoParams extends Base {
@@ -15,35 +13,33 @@ export default class AutoParams extends Base {
   private readonly workerHeapHeadroom = 1.5;
   private readonly floatingPointTolerance = 1e-9;
 
-  /** every combo walks all bars twice, once for the signals and once for the backtest, plus a final signal pass with the best params */
+  /** every combo walks all bars twice, once for the signals and once for the backtest */
   public countSteps(tickers: Bar[][], autoParamsRanges: StrategyParamRanges): number {
     const combos: number = this.countCombinations(this.buildRanges(autoParamsRanges));
-    return (combos * 2 + 1) * countBars(tickers);
+    return combos * 2 * countBars(tickers);
   }
 
-  public async handleStrategy(
+  public async getBestParams(
     tickers: Bar[][],
     autoParamsRanges: StrategyParamRanges,
-    strategy: Strategy,
     strategyModulePath: string,
     commission: number,
     onProgress: (steps: number) => void,
-  ): Promise<Bar[][]> {
+  ): Promise<StrategyParams> {
     const ranges: AutoParamsParamRange[] = this.buildRanges(autoParamsRanges);
     const benchmarks: AutoParamsBenchmark[] = await this.runWithWorkers(tickers, ranges, strategyModulePath, commission, onProgress);
 
-    const bestBenchmark: AutoParamsBenchmark = benchmarks.reduce((best: AutoParamsBenchmark, benchmark: AutoParamsBenchmark) =>
-      benchmark.score > best.score ? benchmark : best,
+    const bestBenchmark: AutoParamsBenchmark = benchmarks.reduce((leadingBenchmark: AutoParamsBenchmark, benchmark: AutoParamsBenchmark) =>
+      benchmark.score > leadingBenchmark.score ? benchmark : leadingBenchmark,
     );
 
-    const bestTickers: Bar[][] = await this.runStrategy(tickers, bestBenchmark.params, strategy, onProgress);
     this.logTopBenchmarks(benchmarks);
-    return bestTickers;
+    return bestBenchmark.params;
   }
 
   private logTopBenchmarks(benchmarks: AutoParamsBenchmark[]): void {
     const topBenchmarks: AutoParamsBenchmark[] = [...benchmarks]
-      .sort((left: AutoParamsBenchmark, right: AutoParamsBenchmark) => left.score - right.score)
+      .sort((leftBenchmark: AutoParamsBenchmark, rightBenchmark: AutoParamsBenchmark) => leftBenchmark.score - rightBenchmark.score)
       .slice(-10);
 
     this.log();
@@ -82,16 +78,13 @@ export default class AutoParams extends Base {
     onProgress: (steps: number) => void,
   ): Promise<AutoParamsBenchmark[]> {
     const combinations = this.generateCombinations(ranges);
-    const firstCombo = combinations.next();
-    if (firstCombo.done) return [];
-
     const workerMemoryBudget: number = os.freemem() * 0.85;
     const probeWorker: ChildProcess = this.startWorker(workerArgs, process.execArgv);
     let probe: AutoParamsWorkerResult;
 
     try {
       // Probe a single worker to measure its real memory — every worker loads the same bars.
-      probe = await this.evaluateCombo(probeWorker, firstCombo.value, onProgress);
+      probe = await this.evaluateCombo(probeWorker, combinations.next().value, onProgress);
     } finally {
       probeWorker.kill();
     }
@@ -231,35 +224,5 @@ export default class AutoParams extends Base {
 
       if (carry) break;
     }
-  }
-
-  private async runStrategy(
-    tickers: Bar[][],
-    params: StrategyParams,
-    strategy: Strategy,
-    onProgress: (steps: number) => void,
-  ): Promise<Bar[][]> {
-    const clonedTickers: Bar[][] = deepmerge([], tickers);
-    const result: Bar[][] = [];
-
-    for (const currentTicker of clonedTickers) {
-      currentTicker.forEach((bar: Bar) => {
-        bar.backtest = { signals: [] };
-      });
-
-      const signalState: StrategyState = {};
-      const signalWindow: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
-
-      for (let i = 0; i < currentTicker.length; i++) {
-        await clientDisconnect.throwIfDisconnected();
-        signalWindow.push(currentTicker[i]);
-        await strategy.stepSetSignals(signalWindow, signalState, params);
-        onProgress(1);
-      }
-
-      result.push(currentTicker);
-    }
-
-    return result;
   }
 }

@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 
 enum Action {
@@ -75,8 +75,7 @@ export default class MeanReversion extends Strategy {
   }
 
   private isBuy(bar: Bar, state: any): boolean {
-    const close: number = bar.prices.close;
-    const diffFromPeak: number = (state.peak - close) / state.peak;
+    const diffFromPeak: number = (state.peak - bar.prices.close) / state.peak;
     const excess: number = diffFromPeak - state.minDrop;
     const thresholdMultiple: number = excess / state.threshold;
     const minDropReached: boolean = diffFromPeak > state.minDrop; // minimum drop to start buying
@@ -87,8 +86,7 @@ export default class MeanReversion extends Strategy {
   private isStartTrail(bar: Bar, state: any): boolean {
     if (state.isTrailing) return false;
 
-    const close: number = bar.prices.close;
-    const diffFromLow: number = (close - state.low) / state.low;
+    const diffFromLow: number = (bar.prices.close - state.low) / state.low;
     const diffFromLowSufficient: boolean = diffFromLow > 2 * state.threshold;
     return state.isActive && diffFromLowSufficient;
   }
@@ -96,26 +94,21 @@ export default class MeanReversion extends Strategy {
   private isExit(bar: Bar, state: any): boolean {
     if (!state.isActive || !state.isTrailing) return false;
 
-    const close: number = bar.prices.close;
-    const diffFromPeak: number = (state.peak - close) / state.peak;
+    const diffFromPeak: number = (state.peak - bar.prices.close) / state.peak;
     const diffPeakLow: number = (state.peak - state.low) / state.peak;
     const stopLossReached: boolean = diffFromPeak / diffPeakLow > state.profitBasedTrailingStopLoss; // stop loss as percentage of current profit
     return stopLossReached;
   }
 
   private isSetHigh(bar: Bar, state: any): boolean {
-    const close: number = bar.prices.close;
-    return (!state.isActive || state.isTrailing) && close > state.peak;
+    return (!state.isActive || state.isTrailing) && bar.prices.close > state.peak;
   }
 
   private buy(bar: Bar, state: any) {
-    const signals: BacktestSignal[] = bar.backtest.signals;
-    const closePrice: number = bar.prices.close;
-
-    signals.push({
+    bar.backtest.signals.push({
       signal: Signal.Buy,
       size: Math.pow(2, state.streak), // start at 2^0
-      price: closePrice,
+      price: bar.prices.close,
     });
 
     state.streak++;
@@ -134,12 +127,9 @@ export default class MeanReversion extends Strategy {
   }
 
   private exit(bar: Bar, state: any, startStreak: number) {
-    const signals: BacktestSignal[] = bar.backtest.signals;
-    const closePrice: number = bar.prices.close;
-
-    signals.push({
+    bar.backtest.signals.push({
       signal: Signal.ExitAll,
-      price: closePrice,
+      price: bar.prices.close,
     });
 
     state.streak = startStreak;

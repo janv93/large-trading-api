@@ -98,7 +98,7 @@ describe('market structure', () => {
     const state: MarketStructureState = {};
     const bars: Bar[] = [];
     const direction: Direction = reflection === 1 ? Direction.Up : Direction.Down;
-    const opposite: Direction = reflection === 1 ? Direction.Down : Direction.Up;
+    const oppositeDirection: Direction = reflection === 1 ? Direction.Down : Direction.Up;
 
     for (const price of [10, 14, 11, 16, 12, 18, 13, 20, 14, 19]) {
       bars.push(createBar(bars.length, 100 + reflection * price));
@@ -108,19 +108,19 @@ describe('market structure', () => {
     bars.push(createBar(10, 100 + reflection * 17));
     bars[10].prices.high = 100 + (reflection === 1 ? extreme : -13);
     bars[10].prices.low = 100 + (reflection === 1 ? 13 : -extreme);
-    expect(controller.stepMarketStructure(bars, state, 1)).toBe(opposite);
+    expect(controller.stepMarketStructure(bars, state, 1)).toBe(oppositeDirection);
     expect(bars[9].chart?.marketStructure).toEqual({ direction, streak: 6 });
     bars.push(createBar(11, 100 + reflection * 18));
     bars[11].prices.high = 100 + (reflection === 1 ? 18 : -12);
     bars[11].prices.low = 100 + (reflection === 1 ? 12 : -18);
     controller.stepMarketStructure(bars, state, 1);
-    expect(bars[10].chart?.marketStructure).toEqual({ direction: opposite, streak: 1 });
+    expect(bars[10].chart?.marketStructure).toEqual({ direction: oppositeDirection, streak: 1 });
     bars.push(createBar(12, 100 + reflection * 17));
     expect(controller.stepMarketStructure(bars, state, 1)).toBe(extreme > 20 ? direction : undefined);
-    expect(state.trend).toEqual({ direction: extreme > 20 ? direction : opposite, streak: extreme > 20 ? 1 : 0 });
+    expect(state.trend).toEqual({ direction: extreme > 20 ? direction : oppositeDirection, streak: extreme > 20 ? 1 : 0 });
     bars.push(createBar(13, 100 + reflection * 17));
     controller.stepMarketStructure(bars, state, 1);
-    expect(bars[12].chart?.marketStructure).toEqual({ direction: extreme > 20 ? direction : opposite, streak: 1 });
+    expect(bars[12].chart?.marketStructure).toEqual({ direction: extreme > 20 ? direction : oppositeDirection, streak: 1 });
   });
 
   it.each([1, -1])('confirms after five completed bars and never erases confirmed pivots, direction %s', (reflection) => {
@@ -146,7 +146,7 @@ describe('market structure', () => {
       [74, 150],
     ]);
     const direction: Direction = reflection === 1 ? Direction.Up : Direction.Down;
-    const opposite: Direction = reflection === 1 ? Direction.Down : Direction.Up;
+    const oppositeDirection: Direction = reflection === 1 ? Direction.Down : Direction.Up;
     const label: MarketStructureType = reflection === 1 ? MarketStructureType.LH : MarketStructureType.HL;
 
     for (let index = 0; index < prices.length; index++) {
@@ -157,7 +157,7 @@ describe('market structure', () => {
       if (index >= 54 && index < 60) expect(bars[54].chart?.pivotPoint).toBeUndefined();
 
       if (index === 60) {
-        expect(reversal).toBe(opposite);
+        expect(reversal).toBe(oppositeDirection);
         expect(bars[59].chart?.marketStructure).toEqual({ direction, streak: 6 });
       }
 
@@ -165,7 +165,7 @@ describe('market structure', () => {
 
       if (index === 67) {
         expect(bars[61].chart?.pivotPoint).toBeUndefined();
-        expect(state.pivotTrend).toEqual({ direction: opposite, streak: 1 });
+        expect(state.pivotTrend).toEqual({ direction: oppositeDirection, streak: 1 });
       }
     }
   });
@@ -175,7 +175,7 @@ describe('market structure', () => {
     const state: MarketStructureState = {};
     const bars: Bar[] = [];
     const direction: Direction = reflection === 1 ? Direction.Up : Direction.Down;
-    const opposite: Direction = reflection === 1 ? Direction.Down : Direction.Up;
+    const oppositeDirection: Direction = reflection === 1 ? Direction.Down : Direction.Up;
 
     for (const price of [10, 14, 11, 16, 12, 18, 13, 20, 14, 19, 15]) {
       bars.push(createBar(bars.length, 100 + reflection * price));
@@ -188,7 +188,7 @@ describe('market structure', () => {
     for (const tick of [14, 13, 16, 13]) {
       const price: number = 100 + reflection * tick;
       bars[10].prices = { open: price, high: price, low: price, close: price };
-      expect(controller.stepMarketStructure(bars, state, 1)).toBe(tick < 14 ? opposite : undefined);
+      expect(controller.stepMarketStructure(bars, state, 1)).toBe(tick < 14 ? oppositeDirection : undefined);
       expect(JSON.stringify(state)).toBe(completedState);
       expect(bars[10].chart?.marketStructure).toBeUndefined();
     }
@@ -202,10 +202,10 @@ describe('market structure', () => {
 
     bars.push(createBar(11, 100 + reflection * 15));
     expect(controller.stepMarketStructure(bars, state, 1)).toBeUndefined();
-    expect(bars[10].chart?.marketStructure).toEqual({ direction: opposite, streak: 1 });
+    expect(bars[10].chart?.marketStructure).toEqual({ direction: oppositeDirection, streak: 1 });
     bars.push(createBar(12, 100 + reflection * 16));
     expect(controller.stepMarketStructure(bars, state, 1)).toBeUndefined();
-    expect(bars[11].chart?.marketStructure).toEqual({ direction: opposite, streak: 2 });
+    expect(bars[11].chart?.marketStructure).toEqual({ direction: oppositeDirection, streak: 2 });
   });
 });
 
@@ -260,26 +260,26 @@ describe('market structure strategy', () => {
     await lifecycle.addCompletedBars(bars);
     const step = jest.spyOn(strategy, 'stepSetSignals');
     await lifecycle.processPriceTick({ price: 100 + reflection * 13, time: 600_000 });
-    const active: Bar = (lifecycle as any).bars.at(-1);
+    const activeBar: Bar = (lifecycle as any).bars.at(-1);
 
-    expect(active.backtest.signals).toEqual([
+    expect(activeBar.backtest.signals).toEqual([
       { signal: reflection === 1 ? Signal.Sell : Signal.Buy, size: 6, price: 100 + reflection * 13 },
     ]);
     expect(step.mock.calls[0][1].barDone).toBe(true);
 
     for (const price of [16, 12, 15]) {
       await lifecycle.processPriceTick({ price: 100 + reflection * price, time: 600_000 });
-      expect((lifecycle as any).bars.at(-1)).toBe(active);
-      expect(active.backtest.signals).toHaveLength(1);
-      expect(active.chart?.marketStructure).toBeUndefined();
+      expect((lifecycle as any).bars.at(-1)).toBe(activeBar);
+      expect(activeBar.backtest.signals).toHaveLength(1);
+      expect(activeBar.chart?.marketStructure).toBeUndefined();
     }
 
     expect(step).toHaveBeenCalledTimes(1);
     jest.spyOn(Date, 'now').mockReturnValue(11 * 60_000);
     lifecycle.finalizeBar(0);
     await lifecycle.processPriceTick({ price: 100 + reflection * 16, time: 660_000 });
-    expect((lifecycle as any).bars.at(-1)).not.toBe(active);
-    expect(active.chart?.marketStructure).toEqual({ direction: reflection === 1 ? Direction.Down : Direction.Up, streak: 1 });
+    expect((lifecycle as any).bars.at(-1)).not.toBe(activeBar);
+    expect(activeBar.chart?.marketStructure).toEqual({ direction: reflection === 1 ? Direction.Down : Direction.Up, streak: 1 });
   });
 
   it.each([1, 4, 5, 8])('uses the previous completed streak %s for qualification and size', (streak) => {

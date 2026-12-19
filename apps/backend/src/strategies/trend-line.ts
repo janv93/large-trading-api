@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams, TrendLine, TrendLinePosition } from '@shared';
+﻿import { Bar, Signal, StrategyParamRanges, StrategyParams, TrendLine, TrendLinePosition } from '@shared';
 import Strategy from '../strategy';
 import TrendLineController from '../patterns/trend-line/trend-line';
 import { calcAverageChangeInPercent } from '@utils';
@@ -19,72 +19,37 @@ export default class TrendLineBreakthrough extends Strategy {
     if (!breakthroughs.length) return;
 
     breakthroughs.forEach((trendLine: TrendLine) => {
-      const length: number = trendLine.length;
-      const position: TrendLinePosition = trendLine.position;
-      const score: number = length / 100;
-      const breakthoughPrice: number = trendLine.function.getY(trendLine.breakThroughIndex!);
-      const entryPrice: number = Math.min(bar.prices.high, Math.max(bar.prices.low, breakthoughPrice));
-      const trendLineCloses: number[] = bars.slice(trendLine.startIndex, trendLine.endIndex).map((b) => b.prices.close);
+      const score: number = trendLine.length / 100;
+      const breakthroughPrice: number = trendLine.function.getY(trendLine.breakThroughIndex!);
+      const entryPrice: number = Math.min(bar.prices.high, Math.max(bar.prices.low, breakthroughPrice));
+      const trendLineCloses: number[] = bars
+        .slice(trendLine.startIndex, trendLine.endIndex)
+        .map((trendLineBar: Bar) => trendLineBar.prices.close);
       const averagePriceChange: number = calcAverageChangeInPercent(trendLineCloses);
-      const entryDistance: number = Math.abs(entryPrice - breakthoughPrice) / breakthoughPrice;
+      const entryDistance: number = Math.abs(entryPrice - breakthroughPrice) / breakthroughPrice;
       if (entryDistance > averagePriceChange * 0.5) return;
 
-      const tp: number = averagePriceChange * 5;
-      const sl: number = averagePriceChange * 2;
-
-      if (position === TrendLinePosition.Above) {
-        this.enterBuyPosition(bar, score, entryPrice, tp, sl, params.percentOfProfit);
-      } else if (position === TrendLinePosition.Below) {
-        this.enterSellPosition(bar, score, entryPrice, tp, sl, params.percentOfProfit);
-      }
+      const signal: Signal = trendLine.position === TrendLinePosition.Above ? Signal.Buy : Signal.Sell;
+      const takeProfit: number = averagePriceChange * 5;
+      const stopLoss: number = averagePriceChange * 2;
+      this.enterPosition(bar, signal, score, entryPrice, takeProfit, stopLoss, params.percentOfProfit);
     });
   }
 
-  private enterBuyPosition(bar: Bar, score: number, entryPrice: number, tp: number, sl: number, percentOfProfit: number): void {
-    const signals: BacktestSignal[] = bar.backtest.signals;
-
-    signals.push({
-      signal: Signal.Buy,
+  private enterPosition(
+    bar: Bar,
+    signal: Signal,
+    score: number,
+    entryPrice: number,
+    takeProfit: number,
+    stopLoss: number,
+    percentOfProfit: number,
+  ): void {
+    bar.backtest.signals.push({
+      signal,
       size: score,
       price: entryPrice,
-      positionExitTrigger:
-        this.strategy === 'tpSl'
-          ? {
-              tpSl: {
-                stopLoss: sl,
-                takeProfit: tp,
-              },
-            }
-          : {
-              tSl: {
-                stopLoss: sl,
-                percentOfProfit,
-              },
-            },
-    });
-  }
-
-  private enterSellPosition(bar: Bar, score: number, entryPrice: number, tp: number, sl: number, percentOfProfit: number): void {
-    const signals: BacktestSignal[] = bar.backtest.signals;
-
-    signals.push({
-      signal: Signal.Sell,
-      size: score,
-      price: entryPrice,
-      positionExitTrigger:
-        this.strategy === 'tpSl'
-          ? {
-              tpSl: {
-                stopLoss: sl,
-                takeProfit: tp,
-              },
-            }
-          : {
-              tSl: {
-                stopLoss: sl,
-                percentOfProfit,
-              },
-            },
+      positionExitTrigger: this.strategy === 'tpSl' ? { tpSl: { stopLoss, takeProfit } } : { tSl: { stopLoss, percentOfProfit } },
     });
   }
 }

@@ -218,8 +218,11 @@ function waitForWorkerMessage(worker, isExpectedMessage) {
       worker.off('exit', onExit);
       worker.off('message', onMessage);
 
-      if (error) reject(error);
-      else resolve(message);
+      if (error) {
+        reject(error);
+      } else {
+        resolve(message);
+      }
     }
 
     worker.once('error', onError);

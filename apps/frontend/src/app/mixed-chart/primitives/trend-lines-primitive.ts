@@ -16,8 +16,8 @@ class TrendLinesPaneRenderer implements IPrimitivePaneRenderer {
 
   public draw(target: any): void {
     target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio, verticalPixelRatio }: any) => {
-      const normalLines: ChartRenderedLine[] = this.lines.filter((line: ChartRenderedLine) => !line.highlighted);
-      const highlightedLines: ChartRenderedLine[] = this.lines.filter((line: ChartRenderedLine) => line.highlighted);
+      const normalLines: ChartRenderedLine[] = this.lines.filter((line: ChartRenderedLine) => !line.isHighlighted);
+      const highlightedLines: ChartRenderedLine[] = this.lines.filter((line: ChartRenderedLine) => line.isHighlighted);
       context.lineWidth = horizontalPixelRatio;
       this.strokeLines(context, normalLines, '#2196f3', horizontalPixelRatio, verticalPixelRatio);
       this.strokeLines(context, highlightedLines, 'yellow', horizontalPixelRatio, verticalPixelRatio);
@@ -98,7 +98,7 @@ export class TrendLinesPrimitive extends SeriesPrimitive {
       const y2 = this.series.priceToCoordinate(segment.endValue);
 
       if (x1 !== null && y1 !== null && x2 !== null && y2 !== null) {
-        lines.push({ x1, y1, x2, y2, highlighted: this.isHovered(x1, y1, x2, y2) });
+        lines.push({ x1, y1, x2, y2, isHighlighted: this.isHovered(x1, y1, x2, y2) });
       }
     }
 

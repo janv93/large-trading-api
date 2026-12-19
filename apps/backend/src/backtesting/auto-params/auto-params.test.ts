@@ -7,7 +7,7 @@ describe('auto params', () => {
     const tickers: Bar[][] = [[createBar(0), createBar(1)]];
     const autoParamsRanges = { periodEntry: { min: 50, max: 60, step: 10 }, periodExit: { min: 80, max: 80, step: 1 } };
     const combos = 2;
-    const signalAndBacktestPasses: number = combos * 2 + 1;
+    const signalAndBacktestPasses: number = combos * 2;
 
     expect(new AutoParams().countSteps(tickers, autoParamsRanges)).toBe(signalAndBacktestPasses * tickers[0].length);
   });
@@ -20,7 +20,7 @@ describe('auto params', () => {
     { range: { min: 0.1, max: 0.3, step: 0.05 }, count: 5 },
   ])('searches $count values of the range $range, the last at or below its max', ({ range, count }) => {
     const tickers: Bar[][] = [[createBar(0)]];
-    const signalAndBacktestPasses: number = count * 2 + 1;
+    const signalAndBacktestPasses: number = count * 2;
 
     expect(new AutoParams().countSteps(tickers, { param: range })).toBe(signalAndBacktestPasses);
   });

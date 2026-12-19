@@ -68,9 +68,11 @@ export default class Coinmarketcap extends Base {
     const url: string = this.baseUrl + '/cryptocurrency/listings/latest';
     const res: AxiosResponse = await axios.get(url, { headers: this.headers });
 
-    const filtered: string[] = (res.data.data as { symbol: string }[]).map((c) => c.symbol).filter((coin) => !EXCLUDED_COINS.has(coin));
+    const tickers: string[] = (res.data.data as { symbol: string }[])
+      .map((coin) => coin.symbol)
+      .filter((ticker) => !EXCLUDED_COINS.has(ticker));
 
-    await database.updateCmcTickers(filtered);
-    return filtered;
+    await database.updateCmcTickers(tickers);
+    return tickers;
   }
 }

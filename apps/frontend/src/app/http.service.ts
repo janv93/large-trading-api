@@ -88,8 +88,8 @@ export class HttpService {
   }
 
   private parseBars(line: string): Bar[] {
-    const parsed = JSON.parse(line);
-    if (!Array.isArray(parsed)) throw new Error(parsed.error);
-    return parsed;
+    const parsedLine = JSON.parse(line);
+    if (!Array.isArray(parsedLine)) throw new Error(parsedLine.error);
+    return parsedLine;
   }
 }

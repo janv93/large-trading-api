@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 
 export default class Example extends Strategy {
@@ -9,27 +9,36 @@ export default class Example extends Strategy {
     const interval = Math.floor(1000 / 11);
     const i: number = bars.length - 1;
     const bar: Bar = bars[i];
-    const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
 
-    if (i === interval * 0) signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
-    if (i === interval * 1) signals.push({ signal: Signal.ExitAll, price: closePrice });
-    if (i === interval * 2) signals.push({ signal: Signal.Sell, size: params.size, price: closePrice });
-    if (i === interval * 3) signals.push({ signal: Signal.ExitAll, price: closePrice });
-    if (i === interval * 4) signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
+    if (i === interval * 0) bar.backtest.signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
+    if (i === interval * 1) bar.backtest.signals.push({ signal: Signal.ExitAll, price: closePrice });
+    if (i === interval * 2) bar.backtest.signals.push({ signal: Signal.Sell, size: params.size, price: closePrice });
+    if (i === interval * 3) bar.backtest.signals.push({ signal: Signal.ExitAll, price: closePrice });
+    if (i === interval * 4) bar.backtest.signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
+
     if (i === interval * 5)
-      signals.push({ signal: Signal.Exit, price: closePrice, entrySignalReferences: [{ barIndex: interval * 4, signalIndex: 0 }] });
+      bar.backtest.signals.push({
+        signal: Signal.Exit,
+        price: closePrice,
+        entrySignalReferences: [{ barIndex: interval * 4, signalIndex: 0 }],
+      });
     if (i === interval * 6)
-      signals.push({
+      bar.backtest.signals.push({
         signal: Signal.Buy,
         size: params.size,
         price: closePrice,
         positionExitTrigger: { tpSl: { takeProfit: 0.05, stopLoss: 0.02 } },
       });
     if (i === interval * 7)
-      signals.push({ signal: Signal.Sell, size: params.size, price: closePrice, positionExitTrigger: { tSl: { stopLoss: 0.03 } } });
+      bar.backtest.signals.push({
+        signal: Signal.Sell,
+        size: params.size,
+        price: closePrice,
+        positionExitTrigger: { tSl: { stopLoss: 0.03 } },
+      });
     if (i === interval * 8)
-      signals.push({
+      bar.backtest.signals.push({
         signal: Signal.Buy,
         size: params.size,
         price: closePrice,

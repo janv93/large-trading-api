@@ -51,8 +51,16 @@ export function getExchangeTimeZone(exchange: Exchange): string {
 
 export function getTimeZoneOffset(time: number, timeZone: string): number {
   const parts: Intl.DateTimeFormatPart[] = getDateTimeFormat(timeZone).formatToParts(time);
-  const local: Record<string, number> = Object.fromEntries(parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]));
-  const localTime: number = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
+  const localDateParts: Record<string, number> = Object.fromEntries(
+    parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]),
+  );
+  const localTime: number = Date.UTC(
+    localDateParts.year,
+    localDateParts.month - 1,
+    localDateParts.day,
+    localDateParts.hour,
+    localDateParts.minute,
+  );
   return localTime - Math.floor(time / MS_PER_MINUTE) * MS_PER_MINUTE;
 }
 
@@ -136,8 +144,7 @@ export function calcTickerMetrics(bars: Bar[]): AutoParamsTickerMetrics {
 
 function calcSharpe(changes: number[]): number {
   const averageChange: number = calcAverage(changes);
-  const variance: number = calcAverage(changes.map((change: number) => (change - averageChange) ** 2));
-  const deviation: number = Math.sqrt(variance);
+  const deviation: number = calcStandardDeviation(changes);
   const isWithoutNoise: boolean = deviation <= Math.abs(averageChange) * 1e-9;
   if (isWithoutNoise) return 0;
 
@@ -176,6 +183,12 @@ export function calcAverage(numbers: number[]): number {
   return numbers.reduce((sum, num) => sum + num, 0) / numbers.length;
 }
 
+export function calcStandardDeviation(numbers: number[]): number {
+  const average: number = calcAverage(numbers);
+  const variance: number = calcAverage(numbers.map((num: number) => (num - average) ** 2));
+  return Math.sqrt(variance);
+}
+
 export function calcAverageChangeInPercent(numbers: number[]): number {
   if (numbers.length < 2) return 0;
   let totalChange = 0;
@@ -193,7 +206,7 @@ export function calcPriceChange(startPrice: number, endPrice: number): number {
   return (endPrice - startPrice) / startPrice;
 }
 
-export function isTriggeredExitSignal(signal?: Signal): boolean {
+export function isTriggeredExitSignal(signal: Signal): boolean {
   const isExit: boolean = isExitSignal(signal);
   return isExit && signal !== Signal.ExitAll && signal !== Signal.Exit;
 }
