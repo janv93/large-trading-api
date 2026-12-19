@@ -11,6 +11,19 @@ export default abstract class BaseExchange extends Base {
 
   public abstract fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]>;
 
+  protected async addMissingBars(
+    symbol: string,
+    timeframe: Timeframe,
+    storedBars: Bar[],
+    newestBarCount: number,
+    feed?: AlpacaFeed,
+  ): Promise<Bar[]> {
+    const downloadStartTime: number = clock.now();
+    const missingBars: Bar[] = await this.fetchMissingBars(symbol, timeframe, storedBars, feed);
+    await this.writeFinalBars(symbol, missingBars, downloadStartTime);
+    return storedBars.concat(missingBars).slice(-newestBarCount);
+  }
+
   protected async fetchMissingBars(symbol: string, timeframe: Timeframe, storedBars: Bar[], feed?: AlpacaFeed): Promise<Bar[]> {
     const lastStoredBar: Bar | undefined = storedBars.at(-1);
     const startTime: number = lastStoredBar?.times.open ?? calcStartTime(timeframe);

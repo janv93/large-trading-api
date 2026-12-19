@@ -58,15 +58,15 @@ class Alpaca extends BaseExchange {
    * initialize database with bars from predefined start date until now
    * allows to cache already requested bars and only request recent bars
    */
-  public async getBars(symbol: string, timeframe: Timeframe, feed?: AlpacaFeed, fetchLatest?: boolean): Promise<Bar[]> {
-    const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, feed);
-
-    if (!storedBars.length) {
-      const downloadStartTime: number = clock.now();
-      const missingBars: Bar[] = await this.fetchMissingBars(symbol, timeframe, storedBars, feed);
-      await this.writeFinalBars(symbol, missingBars, downloadStartTime);
-      return missingBars;
-    }
+  public async getBars(
+    symbol: string,
+    timeframe: Timeframe,
+    newestBarCount: number,
+    feed?: AlpacaFeed,
+    fetchLatest?: boolean,
+  ): Promise<Bar[]> {
+    const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, newestBarCount, feed);
+    if (!storedBars.length) return this.addMissingBars(symbol, timeframe, storedBars, newestBarCount, feed);
 
     const lastStoredOpenTime: number = storedBars.at(-1)!.times.open;
 
@@ -78,12 +78,10 @@ class Alpaca extends BaseExchange {
       const hasNewStockSplits: boolean = (await this.fetchStockSplitSymbols([symbol], lastStoredOpenTime)).length > 0;
       if (hasNewStockSplits) await database.deleteAllBarsWithSymbol(symbol, this.exchange);
       const remainingStoredBars: Bar[] = hasNewStockSplits ? [] : storedBars;
-      const downloadStartTime: number = clock.now();
-      const missingBars: Bar[] = await this.fetchMissingBars(symbol, timeframe, remainingStoredBars, feed);
-      await this.writeFinalBars(symbol, missingBars, downloadStartTime);
+      const bars: Bar[] = await this.addMissingBars(symbol, timeframe, remainingStoredBars, newestBarCount, feed);
       this.lastFetchTimes.set(cacheKey, clock.now());
       await database.updateBarFetchTime(symbol, timeframe, this.exchange, feed);
-      return remainingStoredBars.concat(missingBars);
+      return bars;
     } else {
       this.log(`${symbol} already up to date`);
       return storedBars;

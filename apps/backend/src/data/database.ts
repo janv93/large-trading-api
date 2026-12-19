@@ -97,9 +97,19 @@ class Database extends Base {
     }
   }
 
-  public async readBars(symbol: string, timeframe: Timeframe, exchange: Exchange, feed?: AlpacaFeed): Promise<Bar[]> {
+  public async readBars(
+    symbol: string,
+    timeframe: Timeframe,
+    exchange: Exchange,
+    newestBarCount: number,
+    feed?: AlpacaFeed,
+  ): Promise<Bar[]> {
     try {
-      const bars = await this.bar.find({ symbol, timeframe, exchange, ...(feed ? { feed } : { feed: { $exists: false } }) }).lean();
+      const bars = await this.bar
+        .find({ symbol, timeframe, exchange, ...(feed ? { feed } : { feed: { $exists: false } }) })
+        .sort({ openTime: -1 })
+        .limit(newestBarCount)
+        .lean();
 
       if (bars.length) {
         this.log(`Read ${bars.length} bars for symbol ${symbol}`);

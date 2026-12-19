@@ -186,30 +186,37 @@ export default class Routes extends Base {
     await strategy.setSignalsForAllBars(bars, params, () => this.completeStep());
   }
 
-  private async getBars(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
+  private async getBars(
+    exchangeSymbol: ExchangeSymbol,
+    timeframe: Timeframe,
+    newestBarCount: number,
+    fetchLatest?: boolean,
+  ): Promise<Bar[]> {
     const { exchange, symbol, feed } = exchangeSymbol;
 
     switch (exchange) {
       case Exchange.Binance:
-        return binance.getBars(symbol, timeframe, fetchLatest);
+        return binance.getBars(symbol, timeframe, newestBarCount, fetchLatest);
       case Exchange.Kucoin:
-        return kucoin.getBars(symbol, timeframe, fetchLatest);
+        return kucoin.getBars(symbol, timeframe, newestBarCount, fetchLatest);
       case Exchange.Alpaca:
-        return alpaca.getBars(symbol, timeframe, feed, fetchLatest);
+        return alpaca.getBars(symbol, timeframe, newestBarCount, feed, fetchLatest);
     }
   }
 
   private getBarsMulti(exchangeSymbols: ExchangeSymbol[], timeframe: Timeframe, times: number, fetchLatest?: boolean): Promise<Bar[][]> {
+    const barCount: number = 1000 * Number(times); // get last times * 1000 timeframes
+
     return Promise.all(
       exchangeSymbols.map(async (exchangeSymbol: ExchangeSymbol) => {
         const description: string = `${exchangeSymbol.exchange} ${exchangeSymbol.symbol}`;
 
-        const bars: Bar[] = await this.getBars(exchangeSymbol, timeframe, fetchLatest).catch((err: any) => {
+        const bars: Bar[] = await this.getBars(exchangeSymbol, timeframe, barCount, fetchLatest).catch((err: any) => {
           throw new Error(`${description}: ${this.getErrorMessage(err)}`);
         });
 
         if (!bars.length) throw new Error(`${description}: no bars`);
-        return bars.slice(-1000 * Number(times)); // get last times * 1000 timeframes
+        return bars;
       }),
     );
   }

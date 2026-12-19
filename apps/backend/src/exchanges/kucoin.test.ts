@@ -80,7 +80,7 @@ describe('kucoin', () => {
   it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
-    const bars: Bar[] = await kucoin.getBars('XBTUSDTM', Timeframe._1Hour);
+    const bars: Bar[] = await kucoin.getBars('XBTUSDTM', Timeframe._1Hour, 1000);
 
     expect(bars.map((b: Bar) => b.times.open)).toEqual(klineOpenTimes);
     expect(writtenBars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0]]);

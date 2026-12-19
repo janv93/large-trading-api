@@ -1,6 +1,5 @@
 import { Bar, Timeframe } from '@shared';
 import { FundingPayment } from '@interfaces';
-import clock from '@clock';
 import { MS_PER_HOUR } from '@constants';
 import database from '../data/database';
 import BaseExchange from './base-exchange';
@@ -13,15 +12,12 @@ export default abstract class FuturesExchange extends BaseExchange {
    * initialize database with bars from predefined start date until now
    * allows to cache already requested bars and only request recent bars
    */
-  public async getBars(symbol: string, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
-    const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange);
+  public async getBars(symbol: string, timeframe: Timeframe, newestBarCount: number, fetchLatest?: boolean): Promise<Bar[]> {
+    const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, newestBarCount);
     let bars: Bar[] = storedBars;
 
     if (fetchLatest || !storedBars.length || this.isBarOutdated(timeframe, storedBars.at(-1)!.times.open)) {
-      const downloadStartTime: number = clock.now();
-      const missingBars: Bar[] = await this.fetchMissingBars(symbol, timeframe, storedBars);
-      await this.writeFinalBars(symbol, missingBars, downloadStartTime);
-      bars = storedBars.concat(missingBars);
+      bars = await this.addMissingBars(symbol, timeframe, storedBars, newestBarCount);
     } else {
       this.log(`${symbol} already up to date`);
     }

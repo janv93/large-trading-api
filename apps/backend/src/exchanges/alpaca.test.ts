@@ -66,7 +66,7 @@ describe('alpaca bars', () => {
 
     const alpaca: any = createAlpaca(get, database);
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) + 29_000 });
-    const bars: Bar[] = await alpaca.getBars('AAPL', Timeframe._1Hour);
+    const bars: Bar[] = await alpaca.getBars('AAPL', Timeframe._1Hour, 1000);
 
     expect(bars.map((b: Bar) => b.times.open)).toEqual(OPEN_TIMES);
     expect(writtenBars.map((b: Bar) => b.times.open)).toEqual([OPEN_TIMES[0]]);
