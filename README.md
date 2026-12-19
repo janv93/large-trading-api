@@ -17,7 +17,7 @@ Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides
 
 ### Requirements
 
-- Node.js (e.g. 24.19.0)
+- Node.js (e.g. 26.15.1)
 - MongoDB (local or cloud)
 - API keys for at least one exchange: Binance, KuCoin, or Alpaca (Binance + Alpaca recommended for full ticker coverage)
 
