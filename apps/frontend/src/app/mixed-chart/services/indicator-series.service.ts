@@ -13,6 +13,7 @@ import {
 import { ChartBollingerBandsSeries, ChartIndicatorPresence, ChartLegendValue } from '@interfaces';
 import { getBarTime } from '../chart-time';
 import { drawChangedPoints } from '../draw-changed-points';
+import { createPriceFormat } from '../price-format';
 
 export class IndicatorSeriesService {
   private readonly emaSeries = new Map<number, ISeriesApi<'Line'>>();
@@ -24,7 +25,10 @@ export class IndicatorSeriesService {
   private isRsiHovered: boolean = false;
   private isVisible: boolean = true;
 
-  constructor(private readonly chart: IChartApi) {}
+  constructor(
+    private readonly chart: IChartApi,
+    private readonly priceDecimals: number,
+  ) {}
 
   public draw(bars: Bar[]): void {
     // create series only if not yet present, then always update data
@@ -69,11 +73,13 @@ export class IndicatorSeriesService {
 
   public getLegendValues(param: MouseEventParams<Time>): ChartLegendValue[] {
     const legendValues: (ChartLegendValue | undefined)[] = [];
-    this.emaSeries.forEach((series, period) => legendValues.push(this.getLegendValue(param, `EMA${period}`, [series])));
-    this.smaSeries.forEach((series, period) => legendValues.push(this.getLegendValue(param, `SMA${period}`, [series])));
+    this.emaSeries.forEach((series, period) => legendValues.push(this.getLegendValue(param, `EMA${period}`, [series], this.priceDecimals)));
+    this.smaSeries.forEach((series, period) => legendValues.push(this.getLegendValue(param, `SMA${period}`, [series], this.priceDecimals)));
 
     if (this.bbSeries) {
-      legendValues.push(this.getLegendValue(param, 'BB', [this.bbSeries.upper, this.bbSeries.middle, this.bbSeries.lower]));
+      legendValues.push(
+        this.getLegendValue(param, 'BB', [this.bbSeries.upper, this.bbSeries.middle, this.bbSeries.lower], this.priceDecimals),
+      );
     }
 
     if (this.rsiSeries) legendValues.push(this.getLegendValue(param, 'RSI', [this.rsiSeries]));
@@ -99,9 +105,9 @@ export class IndicatorSeriesService {
 
     if (presence.hasBb && !this.bbSeries) {
       this.bbSeries = {
-        upper: this.createLineSeries({ priceScaleId: 'right', color: 'rgba(255, 100, 100, 0.7)' }),
-        middle: this.createLineSeries({ priceScaleId: 'right', color: 'rgba(200, 200, 200, 0.5)' }),
-        lower: this.createLineSeries({ priceScaleId: 'right', color: 'rgba(100, 200, 100, 0.7)' }),
+        upper: this.createPriceLineSeries('rgba(255, 100, 100, 0.7)'),
+        middle: this.createPriceLineSeries('rgba(200, 200, 200, 0.5)'),
+        lower: this.createPriceLineSeries('rgba(100, 200, 100, 0.7)'),
       };
     }
 
@@ -148,9 +154,13 @@ export class IndicatorSeriesService {
 
     sortedPeriods.forEach((period: number, index: number) => {
       if (!seriesByPeriod.has(period)) {
-        seriesByPeriod.set(period, this.createLineSeries({ priceScaleId: 'right', color: colors[index % colors.length] }));
+        seriesByPeriod.set(period, this.createPriceLineSeries(colors[index % colors.length]));
       }
     });
+  }
+
+  private createPriceLineSeries(color: string): ISeriesApi<'Line'> {
+    return this.createLineSeries({ priceScaleId: 'right', priceFormat: createPriceFormat(this.priceDecimals), color });
   }
 
   private createLineSeries(options: LineSeriesPartialOptions): ISeriesApi<'Line'> {

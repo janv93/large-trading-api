@@ -36,6 +36,7 @@ import { isMultiConfig } from '../chart-config/chart-config';
 import { calculateBacktestStats } from './backtest-stats';
 import { formatBarTime, formatTickMark, getBarTime } from './chart-time';
 import { drawChangedPoints } from './draw-changed-points';
+import { createPriceFormat, formatPrice, getPriceDecimals } from './price-format';
 import { WatermarkPrimitive } from './primitives/watermark-primitive';
 import { IndicatorSeriesService } from './services/indicator-series.service';
 import { MarkersChartingService } from './services/markers-charting.service';
@@ -69,6 +70,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private chart: IChartApi;
+  private priceDecimals: number;
   private candlestickSeries: ISeriesApi<'Candlestick'>;
   private profitSeries: ISeriesApi<'Line'>;
   private activePositionSizeSeries: ISeriesApi<'Baseline'>;
@@ -107,7 +109,8 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
   private createChart(): void {
     this.chart = createChart(this.container().nativeElement, this.getChartOptions());
-    this.indicatorSeries = new IndicatorSeriesService(this.chart);
+    this.priceDecimals = getPriceDecimals(this.bars());
+    this.indicatorSeries = new IndicatorSeriesService(this.chart, this.priceDecimals);
     this.indicatorSeries.draw(this.bars());
     this.profitSeries = this.createProfitSeries();
     this.activePositionSizeSeries = this.createActivePositionSizeSeries();
@@ -133,7 +136,6 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
       },
       localization: {
         timeFormatter: (time: UTCTimestamp) => formatBarTime(time, this.config().timeframe),
-        priceFormatter: (price: number) => this.formatPrice(price),
       },
       leftPriceScale: { visible: !this.isMulti() },
       rightPriceScale: { visible: !this.isMulti() },
@@ -150,6 +152,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private createProfitSeries(): ISeriesApi<'Line'> {
     return this.chart.addSeries(LineSeries, {
       priceScaleId: 'left',
+      priceFormat: createPriceFormat(2),
       priceLineVisible: false,
       lastValueVisible: false,
       crosshairMarkerVisible: false,
@@ -176,6 +179,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private createCandlestickSeries(): ISeriesApi<'Candlestick'> {
     return this.chart.addSeries(CandlestickSeries, {
       priceScaleId: 'right',
+      priceFormat: createPriceFormat(this.priceDecimals),
       priceLineVisible: false,
       lastValueVisible: false,
     });
@@ -284,7 +288,9 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
   private updateCrosshairPrice(param: MouseEventParams<Time>): void {
     const price: number | null = param.point ? this.candlestickSeries.coordinateToPrice(param.point.y) : null;
-    this.crosshairPrice.set(param.point && price !== null ? { text: this.formatPrice(price), top: param.point.y } : undefined);
+    this.crosshairPrice.set(
+      param.point && price !== null ? { text: formatPrice(price, this.priceDecimals), top: param.point.y } : undefined,
+    );
   }
 
   private updateLegend(param: MouseEventParams<Time>): void {
@@ -295,10 +301,10 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
     this.currentOhlc.set({
       time: ohlc.time,
-      open: this.roundToTwoDecimals(ohlc.open),
-      high: this.roundToTwoDecimals(ohlc.high),
-      low: this.roundToTwoDecimals(ohlc.low),
-      close: this.roundToTwoDecimals(ohlc.close),
+      open: this.roundToPriceDecimals(ohlc.open),
+      high: this.roundToPriceDecimals(ohlc.high),
+      low: this.roundToPriceDecimals(ohlc.low),
+      close: this.roundToPriceDecimals(ohlc.close),
     });
 
     this.currentIndex.set(param.logical);
@@ -307,11 +313,8 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     this.currentIndicatorValues.set(this.showIndicators() ? this.indicatorSeries.getLegendValues(param) : []);
   }
 
-  private formatPrice(price: number): string {
-    if (price >= 1000 && price % 1000 === 0) return price / 1000 + 'k';
-    if (Math.abs(price) >= 1000) return Math.round(price).toLocaleString('en-US');
-    if (price % 1 === 0) return price.toFixed(0);
-    return price.toFixed(2);
+  private roundToPriceDecimals(price: number): number {
+    return Number(price.toFixed(this.priceDecimals));
   }
 
   private roundToTwoDecimals(value: number): number {
