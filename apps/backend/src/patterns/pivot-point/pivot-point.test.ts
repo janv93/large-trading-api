@@ -33,7 +33,7 @@ describe('pivot window boundaries', () => {
     { space: 2, prices: [10, 11, 10, 11, 10], side: PivotPointSide.Low },
   ])('checks all $space neighbours on each side for $prices', ({ space, prices, side }) => {
     const controller = new PivotPointController();
-    const bars: Bar[] = prices.map((price, index) => createBar(index, price));
+    const bars: Bar[] = prices.map((price, i) => createBar(i, price));
     bars.push(createBar(bars.length, 100));
 
     controller.stepPivotPoints(bars, space);

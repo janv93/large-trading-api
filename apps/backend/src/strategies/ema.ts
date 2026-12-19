@@ -15,19 +15,19 @@ export default class Ema extends Strategy {
     stepEma(bars, params.periodExit);
 
     const bar: Bar = bars[bars.length - 1];
-    const eEntry: number | undefined = getPeriodValue(bar.indicators?.ema, params.periodEntry);
-    const eExit: number | undefined = getPeriodValue(bar.indicators?.ema, params.periodExit);
+    const emaEntry: number | undefined = getPeriodValue(bar.indicators?.ema, params.periodEntry);
+    const emaExit: number | undefined = getPeriodValue(bar.indicators?.ema, params.periodExit);
     const previousEmaEntry: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, params.periodEntry);
     const previousEmaExit: number | undefined = getPeriodValue(bars.at(-2)?.indicators?.ema, params.periodExit);
     const earlierEmaEntry: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, params.periodEntry);
     const earlierEmaExit: number | undefined = getPeriodValue(bars.at(-3)?.indicators?.ema, params.periodExit);
 
-    if ([eEntry, eExit, previousEmaEntry, previousEmaExit, earlierEmaEntry, earlierEmaExit].includes(undefined)) return;
+    if ([emaEntry, emaExit, previousEmaEntry, previousEmaExit, earlierEmaEntry, earlierEmaExit].includes(undefined)) return;
 
     const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
-    const moveEntry = eEntry! - previousEmaEntry! > 0 ? 'up' : 'down';
-    const moveExit = eExit! - previousEmaExit! > 0 ? 'up' : 'down';
+    const moveEntry = emaEntry! - previousEmaEntry! > 0 ? 'up' : 'down';
+    const moveExit = emaExit! - previousEmaExit! > 0 ? 'up' : 'down';
     const previousMoveEntry = previousEmaEntry! - earlierEmaEntry! > 0 ? 'up' : 'down';
     const previousMoveExit = previousEmaExit! - earlierEmaExit! > 0 ? 'up' : 'down';
     const momentumSwitchEntry = moveEntry !== previousMoveEntry;

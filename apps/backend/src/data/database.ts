@@ -1,22 +1,22 @@
-﻿import mongoose from 'mongoose';
+﻿import clock from '@clock';
+import { MS_PER_DAY } from '@constants';
+import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
+import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
+import { calcStartTime } from '@utils';
+import { DeleteResult, UpdateResult } from 'mongodb';
+import mongoose from 'mongoose';
 import Base from '../base';
 import clientDisconnect from '../client-disconnect';
-import clock from '@clock';
-import { MS_PER_DAY } from '@constants';
-import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
-import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
 import {
-  BarSchema,
-  AlpacaSymbolsSchema,
-  AppConfigSchema,
-  CmcTickersSchema as CmcTickersSchema,
-  BinanceSymbolsSchema,
-  BinanceRateLimitSchema,
-  BarFetchTimesSchema,
-  FundingPaymentSchema,
+  alpacaSymbolsSchema,
+  appConfigSchema,
+  barFetchTimesSchema,
+  barSchema,
+  binanceRateLimitSchema,
+  binanceSymbolsSchema,
+  cmcSymbolsSchema,
+  fundingPaymentSchema,
 } from './schemas';
-import { DeleteResult } from 'mongodb';
-import { calcStartTime } from '@utils';
 
 mongoose.set('strictQuery', true);
 
@@ -32,33 +32,26 @@ class Database extends Base {
   private alpacaSymbols: mongoose.Model<any>;
   private binanceSymbols: mongoose.Model<any>;
   private binanceRateLimit: mongoose.Model<any>;
-  private cmcTickers: mongoose.Model<any>;
+  private cmcSymbols: mongoose.Model<any>;
   private appConfig: mongoose.Model<any>;
   private barFetchTimes: mongoose.Model<any>;
 
   constructor() {
     super();
-    this.bar = mongoose.model('Bar', BarSchema);
-    this.fundingPayment = mongoose.model('FundingPayment', FundingPaymentSchema);
-    this.alpacaSymbols = mongoose.model('AlpacaSymbols', AlpacaSymbolsSchema);
-    this.binanceSymbols = mongoose.model('BinanceSymbols', BinanceSymbolsSchema);
-    this.binanceRateLimit = mongoose.model('BinanceRateLimit', BinanceRateLimitSchema);
-    this.cmcTickers = mongoose.model('CmcTickers', CmcTickersSchema);
-    this.appConfig = mongoose.model('AppConfig', AppConfigSchema);
-    this.barFetchTimes = mongoose.model('BarFetchTimes', BarFetchTimesSchema);
+    this.bar = mongoose.model('Bar', barSchema);
+    this.fundingPayment = mongoose.model('FundingPayment', fundingPaymentSchema);
+    this.alpacaSymbols = mongoose.model('AlpacaSymbols', alpacaSymbolsSchema);
+    this.binanceSymbols = mongoose.model('BinanceSymbols', binanceSymbolsSchema);
+    this.binanceRateLimit = mongoose.model('BinanceRateLimit', binanceRateLimitSchema);
+    this.cmcSymbols = mongoose.model('CmcSymbols', cmcSymbolsSchema);
+    this.appConfig = mongoose.model('AppConfig', appConfigSchema);
+    this.barFetchTimes = mongoose.model('BarFetchTimes', barFetchTimesSchema);
   }
 
   public async init(): Promise<void> {
     try {
       await mongoose.connect(process.env.mongo_connection_string as string);
       this.log('Mongo connected');
-
-      await this.bar.createIndexes().catch(async (err: any) => {
-        const isDuplicateKeyError: boolean = err.code === 11000;
-        if (!isDuplicateKeyError) throw err;
-        await this.deleteDuplicateBars();
-        await this.bar.createIndexes();
-      });
     } catch (err) {
       this.logErr(err);
       throw err;
@@ -68,7 +61,6 @@ class Database extends Base {
   public async writeBars(bars: Bar[]): Promise<void> {
     if (bars.length === 0) {
       this.log('0 bars to write. Exiting...');
-      return;
     } else {
       // check if doc with "filter" props exists. if not, adds doc with "filter" and "$setOnInsert" properties combined
       const bulkWriteOperations = bars.map((bar) => ({
@@ -184,19 +176,16 @@ class Database extends Base {
       await this.bar.deleteMany({ symbol, exchange }).exec();
       this.log(`Delete all bars of symbol ${symbol}`);
     } catch (err) {
-      this.logErr(`Failed deleting all bars of symbol ${symbol}`);
+      this.logErr(`Failed deleting all bars of symbol ${symbol}`, err);
       throw err;
     }
   }
 
   // delete bars before a certain time too far in the past
-  public async deleteOutdatedBars(): Promise<number | null> {
+  public async deleteOutdatedBars(): Promise<void> {
     const appConfig: DatabaseMaintenanceState | null = await this.readAppConfig();
     const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) {
-      return null;
-    }
+    if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) return;
 
     this.log('Deleting outdated bars');
 
@@ -210,10 +199,8 @@ class Database extends Base {
         $or: deleteConditions,
       });
 
-      const totalDeleted = result.deletedCount;
-      this.log(`${totalDeleted} outdated bars deleted`);
+      this.log(`${result.deletedCount} outdated bars deleted`);
       await this.updateLastOutdatedBarRemoval();
-      return totalDeleted;
     } catch (err) {
       this.logErr('Failed to delete bars: ', err);
       throw err;
@@ -221,61 +208,19 @@ class Database extends Base {
   }
 
   public async readAlpacaSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    try {
-      const document = await this.alpacaSymbols.findOne({});
-
-      if (document && document.updatedAt < oneDayAgo) {
-        this.log(`Alpaca symbols outdated`);
-        return null;
-      }
-
-      this.log(`Read alpaca symbols`);
-      return document ? document.symbols : null;
-    } catch (err) {
-      this.logErr(`Failed to retrieve alpaca symbols`, err);
-      throw err;
-    }
+    return this.readSymbolListIfUpToDate(this.alpacaSymbols);
   }
 
   public async updateAlpacaSymbols(symbols: string[]): Promise<void> {
-    try {
-      await this.alpacaSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
-      this.log(`Updated alpaca symbols`);
-    } catch (err) {
-      this.logErr('Failed to update alpaca symbols: ', err);
-      throw err;
-    }
+    await this.updateSymbolList(this.alpacaSymbols, symbols);
   }
 
   public async readBinanceSymbolsIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    try {
-      const document = await this.binanceSymbols.findOne({});
-
-      if (document && document.updatedAt < oneDayAgo) {
-        this.log(`Binance symbols outdated`);
-        return null;
-      }
-
-      this.log(`Read binance symbols`);
-      return document ? document.symbols : null;
-    } catch (err) {
-      this.logErr(`Failed to retrieve binance symbols`, err);
-      throw err;
-    }
+    return this.readSymbolListIfUpToDate(this.binanceSymbols);
   }
 
   public async updateBinanceSymbols(symbols: string[]): Promise<void> {
-    try {
-      await this.binanceSymbols.findOneAndUpdate({}, { symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
-      this.log(`Updated binance symbols`);
-    } catch (err) {
-      this.logErr('Failed to update binance symbols: ', err);
-      throw err;
-    }
+    await this.updateSymbolList(this.binanceSymbols, symbols);
   }
 
   public async readBinanceRateLimit(): Promise<any> {
@@ -287,33 +232,12 @@ class Database extends Base {
     await this.binanceRateLimit.findOneAndUpdate({}, { interval, intervalNum, limit, updatedAt: new Date(clock.now()) }, { upsert: true });
   }
 
-  public async readCmcTickersIfUpToDate(): Promise<string[] | null> {
-    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-
-    try {
-      const document = await this.cmcTickers.findOne({});
-
-      if (document && document.updatedAt < oneDayAgo) {
-        this.log(`CMC tickers outdated`);
-        return null;
-      }
-
-      this.log(`Read CMC tickers`);
-      return document ? document.tickers : null;
-    } catch (err) {
-      this.logErr(`Failed to retrieve CMC tickers`, err);
-      throw err;
-    }
+  public async readCmcSymbolsIfUpToDate(): Promise<string[] | null> {
+    return this.readSymbolListIfUpToDate(this.cmcSymbols);
   }
 
-  public async updateCmcTickers(tickers: string[]): Promise<void> {
-    try {
-      await this.cmcTickers.findOneAndUpdate({}, { tickers, updatedAt: new Date(clock.now()) }, { upsert: true });
-      this.log(`Updated CMC tickers`);
-    } catch (err) {
-      this.logErr('Failed to update CMC tickers: ', err);
-      throw err;
-    }
+  public async updateCmcSymbols(symbols: string[]): Promise<void> {
+    await this.updateSymbolList(this.cmcSymbols, symbols);
   }
 
   public async readBarFetchTime(symbol: string, timeframe: string, exchange: Exchange, feed?: AlpacaFeed): Promise<number | undefined> {
@@ -328,7 +252,7 @@ class Database extends Base {
       return document ? new Date(document.updatedAt).getTime() : undefined;
     } catch (err) {
       this.logErr(`Failed to get bar fetch time for ${symbol}`, err);
-      return undefined;
+      throw err;
     }
   }
 
@@ -353,7 +277,48 @@ class Database extends Base {
       await this.appConfig.findOneAndUpdate({}, { hadStockSplitCleanup: true }, { upsert: true });
       this.log(`Set stock split cleanup flag`);
     } catch (err) {
-      this.logErr(`Failed setting stock split cleanup flag`);
+      this.logErr(`Failed setting stock split cleanup flag`, err);
+      throw err;
+    }
+  }
+
+  public async runMigrations(): Promise<void> {
+    await this.bar.createIndexes().catch(async (err: any) => {
+      const isDuplicateKeyError: boolean = err.code === 11000;
+      if (!isDuplicateKeyError) throw err;
+      await this.deleteDuplicateBars();
+      await this.bar.createIndexes();
+    });
+
+    await this.renameCmcTickersCollectionToCmcSymbols();
+    await this.updateCmcTickersFieldToSymbols();
+  }
+
+  private async readSymbolListIfUpToDate(model: mongoose.Model<any>): Promise<string[] | null> {
+    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
+
+    try {
+      const document = await model.findOne({});
+
+      if (document && document.updatedAt < oneDayAgo) {
+        this.log(`${model.modelName} outdated`);
+        return null;
+      }
+
+      this.log(`Read ${model.modelName}`);
+      return document ? document.symbols : null;
+    } catch (err) {
+      this.logErr(`Failed to retrieve ${model.modelName}`, err);
+      throw err;
+    }
+  }
+
+  private async updateSymbolList(model: mongoose.Model<any>, symbols: string[]): Promise<void> {
+    try {
+      await model.findOneAndUpdate({}, { symbols, updatedAt: new Date(clock.now()) }, { upsert: true });
+      this.log(`Updated ${model.modelName}`);
+    } catch (err) {
+      this.logErr(`Failed to update ${model.modelName}: `, err);
       throw err;
     }
   }
@@ -363,7 +328,7 @@ class Database extends Base {
       await this.appConfig.findOneAndUpdate({}, { lastOutdatedBarRemoval: new Date(clock.now()) }, { upsert: true });
       this.log(`Updated last outdated bar removal date`);
     } catch (err) {
-      this.logErr(`Failed updating last outdated bar removal date`);
+      this.logErr(`Failed updating last outdated bar removal date`, err);
       throw err;
     }
   }
@@ -398,6 +363,25 @@ class Database extends Base {
     await this.bar.bulkWrite(deleteOperations);
     this.log(`Deleted duplicates of ${duplicateGroups.length} bars`);
   }
+
+  private async renameCmcTickersCollectionToCmcSymbols(): Promise<void> {
+    const TICKERS_COLLECTION_NAME = 'cmctickers';
+    await this.cmcSymbols.init();
+    const collectionNames: string[] = (await mongoose.connection.listCollections()).map((collection) => collection.name);
+    if (!collectionNames.includes(TICKERS_COLLECTION_NAME)) return;
+
+    await mongoose.connection.collection(TICKERS_COLLECTION_NAME).rename(this.cmcSymbols.collection.collectionName, { dropTarget: true });
+    this.log('Renamed CMC tickers collection to CMC symbols');
+  }
+
+  private async updateCmcTickersFieldToSymbols(): Promise<void> {
+    const result: UpdateResult = await this.cmcSymbols.collection.updateMany(
+      { tickers: { $exists: true } },
+      { $rename: { tickers: 'symbols' } },
+    );
+
+    if (result.modifiedCount > 0) this.log('Renamed CMC tickers field to symbols');
+  }
 }
 
-export default new Database(); // singleton
+export default new Database();

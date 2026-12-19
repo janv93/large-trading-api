@@ -11,7 +11,7 @@ import kucoin from '../../exchanges/kucoin';
 import { sleep } from '@utils';
 
 export default class Live extends Base {
-  private readonly pollingIntervalMs = 1000;
+  private readonly POLLING_INTERVAL_MS = 1000;
 
   public async run(
     tickers: Bar[][],
@@ -110,11 +110,11 @@ export default class Live extends Base {
   private async publishPriceTicksUntilStopped(
     workersByBar: Map<Bar, Worker>,
     busyWorkers: Set<Worker>,
-    stopped: AbortSignal,
+    stopSignal: AbortSignal,
   ): Promise<void> {
-    while (!stopped.aborted) {
+    while (!stopSignal.aborted) {
       await this.publishPriceTicks(workersByBar, busyWorkers);
-      await sleep(this.pollingIntervalMs);
+      await sleep(this.POLLING_INTERVAL_MS);
     }
   }
 
@@ -145,14 +145,14 @@ export default class Live extends Base {
   private getPriceTicks(bars: Bar[]): Promise<Map<string, LivePriceTick>> {
     switch (bars[0].exchange) {
       case Exchange.Binance:
-        return binance.fetchPriceTicks(this.pollingIntervalMs);
+        return binance.fetchPriceTicks(this.POLLING_INTERVAL_MS);
       case Exchange.Kucoin:
-        return kucoin.fetchPriceTicks(this.pollingIntervalMs);
+        return kucoin.fetchPriceTicks(this.POLLING_INTERVAL_MS);
       case Exchange.Alpaca:
         return alpaca.fetchPriceTicks(
-          bars.map((bar: Bar) => bar.symbol),
+          bars.map((b: Bar) => b.symbol),
           bars[0].feed,
-          this.pollingIntervalMs,
+          this.POLLING_INTERVAL_MS,
         );
     }
   }

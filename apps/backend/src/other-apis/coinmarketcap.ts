@@ -51,7 +51,7 @@ const FALLBACK_COINS = [
 ];
 
 export default class Coinmarketcap extends Base {
-  private baseUrl = 'https://pro-api.coinmarketcap.com/v1';
+  private readonly BASE_URL = 'https://pro-api.coinmarketcap.com/v1';
 
   private headers = {
     'X-CMC_Pro_API_Key': process.env.coinmarketcap_api_key,
@@ -62,15 +62,17 @@ export default class Coinmarketcap extends Base {
 
     if (!process.env.coinmarketcap_api_key) return FALLBACK_COINS;
 
-    const dbTickers: string[] | null = await database.readCmcTickersIfUpToDate();
-    if (dbTickers && dbTickers.length >= rank) return dbTickers;
+    const storedSymbols: string[] | null = await database.readCmcSymbolsIfUpToDate();
+    if (storedSymbols && storedSymbols.length >= rank) return storedSymbols;
 
-    const url: string = this.baseUrl + '/cryptocurrency/listings/latest';
-    const res: AxiosResponse = await axios.get(url, { headers: this.headers });
+    const symbols: string[] = (await this.fetchCryptosByMarketCap()).filter((symbol) => !EXCLUDED_COINS.has(symbol));
+    await database.updateCmcSymbols(symbols);
+    return symbols;
+  }
 
-    const filtered: string[] = (res.data.data as { symbol: string }[]).map((c) => c.symbol).filter((coin) => !EXCLUDED_COINS.has(coin));
-
-    await database.updateCmcTickers(filtered);
-    return filtered;
+  private async fetchCryptosByMarketCap(): Promise<string[]> {
+    const URL: string = this.BASE_URL + '/cryptocurrency/listings/latest';
+    const response: AxiosResponse = await axios.get(URL, { headers: this.headers });
+    return (response.data.data as { symbol: string }[]).map((coin) => coin.symbol);
   }
 }

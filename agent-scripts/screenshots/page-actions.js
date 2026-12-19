@@ -67,8 +67,9 @@ async function getTradeHoverPoint(chartIndex, visibleBarCount) {
   const trade = getUncrowdedBiggestMoveTrade(trades);
   chartComponent.chart.timeScale().setVisibleLogicalRange(trade.visibleRange);
   await waitForFrames(3);
-  const markerBoxes = chartComponent.markersCharting.signalMarkersPrimitive.paneView.drawnMarkerBoxes;
-  const entryMarkerBox = markerBoxes.find((markerBox) => markerBox.marker.id === trade.entryMarker.id);
+  const entryMarkerBox = chartComponent.markersCharting.signalMarkersPrimitive.paneView.drawnMarkerBoxes.find(
+    (markerBox) => markerBox.marker.id === trade.entryMarker.id,
+  );
   if (!entryMarkerBox)
     throw new Error(`The entry signal at bar ${trade.entryBarIndex} of chart ${chartIndex} is not drawn, so it cannot be hovered`);
   return getPagePoint(chartComponent, entryMarkerBox.left + entryMarkerBox.width / 2, entryMarkerBox.top + entryMarkerBox.height / 2);
@@ -77,10 +78,10 @@ async function getTradeHoverPoint(chartIndex, visibleBarCount) {
 function getFittingTrades(chartComponent, visibleBarCount) {
   const bars = chartComponent.bars();
   const signalMarkers = chartComponent.markersCharting.signalMarkers;
-  const markerBarIndices = signalMarkers.map((marker) => getMarkerBarIndex(marker.id));
+  const markerBarIndices = signalMarkers.map((m) => getMarkerBarIndex(m.id));
 
   return signalMarkers
-    .filter((marker) => marker.exitSignalMarkerIds.length)
+    .filter((m) => m.exitSignalMarkerIds.length)
     .map((entryMarker) => getTrade(entryMarker, bars, visibleBarCount, markerBarIndices))
     .filter((trade) => trade.exitBarIndex - trade.entryBarIndex >= visibleBarCount * 0.15)
     .filter((trade) => trade.exitBarIndex - trade.entryBarIndex <= visibleBarCount * 0.6)
@@ -128,5 +129,5 @@ async function waitUntil(isDone, timeoutMs, timeoutMessage) {
 }
 
 async function waitForFrames(frameCount) {
-  for (let frame = 0; frame < frameCount; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  for (let i = 0; i < frameCount; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
 }

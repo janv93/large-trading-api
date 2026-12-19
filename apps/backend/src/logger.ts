@@ -1,14 +1,14 @@
 import { LogLevel } from '@interfaces';
 
 class Logger {
-  private logLevel: LogLevel = LogLevel.Default;
+  private readonly LOG_LEVEL: LogLevel = LogLevel.Default;
   private progressActive = false;
   private lastLoggedPercent = -1;
   // saving original console log is necessary to prevent recursive overrides
   private originalConsoleLog = console.log;
   private originalConsoleError = console.error;
 
-  private colors = {
+  private readonly COLORS = {
     black: '\x1b[30m',
     red: '\x1b[31m',
     green: '\x1b[32m',
@@ -48,7 +48,7 @@ class Logger {
     const caller = args.pop();
 
     if (this.passesLogLevelCheck(caller)) {
-      console.log(`${this.getParentLog(caller)} ${this.colors.yellow}WARN${this.colors.reset}`, ...args);
+      console.log(`${this.getParentLog(caller)} ${this.COLORS.yellow}WARN${this.COLORS.reset}`, ...args);
     }
   }
 
@@ -56,68 +56,68 @@ class Logger {
     const caller = args.pop();
 
     if (this.passesLogLevelCheck(caller)) {
-      console.error(`${this.getParentLog(caller)} ${this.colors.red}ERR${this.colors.reset}`, ...args);
+      console.error(`${this.getParentLog(caller)} ${this.COLORS.red}ERR${this.COLORS.reset}`, ...args);
     }
   }
 
   public logProgress(percent: number, caller: string): void {
     if (this.passesLogLevelCheck(caller)) {
       // progress bar with 20 segments, each segment represents 5%
-      const filled: number = Math.min(20, Math.floor(percent / 5));
-      const bar: string = '█'.repeat(filled) + '░'.repeat(20 - filled);
-      const rounded: number = Math.round(percent);
+      const filledSegmentCount: number = Math.min(20, Math.floor(percent / 5));
+      const progressBar: string = '█'.repeat(filledSegmentCount) + '░'.repeat(20 - filledSegmentCount);
+      const roundedPercent: number = Math.round(percent);
 
       if (percent >= 100) {
         process.stdout.write(`\x1b[2K\r\x1b[?25h`);
         this.progressActive = false;
         this.lastLoggedPercent = -1;
-      } else if (rounded !== this.lastLoggedPercent) {
+      } else if (roundedPercent !== this.lastLoggedPercent) {
         this.progressActive = true;
-        this.lastLoggedPercent = rounded;
-        process.stdout.write(`\x1b[?25l\x1b[?7l\x1b[2K\r${this.getParentLog(caller)} ${bar} ${rounded}%\x1b[?7h`);
+        this.lastLoggedPercent = roundedPercent;
+        process.stdout.write(`\x1b[?25l\x1b[?7l\x1b[2K\r${this.getParentLog(caller)} ${progressBar} ${roundedPercent}%\x1b[?7h`);
       }
     }
   }
 
   private getParentLog(caller: string): string {
-    const maxLength = 15;
+    const MAX_LENGTH = 15;
     let color: string;
 
     switch (caller) {
       case 'App':
-        color = this.colors.blue;
+        color = this.COLORS.blue;
         break;
       case 'Routes':
-        color = this.colors.magenta;
+        color = this.COLORS.magenta;
         break;
       case 'Database':
-        color = this.colors.green;
+        color = this.COLORS.green;
         break;
       case 'Alpaca':
-        color = this.colors.purple;
+        color = this.COLORS.purple;
         break;
       case 'Backtester':
-        color = this.colors.cyan;
+        color = this.COLORS.cyan;
         break;
       case 'Binance':
-        color = this.colors.lightBlue;
+        color = this.COLORS.lightBlue;
         break;
       case 'Kucoin':
-        color = this.colors.teal;
+        color = this.COLORS.teal;
         break;
       case 'Coinmarketcap':
-        color = this.colors.yellow;
+        color = this.COLORS.yellow;
         break;
       default:
-        color = this.colors.white;
+        color = this.COLORS.white;
         break;
     }
 
     const paddedName = caller
       .toUpperCase()
-      .slice(0, maxLength - 2)
-      .padEnd(maxLength);
-    return `${color}${paddedName}|${this.colors.reset}`;
+      .slice(0, MAX_LENGTH - 2)
+      .padEnd(MAX_LENGTH);
+    return `${color}${paddedName}|${this.COLORS.reset}`;
   }
 
   private clearProgress(): void {
@@ -129,10 +129,8 @@ class Logger {
   }
 
   private passesLogLevelCheck(caller: string): boolean {
-    if (this.logLevel === LogLevel.NoDb) {
-      return caller !== 'Database';
-    } else return true;
+    return this.LOG_LEVEL !== LogLevel.NoDb || caller !== 'Database';
   }
 }
 
-export default new Logger(); // singleton
+export default new Logger();

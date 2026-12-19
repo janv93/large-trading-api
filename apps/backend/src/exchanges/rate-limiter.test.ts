@@ -113,7 +113,7 @@ describe('rate limiter', () => {
   it('sends one request while the budget is unknown and the rest once its response reports the budget', async () => {
     const exchange = createManualExchange();
     const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
-    for (let request = 0; request < 5; request++) rateLimiter.send(2, exchange.send);
+    for (let i = 0; i < 5; i++) rateLimiter.send(2, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
 
     expect(exchange.getSentCount()).toBe(1);
@@ -127,7 +127,7 @@ describe('rate limiter', () => {
   it('keeps the lowest remaining budget when an older response arrives late', async () => {
     const exchange = createManualExchange();
     const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
-    for (let request = 0; request < 10; request++) rateLimiter.send(1, exchange.send);
+    for (let i = 0; i < 10; i++) rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
     exchange.respond(0, { remaining: 2, resetIn: 10_000 });
     await jest.advanceTimersByTimeAsync(0);
@@ -141,7 +141,7 @@ describe('rate limiter', () => {
   it('uses the budget of the next window as soon as the current window ends', async () => {
     const exchange = createManualExchange();
     const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
-    for (let request = 0; request < 12; request++) rateLimiter.send(1, exchange.send);
+    for (let i = 0; i < 12; i++) rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
     exchange.respond(0, { remaining: 2, resetIn: 1000 });
     await jest.advanceTimersByTimeAsync(0);
@@ -198,7 +198,7 @@ describe('rate limiter', () => {
     const exchange = createManualExchange();
     const onWait = jest.fn();
     const rateLimiter = new RateLimiter(getBudgetReport, onWait);
-    for (let request = 0; request < 3; request++) rateLimiter.send(1, exchange.send);
+    for (let i = 0; i < 3; i++) rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
     exchange.respond(0, { remaining: 0, resetIn: 1000 });
     await jest.advanceTimersByTimeAsync(1000);
@@ -213,7 +213,7 @@ describe('rate limiter', () => {
     const exchange = createManualExchange();
     const onWait = jest.fn();
     const rateLimiter = new RateLimiter(getBudgetReport, onWait);
-    for (let request = 0; request < 3; request++) rateLimiter.send(1, exchange.send);
+    for (let i = 0; i < 3; i++) rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
     exchange.respond(0, { remaining: 3, resetIn: 10_000 });
     await jest.advanceTimersByTimeAsync(0);

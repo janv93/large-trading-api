@@ -9,8 +9,8 @@ export default class CandlestickPatterns extends Strategy {
   private controller = new CandlestickPatternsController();
 
   public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
-    const takeProfit: number = 4;
-    const stopLoss: number = 2;
+    const TAKE_PROFIT: number = 4;
+    const STOP_LOSS: number = 2;
     state.barDone = true; // the decision uses only completed candles and this bar's open, so later ticks cannot change it
     this.controller.stepCandlestickPatterns(bars);
     const patterns: BarCandlestickPatterns | undefined = bars.at(-2)?.candlestickPatterns;
@@ -29,14 +29,14 @@ export default class CandlestickPatterns extends Strategy {
         signal: Signal.Buy,
         size: Math.abs(netScore),
         price: openPrice,
-        positionExitTrigger: { tpSl: { takeProfit, stopLoss, asVolatilityFactor: true } },
+        positionExitTrigger: { tpSl: { takeProfit: TAKE_PROFIT, stopLoss: STOP_LOSS, asVolatilityFactor: true } },
       });
     } else if (netScore <= -params.minScore) {
       signals.push({
         signal: Signal.Sell,
         size: Math.abs(netScore),
         price: openPrice,
-        positionExitTrigger: { tpSl: { takeProfit, stopLoss, asVolatilityFactor: true } },
+        positionExitTrigger: { tpSl: { takeProfit: TAKE_PROFIT, stopLoss: STOP_LOSS, asVolatilityFactor: true } },
       });
     }
   }

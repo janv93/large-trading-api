@@ -1,5 +1,6 @@
 import { Bar, getPeriodValue } from '@shared';
-import { stepEma } from './ema';
+import { calcAverage } from '@utils';
+import { calcEmaValue, stepEma } from './ema';
 
 export function stepMacd(bars: Bar[], fast: number, slow: number, signal: number): void {
   stepEma(bars, fast);
@@ -21,9 +22,10 @@ function calcMacd(bars: Bar[], fast: number, slow: number, signal: number, index
 
   const macdLineValue: number = fastEmaValue - slowEmaValue;
   const signalValue: number | undefined = calcSignal(bars, macdLineValue, fast, slow, signal, index);
-  if (signalValue === undefined) return;
 
-  bar.indicators = { ...bar.indicators, macd: { macdLine: macdLineValue, signal: signalValue, histogram: macdLineValue - signalValue } };
+  if (signalValue !== undefined) {
+    bar.indicators = { ...bar.indicators, macd: { macdLine: macdLineValue, signal: signalValue, histogram: macdLineValue - signalValue } };
+  }
 }
 
 function calcSignal(bars: Bar[], macdLineValue: number, fast: number, slow: number, signal: number, index: number): number | undefined {
@@ -35,11 +37,10 @@ function calcSignal(bars: Bar[], macdLineValue: number, fast: number, slow: numb
 
     const macdLines: number[] = bars
       .slice(firstMacdIndex, firstMacdIndex + signal)
-      .map((bar: Bar) => getPeriodValue(bar.indicators!.ema, fast)! - getPeriodValue(bar.indicators!.ema, slow)!);
+      .map((b: Bar) => getPeriodValue(b.indicators!.ema, fast)! - getPeriodValue(b.indicators!.ema, slow)!);
 
-    return macdLines.reduce((sum, value) => sum + value, 0) / signal;
+    return calcAverage(macdLines);
   }
 
-  const smoothingFactor: number = 2 / (signal + 1);
-  return (macdLineValue - previousSignal) * smoothingFactor + previousSignal;
+  return calcEmaValue(previousSignal, macdLineValue, signal);
 }

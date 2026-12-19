@@ -18,16 +18,16 @@ function createBar(openTime: number, price: number): Bar {
 describe('stepEma', () => {
   it('waits for the initial period and preserves historical EMA values', () => {
     const bars: Bar[] = [];
-    const prices: number[] = [100, 104, 102, 110, 106];
-    const expected: (number | undefined)[] = [undefined, undefined, 102, 106, 106];
+    const PRICES: number[] = [100, 104, 102, 110, 106];
+    const EXPECTED: (number | undefined)[] = [undefined, undefined, 102, 106, 106];
 
-    prices.forEach((price, index) => {
+    PRICES.forEach((price, index) => {
       bars.push(createBar(index * 60_000, price));
       stepEma(bars, 3);
-      expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBe(expected[index]);
+      expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBe(EXPECTED[index]);
     });
 
-    expect(bars.map((bar) => getPeriodValue(bar.indicators?.ema, 3))).toEqual(expected);
+    expect(bars.map((b) => getPeriodValue(b.indicators?.ema, 3))).toEqual(EXPECTED);
   });
 
   it('recalculates the initial average while its last bar is ongoing', () => {
@@ -45,13 +45,13 @@ describe('stepEma', () => {
     stepEma(bars, 3);
     bars.push(createBar(180_000, 110));
 
-    const prices: number[] = [110, 110, 90, 120];
-    const expected: number[] = [105, 105, 95, 110];
+    const PRICES: number[] = [110, 110, 90, 120];
+    const EXPECTED: number[] = [105, 105, 95, 110];
 
-    prices.forEach((price, index) => {
+    PRICES.forEach((price, index) => {
       bars.at(-1)!.prices.close = price;
       stepEma(bars, 3);
-      expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBe(expected[index]);
+      expect(getPeriodValue(bars.at(-1)!.indicators?.ema, 3)).toBe(EXPECTED[index]);
       expect(getPeriodValue(bars.at(-2)!.indicators?.ema, 3)).toBe(100);
     });
 
@@ -68,8 +68,8 @@ describe('stepEma', () => {
   ])('corrects a frozen EMA with period $period after $warmup warm-up bars', ({ period, warmup, completedEma, currentEma }) => {
     const bars: Bar[] = [];
 
-    for (let index = 0; index < warmup; index++) {
-      bars.push(createBar(index * 60_000, 100));
+    for (let i = 0; i < warmup; i++) {
+      bars.push(createBar(i * 60_000, 100));
       stepEma(bars, period);
     }
 
@@ -83,7 +83,7 @@ describe('stepEma', () => {
     stepEma(bars, period);
     const completedIndicators = bars.at(-2)!.indicators;
 
-    for (let tick = 0; tick < 3; tick++) {
+    for (let i = 0; i < 3; i++) {
       stepEma(bars, period);
       expect(bars.at(-2)!.indicators).toBe(completedIndicators);
       expect(getPeriodValue(bars.at(-2)!.indicators?.ema, period)).toBeCloseTo(completedEma);

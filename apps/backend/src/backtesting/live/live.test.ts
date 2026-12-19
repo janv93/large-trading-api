@@ -57,14 +57,14 @@ function loadLive(workers: FakeWorker[], binance: object, kucoin: object): any {
   jest.doMock('../../exchanges/kucoin', () => ({ __esModule: true, default: kucoin }));
   jest.doMock('../../exchanges/alpaca', () => ({ __esModule: true, default: {} }));
 
-  let Live: any;
+  let liveClass: any;
 
   jest.isolateModules(() => {
-    Live = require('./live').default;
+    liveClass = require('./live').default;
     clientDisconnect = require('../../client-disconnect').default;
   });
 
-  return Live;
+  return liveClass;
 }
 
 afterEach(() => {
@@ -90,13 +90,13 @@ describe('live', () => {
       ]),
     };
 
-    const Live = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, binance, {});
     const abortController = new AbortController();
     const forwardedBars: Bar[][] = [];
     jest.useFakeTimers();
 
     const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
-      new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, (bars: Bar[]) => forwardedBars.push(bars)),
+      new liveClass().run([[createBar(0)]], 'strategies/ema.js', {}, 0, (bars: Bar[]) => forwardedBars.push(bars)),
     );
 
     await jest.advanceTimersByTimeAsync(0);
@@ -140,12 +140,12 @@ describe('live', () => {
       },
     };
 
-    const Live = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, binance, {});
     const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
     const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
-      new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
+      new liveClass().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
 
@@ -166,11 +166,11 @@ describe('live', () => {
       getFundingRate: jest.fn<(symbol: string, startTime: number, endTime: number) => Promise<number>>(async () => 0.001),
     };
 
-    const Live = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, binance, {});
     const abortController = new AbortController();
     jest.useFakeTimers();
     const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
-      new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
+      new liveClass().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
 
@@ -194,12 +194,12 @@ describe('live', () => {
       },
     };
 
-    const Live = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, binance, {});
     const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
     const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
-      new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
+      new liveClass().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
 
@@ -227,12 +227,12 @@ describe('live', () => {
       },
     };
 
-    const Live = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, binance, {});
     const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
     const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
-      new Live().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
+      new liveClass().run([[createBar(0)]], 'strategies/ema.js', {}, 0, () => undefined),
     );
     await jest.advanceTimersByTimeAsync(0);
 
@@ -253,21 +253,21 @@ describe('live', () => {
   });
 
   it('ends right away when no ticker has bars', async () => {
-    const Live = loadLive([], {}, {});
+    const liveClass = loadLive([], {}, {});
 
-    await new Live().run([], 'strategies/ema.js', {}, 0, () => undefined);
+    await new liveClass().run([], 'strategies/ema.js', {}, 0, () => undefined);
   });
 
   it('keeps sending prices from one exchange while another exchange does not answer', async () => {
     const workers: FakeWorker[] = [];
     const binance = { fetchPriceTicks: () => new Promise(() => undefined) };
     const kucoin = { fetchPriceTicks: async () => new Map([['XBTUSDTM', { price: 11, time: 60_500 }]]) };
-    const Live = loadLive(workers, binance, kucoin);
+    const liveClass = loadLive(workers, binance, kucoin);
     const abortController = new AbortController();
     jest.useFakeTimers();
 
     const running: Promise<void> = clientDisconnect.run(abortController.signal, () =>
-      new Live().run(
+      new liveClass().run(
         [[createBar(0)], [{ ...createBar(0), symbol: 'XBTUSDTM', exchange: Exchange.Kucoin }]],
         'strategies/ema.js',
         {},

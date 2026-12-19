@@ -113,7 +113,7 @@
         @for (item of config.symbols; track $index; let index = $index) {
           <div class="symbol-row">
             <select [ngModel]="item.exchange" (ngModelChange)="setExchange(item, $event)" aria-label="Exchange">
-              @for (exchange of exchanges; track exchange) {
+              @for (exchange of EXCHANGES; track exchange) {
                 <option [ngValue]="exchange">{{ exchange | titlecase }}</option>
               }
             </select>

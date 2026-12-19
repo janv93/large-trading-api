@@ -61,14 +61,14 @@ describe('stepMacd', () => {
     { fast: 3, slow: 1, signal: 4 },
     { fast: 1, slow: 1, signal: 1 },
   ])('exactly matches the old MACD and warm-up for $fast/$slow/$signal', ({ fast, slow, signal }) => {
-    const pricePaths: number[][] = [
+    const PRICE_PATHS: number[][] = [
       Array.from({ length: 100 }, () => 100),
-      Array.from({ length: 100 }, (_value, index) => index),
-      Array.from({ length: 100 }, (_value, index) => 100 - index),
-      Array.from({ length: 100 }, (_value, index) => 100 + index / 10 + Math.sin(index / 3) * 4 + (index % 7) / 10),
+      Array.from({ length: 100 }, (_value, i) => i),
+      Array.from({ length: 100 }, (_value, i) => 100 - i),
+      Array.from({ length: 100 }, (_value, i) => 100 + i / 10 + Math.sin(i / 3) * 4 + (i % 7) / 10),
     ];
 
-    for (const prices of pricePaths) {
+    for (const prices of PRICE_PATHS) {
       const expected: (MacdValues | undefined)[] = calculateLegacyMacd(prices, fast, slow, signal);
       const bars: Bar[] = [];
       const actual: (MacdValues | undefined)[] = [];
@@ -93,11 +93,11 @@ describe('stepMacd', () => {
     { fast: 3, slow: 1, signal: 4 },
     { fast: 1, slow: 1, signal: 1 },
   ])('corrects consecutive frozen bars without advancing the $fast/$slow/$signal warm-up early', ({ fast, slow, signal }) => {
-    const prices: number[] = Array.from({ length: 60 }, (_value, index) => 100 + index / 10 + Math.sin(index / 3) * 4);
-    const expected: (MacdValues | undefined)[] = calculateLegacyMacd(prices, fast, slow, signal);
+    const PRICES: number[] = Array.from({ length: 60 }, (_value, i) => 100 + i / 10 + Math.sin(i / 3) * 4);
+    const expected: (MacdValues | undefined)[] = calculateLegacyMacd(PRICES, fast, slow, signal);
     const bars: Bar[] = [];
 
-    prices.forEach((close, index) => {
+    PRICES.forEach((close, index) => {
       bars.push(createBar(index * 60_000, close + 5));
       stepMacd(bars, fast, slow, signal);
       const completedIndicators = bars.at(-2)?.indicators;
@@ -106,7 +106,7 @@ describe('stepMacd', () => {
         bars.at(-1)!.prices.close = price;
         stepMacd(bars, fast, slow, signal);
         expect(bars.at(-2)?.indicators).toBe(completedIndicators);
-        expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...prices.slice(0, index), price], fast, slow, signal).at(-1));
+        expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...PRICES.slice(0, index), price], fast, slow, signal).at(-1));
 
         if (index > 0) {
           expect(bars.at(-2)!.indicators?.macd).toEqual(expected[index - 1]);
@@ -132,7 +132,7 @@ describe('stepMacd', () => {
       expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
     }
 
-    expect(bars.every((bar) => bar.indicators?.macd === undefined)).toBe(true);
+    expect(bars.every((b) => b.indicators?.macd === undefined)).toBe(true);
   });
 
   it('calculates the MACD line from completed-bar EMAs on every tick', () => {
@@ -144,13 +144,13 @@ describe('stepMacd', () => {
     });
 
     bars.push(createBar(180_000, 104));
-    const prices: number[] = [104, 104, 101, 110];
-    const expected: number[] = [0.5, 0.5, 0, 1.5];
+    const PRICES: number[] = [104, 104, 101, 110];
+    const EXPECTED: number[] = [0.5, 0.5, 0, 1.5];
 
-    prices.forEach((price, index) => {
+    PRICES.forEach((price, index) => {
       bars.at(-1)!.prices.close = price;
       stepMacd(bars, 2, 3, 1);
-      expect(bars.at(-1)!.indicators?.macd?.macdLine).toBe(expected[index]);
+      expect(bars.at(-1)!.indicators?.macd?.macdLine).toBe(EXPECTED[index]);
       expect(bars.at(-2)!.indicators?.macd?.macdLine).toBe(0);
     });
 
@@ -184,10 +184,10 @@ describe('stepMacd', () => {
   });
 
   it('recalculates the signal seed on each tick of the first signal bar', () => {
-    const completedPrices: number[] = [100, 102, 101, 104];
+    const COMPLETED_PRICES: number[] = [100, 102, 101, 104];
     const bars: Bar[] = [];
 
-    completedPrices.forEach((price, index) => {
+    COMPLETED_PRICES.forEach((price, index) => {
       bars.push(createBar(index * 60_000, price));
       stepMacd(bars, 2, 3, 3);
       expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
@@ -198,20 +198,20 @@ describe('stepMacd', () => {
     for (const price of [105, 105, 100, 106]) {
       bars.at(-1)!.prices.close = price;
       stepMacd(bars, 2, 3, 3);
-      expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...completedPrices, price], 2, 3, 3).at(-1));
+      expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, price], 2, 3, 3).at(-1));
     }
 
     bars.push(createBar(300_000, 108));
     stepMacd(bars, 2, 3, 3);
-    expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...completedPrices, 106, 108], 2, 3, 3).at(-1));
+    expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, 106, 108], 2, 3, 3).at(-1));
   });
 
   it('uses the previous completed signal for every tick after warm-up', () => {
-    const completedPrices: number[] = [100, 102, 101, 104, 105];
-    const expectedHistory: (MacdValues | undefined)[] = calculateLegacyMacd(completedPrices, 2, 3, 2);
+    const COMPLETED_PRICES: number[] = [100, 102, 101, 104, 105];
+    const expectedHistory: (MacdValues | undefined)[] = calculateLegacyMacd(COMPLETED_PRICES, 2, 3, 2);
     const bars: Bar[] = [];
 
-    completedPrices.forEach((price, index) => {
+    COMPLETED_PRICES.forEach((price, index) => {
       bars.push(createBar(index * 60_000, price));
       stepMacd(bars, 2, 3, 2);
     });
@@ -221,12 +221,12 @@ describe('stepMacd', () => {
     for (const price of [101, 101, 110, 103]) {
       bars.at(-1)!.prices.close = price;
       stepMacd(bars, 2, 3, 2);
-      expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...completedPrices, price], 2, 3, 2).at(-1));
+      expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, price], 2, 3, 2).at(-1));
       expect(bars.at(-2)!.indicators?.macd).toEqual(expectedHistory.at(-1));
     }
 
     bars.push(createBar(360_000, 100));
     stepMacd(bars, 2, 3, 2);
-    expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...completedPrices, 103, 100], 2, 3, 2).at(-1));
+    expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, 103, 100], 2, 3, 2).at(-1));
   });
 });

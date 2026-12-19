@@ -7,7 +7,7 @@ import { calcBarCloseTime, calcStartTime, timeframeToMilliseconds } from '@utils
 
 export default abstract class BaseExchange extends Base {
   abstract readonly exchange: Exchange;
-  private readonly maxBarUpdateDelayMs = 30_000;
+  private readonly MAX_BAR_UPDATE_DELAY_MS = 30_000;
 
   public abstract fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]>;
 
@@ -20,7 +20,7 @@ export default abstract class BaseExchange extends Base {
 
   protected async writeFinalBars(symbol: string, bars: Bar[], downloadStartTime: number): Promise<void> {
     const finalBars: Bar[] = bars.filter(
-      (bar: Bar) => calcBarCloseTime(bar.times.open, bar.timeframe, bar.exchange) + this.maxBarUpdateDelayMs <= downloadStartTime,
+      (bar: Bar) => calcBarCloseTime(bar.times.open, bar.timeframe, bar.exchange) + this.MAX_BAR_UPDATE_DELAY_MS <= downloadStartTime,
     );
 
     await database.writeBars(finalBars);
@@ -56,9 +56,9 @@ export default abstract class BaseExchange extends Base {
     }
   }
 
-  protected createUrl(baseUrl: string, query: any): string {
-    const queryString: string = Object.keys(query)
-      .map((param: string) => `${param}=${query[param]}`)
+  protected createUrl(baseUrl: string, queryParams: any): string {
+    const queryString: string = Object.keys(queryParams)
+      .map((param: string) => `${param}=${queryParams[param]}`)
       .join('&');
 
     return queryString ? `${baseUrl}?${queryString}` : baseUrl;

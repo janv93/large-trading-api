@@ -1,4 +1,4 @@
-const blankLinePattern = /\n[ \t]*\r?\n/;
+const BLANK_LINE_PATTERN = /\n[ \t]*\r?\n/;
 
 function hasMultiLineBraces(sourceCode, statement) {
   const openBraceLines = [];
@@ -38,22 +38,20 @@ export default {
   },
 
   create(context) {
-    const sourceCode = context.sourceCode;
-
     function checkStatements(statements) {
       for (let i = 1; i < statements.length; i++) {
-        const previous = statements[i - 1];
-        const current = statements[i];
-        const isPreviousBlock = isMultiLineBlock(sourceCode, previous);
-        const isCurrentBlock = isMultiLineBlock(sourceCode, current);
-        const needsBlankLine = (isPreviousBlock && isSingleLine(current)) || (isCurrentBlock && isSingleLine(previous));
-        const textBetween = sourceCode.text.slice(previous.range[1], current.range[0]);
+        const previousStatement = statements[i - 1];
+        const currentStatement = statements[i];
+        const isPreviousBlock = isMultiLineBlock(context.sourceCode, previousStatement);
+        const isCurrentBlock = isMultiLineBlock(context.sourceCode, currentStatement);
+        const needsBlankLine = (isPreviousBlock && isSingleLine(currentStatement)) || (isCurrentBlock && isSingleLine(previousStatement));
+        const textBetween = context.sourceCode.text.slice(previousStatement.range[1], currentStatement.range[0]);
 
-        if (needsBlankLine && !blankLinePattern.test(textBetween)) {
-          const lineEnd = sourceCode.text.indexOf('\n', previous.range[1]) + 1;
+        if (needsBlankLine && !BLANK_LINE_PATTERN.test(textBetween)) {
+          const lineEnd = context.sourceCode.text.indexOf('\n', previousStatement.range[1]) + 1;
 
           context.report({
-            node: current,
+            node: currentStatement,
             messageId: 'missingBlankLine',
             fix: (fixer) => fixer.insertTextAfterRange([lineEnd, lineEnd], '\n'),
           });

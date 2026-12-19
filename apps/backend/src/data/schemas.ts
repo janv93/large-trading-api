@@ -1,6 +1,6 @@
 ﻿import mongoose from 'mongoose';
 
-export const BarSchema = new mongoose.Schema({
+export const barSchema = new mongoose.Schema({
   symbol: {
     type: String,
     required: true,
@@ -52,10 +52,10 @@ export const BarSchema = new mongoose.Schema({
   },
 });
 
-BarSchema.set('autoIndex', false);
-BarSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, openTime: 1 }, { unique: true });
+barSchema.set('autoIndex', false);
+barSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, openTime: 1 }, { unique: true });
 
-export const FundingPaymentSchema = new mongoose.Schema({
+export const fundingPaymentSchema = new mongoose.Schema({
   exchange: {
     type: String,
     required: true,
@@ -74,33 +74,29 @@ export const FundingPaymentSchema = new mongoose.Schema({
   },
 });
 
-FundingPaymentSchema.index({ exchange: 1, symbol: 1, time: 1 }, { unique: true });
+fundingPaymentSchema.index({ exchange: 1, symbol: 1, time: 1 }, { unique: true });
 
-export const AlpacaSymbolsSchema = new mongoose.Schema(
-  {
-    symbols: [
-      {
-        type: String,
-        required: true,
-      },
-    ],
-  },
-  { timestamps: true },
-);
+function createSymbolListSchema(): mongoose.Schema {
+  return new mongoose.Schema(
+    {
+      symbols: [
+        {
+          type: String,
+          required: true,
+        },
+      ],
+    },
+    { timestamps: true },
+  );
+}
 
-export const BinanceSymbolsSchema = new mongoose.Schema(
-  {
-    symbols: [
-      {
-        type: String,
-        required: true,
-      },
-    ],
-  },
-  { timestamps: true },
-);
+export const alpacaSymbolsSchema = createSymbolListSchema();
 
-export const BinanceRateLimitSchema = new mongoose.Schema(
+export const binanceSymbolsSchema = createSymbolListSchema();
+
+export const cmcSymbolsSchema = createSymbolListSchema();
+
+export const binanceRateLimitSchema = new mongoose.Schema(
   {
     interval: {
       type: String,
@@ -118,19 +114,7 @@ export const BinanceRateLimitSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-export const CmcTickersSchema = new mongoose.Schema(
-  {
-    tickers: [
-      {
-        type: String,
-        required: true,
-      },
-    ],
-  },
-  { timestamps: true },
-);
-
-export const AppConfigSchema = new mongoose.Schema({
+export const appConfigSchema = new mongoose.Schema({
   lastOutdatedBarRemoval: {
     type: Date,
     required: true,
@@ -140,7 +124,7 @@ export const AppConfigSchema = new mongoose.Schema({
   },
 });
 
-export const BarFetchTimesSchema = new mongoose.Schema(
+export const barFetchTimesSchema = new mongoose.Schema(
   {
     symbol: {
       type: String,

@@ -1,5 +1,5 @@
-import { BacktestSignal, Bar, BarPrices } from '@shared';
-import { BacktesterState, LiveFundingTimeRange, LivePriceTick, LiveWorkerLifecycleOptions, StrategyState } from '@interfaces';
+import { BacktestSignal, Bar, BarPrices, StrategyParams } from '@shared';
+import { BacktesterState, LiveFundingTimeRange, LivePriceTick, StrategyState } from '@interfaces';
 import clock from '@clock';
 import { calcBarCloseTime } from '@utils';
 
@@ -10,7 +10,12 @@ export default class LiveWorkerLifecycle {
   private observedPrices?: BarPrices;
   private readonly backtesterState: BacktesterState = {};
 
-  public constructor(private readonly options: LiveWorkerLifecycleOptions) {}
+  public constructor(
+    private readonly strategyInstance: any,
+    private readonly backtesterInstance: any,
+    private readonly strategyParams: StrategyParams,
+    private readonly commission: number,
+  ) {}
 
   public async addCompletedBars(bars: Bar[]): Promise<void> {
     for (const bar of bars) {
@@ -132,11 +137,11 @@ export default class LiveWorkerLifecycle {
   }
 
   private async runStrategy(): Promise<void> {
-    await this.options.strategyInstance.stepSetSignals(this.bars, this.strategyState, this.options.strategyParams);
+    await this.strategyInstance.stepSetSignals(this.bars, this.strategyState, this.strategyParams);
   }
 
   private runBacktester(): void {
-    this.options.backtesterInstance.stepCalcBacktestPerformance(this.bars, this.backtesterState, this.options.commission);
+    this.backtesterInstance.stepCalcBacktestPerformance(this.bars, this.backtesterState, this.commission);
   }
 
   private deduplicateSignals(signals: BacktestSignal[]): BacktestSignal[] {

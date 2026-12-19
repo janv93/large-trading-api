@@ -69,7 +69,7 @@ export function isMultiConfig(config: ChartConfig): boolean {
 }
 
 export function getKnownStrategy(strategy: string, definitions: StrategyDefinition[]): string {
-  const names: string[] = definitions.map((definition: StrategyDefinition) => definition.name);
+  const names: string[] = definitions.map((d: StrategyDefinition) => d.name);
   return getAllowedValue(strategy, names, DEFAULT_CONFIG.strategy);
 }
 
@@ -99,6 +99,22 @@ export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+export function getExchangeTimeframes(exchange: Exchange): Timeframe[] {
+  const unsupportedTimeframes: Timeframe[] = getUnsupportedTimeframes(exchange);
+  return Object.values(Timeframe).filter((timeframe: Timeframe) => !unsupportedTimeframes.includes(timeframe));
+}
+
+function getUnsupportedTimeframes(exchange: Exchange): Timeframe[] {
+  switch (exchange) {
+    case Exchange.Alpaca:
+      return [Timeframe._3Days];
+    case Exchange.Binance:
+      return [Timeframe._3Months, Timeframe._6Months];
+    case Exchange.Kucoin:
+      return [Timeframe._6Hours, Timeframe._3Days, Timeframe._1Month, Timeframe._3Months, Timeframe._6Months];
+  }
+}
+
 function getStoredStrategySettings(value: unknown): Record<string, StrategySettings> {
   if (!isObject(value)) return {};
   const storedSettings = Object.entries(value).filter((entry): entry is [string, StrategySettings] => isStrategySettings(entry[1]));
@@ -115,9 +131,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function getValidSymbols(symbols: ExchangeSymbol[] | undefined): ExchangeSymbol[] {
   if (!Array.isArray(symbols)) return [];
-  const exchanges: Exchange[] = Object.values(Exchange);
+  const EXCHANGES: Exchange[] = Object.values(Exchange);
   const validSymbols: ExchangeSymbol[] = symbols.filter(
-    (item: ExchangeSymbol) => exchanges.includes(item?.exchange) && typeof item?.symbol === 'string' && item.symbol.trim(),
+    (item: ExchangeSymbol) => EXCHANGES.includes(item?.exchange) && typeof item?.symbol === 'string' && item.symbol.trim(),
   );
 
   return validSymbols.map((item: ExchangeSymbol) => ({

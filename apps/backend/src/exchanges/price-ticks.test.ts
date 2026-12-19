@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { AxiosRequestConfig } from 'axios';
 
-const binanceExchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
+const BINANCE_EXCHANGE_INFO = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
 
 afterEach(() => {
   jest.dontMock('axios');
@@ -15,7 +15,7 @@ describe.each([
 ])('%s price ticks', (exchangeName: string, priceTicksArguments: unknown[]) => {
   it('gives up on a request that has not answered within the timeout', async () => {
     const get = jest.fn((url: string, config: AxiosRequestConfig) => {
-      if (url.includes('/exchangeInfo')) return Promise.resolve({ data: binanceExchangeInfo, headers: {} });
+      if (url.includes('/exchangeInfo')) return Promise.resolve({ data: BINANCE_EXCHANGE_INFO, headers: {} });
       return new Promise((_, reject) => config.signal!.addEventListener!('abort', () => reject(new Error('canceled'))));
     });
 

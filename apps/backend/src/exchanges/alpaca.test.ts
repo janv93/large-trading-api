@@ -33,28 +33,28 @@ describe('alpaca bars', () => {
   });
 
   it('leaves out a bar that completes while its request is under way', async () => {
-    const openTimes: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
+    const OPEN_TIMES: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
 
     const get = jest.fn(async () => {
-      const bars = openTimes.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+      const BARS = OPEN_TIMES.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
       jest.setSystemTime(Date.now() + 1000);
-      return { data: { bars, next_page_token: null }, headers: {} };
+      return { data: { bars: BARS, next_page_token: null }, headers: {} };
     });
 
     const alpaca: any = createAlpaca(get);
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) - 500 });
-    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Hour);
+    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Hour);
 
-    expect(bars.map((bar: Bar) => bar.times.open)).toEqual([openTimes[0]]);
+    expect(bars.map((b: Bar) => b.times.open)).toEqual([OPEN_TIMES[0]]);
   });
 
   it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
-    const openTimes: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
+    const OPEN_TIMES: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
     const writtenBars: Bar[] = [];
 
     const get = jest.fn(async () => {
-      const bars = openTimes.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
-      return { data: { bars, next_page_token: null }, headers: {} };
+      const BARS = OPEN_TIMES.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+      return { data: { bars: BARS, next_page_token: null }, headers: {} };
     });
 
     const database = {
@@ -68,27 +68,27 @@ describe('alpaca bars', () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) + 29_000 });
     const bars: Bar[] = await alpaca.getBars('AAPL', Timeframe._1Hour);
 
-    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(openTimes);
-    expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([openTimes[0]]);
+    expect(bars.map((b: Bar) => b.times.open)).toEqual(OPEN_TIMES);
+    expect(writtenBars.map((b: Bar) => b.times.open)).toEqual([OPEN_TIMES[0]]);
   });
 
   it('downloads up to 10000 bars per request', async () => {
-    const openTimes: number[] = Array.from({ length: 25_000 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60_000);
+    const OPEN_TIMES: number[] = Array.from({ length: 25_000 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60_000);
 
     const get = jest.fn(async (_url: string, config: any) => {
       const limit = Number(config.params.limit ?? 1000);
       if (limit > 10_000) throw new Error('invalid limit');
       const firstIndex = Number(config.params.page_token ?? 0);
-      const page: number[] = openTimes.slice(firstIndex, firstIndex + limit);
-      const nextPageToken: string | null = firstIndex + limit < openTimes.length ? String(firstIndex + limit) : null;
+      const page: number[] = OPEN_TIMES.slice(firstIndex, firstIndex + limit);
+      const nextPageToken: string | null = firstIndex + limit < OPEN_TIMES.length ? String(firstIndex + limit) : null;
       const bars = page.map((openTime: number) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
       return { data: { bars, next_page_token: nextPageToken }, headers: {} };
     });
 
     const alpaca: any = createAlpaca(get);
-    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Minute);
+    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Minute);
 
-    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(openTimes);
+    expect(bars.map((b: Bar) => b.times.open)).toEqual(OPEN_TIMES);
     expect(get).toHaveBeenCalledTimes(3);
   });
 
@@ -112,8 +112,8 @@ describe('alpaca bars', () => {
       jest.setSystemTime(Date.parse(closeTime));
       const finishedBars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe);
 
-      expect(unfinishedBars.map((bar: Bar) => bar.times.open)).toEqual(allOpenTimes.slice(0, -1));
-      expect(finishedBars.map((bar: Bar) => bar.times.open)).toEqual(allOpenTimes);
+      expect(unfinishedBars.map((b: Bar) => b.times.open)).toEqual(allOpenTimes.slice(0, -1));
+      expect(finishedBars.map((b: Bar) => b.times.open)).toEqual(allOpenTimes);
     },
   );
 });
@@ -131,7 +131,7 @@ describe('alpaca stock split cleanup', () => {
     };
 
     const alpaca: any = createAlpaca(get, database);
-    await alpaca.deleteStockSplitSymbols();
+    await alpaca.runMigrations();
 
     expect(database.readSymbolsWithBars).toHaveBeenCalledWith(Exchange.Alpaca);
     expect(get).not.toHaveBeenCalled();

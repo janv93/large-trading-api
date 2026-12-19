@@ -7,7 +7,7 @@ import { ChartConfig } from '@interfaces';
   providedIn: 'root',
 })
 export class HttpService {
-  private readonly baseUrl = 'http://127.0.0.1:3000';
+  private readonly BASE_URL = 'http://127.0.0.1:3000';
 
   public fetchBacktestBars(config: ChartConfig): Observable<Bar[]> {
     return this.fetchBars('/backtest', this.createRequestBody(config, config.symbols));
@@ -22,12 +22,12 @@ export class HttpService {
   }
 
   public async fetchStrategies(): Promise<StrategyDefinition[]> {
-    const response: Response = await fetch(`${this.baseUrl}/strategies`);
+    const response: Response = await fetch(`${this.BASE_URL}/strategies`);
     return response.json();
   }
 
   public async fetchSymbols(exchange: Exchange): Promise<string[]> {
-    const response: Response = await fetch(`${this.baseUrl}/symbols?exchange=${exchange}`);
+    const response: Response = await fetch(`${this.BASE_URL}/symbols?exchange=${exchange}`);
     const symbols = await response.json();
     if (!Array.isArray(symbols)) throw new Error(symbols.error);
     return symbols;
@@ -54,7 +54,7 @@ export class HttpService {
 
       (async () => {
         try {
-          const response: Response = await fetch(this.baseUrl + path, {
+          const response: Response = await fetch(this.BASE_URL + path, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
@@ -88,8 +88,8 @@ export class HttpService {
   }
 
   private parseBars(line: string): Bar[] {
-    const parsed = JSON.parse(line);
-    if (!Array.isArray(parsed)) throw new Error(parsed.error);
-    return parsed;
+    const parsedLine = JSON.parse(line);
+    if (!Array.isArray(parsedLine)) throw new Error(parsedLine.error);
+    return parsedLine;
   }
 }

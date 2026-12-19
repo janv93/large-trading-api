@@ -27,15 +27,15 @@ export default class CandlestickPatternsController extends Base {
     }
   }
 
-  private detectSingleCandle(p: BarPrices, patterns: BarCandlestickPatterns): void {
-    const body: number = Math.abs(p.close - p.open);
-    const range: number = p.high - p.low;
+  private detectSingleCandle(prices: BarPrices, patterns: BarCandlestickPatterns): void {
+    const body: number = Math.abs(prices.close - prices.open);
+    const range: number = prices.high - prices.low;
 
     if (range === 0) return;
 
-    const upperShadow: number = p.high - Math.max(p.open, p.close);
-    const lowerShadow: number = Math.min(p.open, p.close) - p.low;
-    const isBullish: boolean = p.close >= p.open;
+    const upperShadow: number = prices.high - Math.max(prices.open, prices.close);
+    const lowerShadow: number = Math.min(prices.open, prices.close) - prices.low;
+    const isBullish: boolean = prices.close >= prices.open;
     const bodyRatio: number = body / range;
 
     // Doji: body <= 5% of range
@@ -80,117 +80,144 @@ export default class CandlestickPatternsController extends Base {
     }
   }
 
-  private detectTwoCandle(prev: BarPrices, curr: BarPrices, patterns: BarCandlestickPatterns): void {
-    const prevBullish: boolean = prev.close > prev.open;
-    const prevBearish: boolean = prev.close < prev.open;
-    const currBullish: boolean = curr.close > curr.open;
-    const currBearish: boolean = curr.close < curr.open;
-    const prevBody: number = Math.abs(prev.close - prev.open);
-    const currBody: number = Math.abs(curr.close - curr.open);
+  private detectTwoCandle(previousPrices: BarPrices, currentPrices: BarPrices, patterns: BarCandlestickPatterns): void {
+    const isPreviousBullish: boolean = previousPrices.close > previousPrices.open;
+    const isPreviousBearish: boolean = previousPrices.close < previousPrices.open;
+    const isCurrentBullish: boolean = currentPrices.close > currentPrices.open;
+    const isCurrentBearish: boolean = currentPrices.close < currentPrices.open;
+    const previousBody: number = Math.abs(previousPrices.close - previousPrices.open);
+    const currentBody: number = Math.abs(currentPrices.close - currentPrices.open);
 
     // Bullish Engulfing: prev bearish, curr bullish body fully engulfs prev body
-    if (prevBearish && currBullish && curr.open < prev.close && curr.close > prev.open) {
+    if (isPreviousBearish && isCurrentBullish && currentPrices.open < previousPrices.close && currentPrices.close > previousPrices.open) {
       patterns.bullishEngulfing = true;
     }
 
     // Bearish Engulfing: prev bullish, curr bearish body fully engulfs prev body
-    if (prevBullish && currBearish && curr.open > prev.close && curr.close < prev.open) {
+    if (isPreviousBullish && isCurrentBearish && currentPrices.open > previousPrices.close && currentPrices.close < previousPrices.open) {
       patterns.bearishEngulfing = true;
     }
 
     // Bullish Harami: prev bearish large, curr small bullish body contained inside prev body
-    if (prevBearish && currBullish && prevBody > 0 && currBody < prevBody * 0.5 && curr.open > prev.close && curr.close < prev.open) {
+    if (
+      isPreviousBearish &&
+      isCurrentBullish &&
+      currentBody < previousBody * 0.5 &&
+      currentPrices.open > previousPrices.close &&
+      currentPrices.close < previousPrices.open
+    ) {
       patterns.bullishHarami = true;
     }
 
     // Bearish Harami: prev bullish large, curr small bearish body contained inside prev body
-    if (prevBullish && currBearish && prevBody > 0 && currBody < prevBody * 0.5 && curr.open < prev.close && curr.close > prev.open) {
+    if (
+      isPreviousBullish &&
+      isCurrentBearish &&
+      currentBody < previousBody * 0.5 &&
+      currentPrices.open < previousPrices.close &&
+      currentPrices.close > previousPrices.open
+    ) {
       patterns.bearishHarami = true;
     }
 
     // Piercing Line: prev bearish, curr bullish opens below prev low, closes above 50% into prev body
-    if (prevBearish && currBullish && curr.open < prev.low && prevBody > 0) {
-      const midpoint: number = prev.open - prevBody * 0.5;
+    if (isPreviousBearish && isCurrentBullish && currentPrices.open < previousPrices.low) {
+      const midpoint: number = previousPrices.open - previousBody * 0.5;
 
-      if (curr.close > midpoint && curr.close < prev.open) {
+      if (currentPrices.close > midpoint && currentPrices.close < previousPrices.open) {
         patterns.piercingLine = true;
       }
     }
 
     // Dark Cloud Cover: prev bullish, curr bearish opens above prev high, closes below 50% into prev body
-    if (prevBullish && currBearish && curr.open > prev.high && prevBody > 0) {
-      const midpoint: number = prev.open + prevBody * 0.5;
+    if (isPreviousBullish && isCurrentBearish && currentPrices.open > previousPrices.high) {
+      const midpoint: number = previousPrices.open + previousBody * 0.5;
 
-      if (curr.close < midpoint && curr.close > prev.open) {
+      if (currentPrices.close < midpoint && currentPrices.close > previousPrices.open) {
         patterns.darkCloudCover = true;
       }
     }
 
     // Tweezer Top: prev bullish, curr bearish, both share approximately the same high
-    if (prevBullish && currBearish && prev.high > 0 && Math.abs(prev.high - curr.high) / prev.high < 0.001) {
+    if (
+      isPreviousBullish &&
+      isCurrentBearish &&
+      previousPrices.high > 0 &&
+      Math.abs(previousPrices.high - currentPrices.high) / previousPrices.high < 0.001
+    ) {
       patterns.tweezersTop = true;
     }
 
     // Tweezer Bottom: prev bearish, curr bullish, both share approximately the same low
-    if (prevBearish && currBullish && prev.low > 0 && Math.abs(prev.low - curr.low) / prev.low < 0.001) {
+    if (
+      isPreviousBearish &&
+      isCurrentBullish &&
+      previousPrices.low > 0 &&
+      Math.abs(previousPrices.low - currentPrices.low) / previousPrices.low < 0.001
+    ) {
       patterns.tweezersBottom = true;
     }
   }
 
-  private detectThreeCandle(first: BarPrices, mid: BarPrices, last: BarPrices, patterns: BarCandlestickPatterns): void {
-    const firstBullish: boolean = first.close > first.open;
-    const firstBearish: boolean = first.close < first.open;
-    const midBullish: boolean = mid.close > mid.open;
-    const midBearish: boolean = mid.close < mid.open;
-    const lastBullish: boolean = last.close > last.open;
-    const lastBearish: boolean = last.close < last.open;
-    const firstBody: number = Math.abs(first.close - first.open);
-    const midBody: number = Math.abs(mid.close - mid.open);
+  private detectThreeCandle(
+    firstPrices: BarPrices,
+    middlePrices: BarPrices,
+    lastPrices: BarPrices,
+    patterns: BarCandlestickPatterns,
+  ): void {
+    const isFirstBullish: boolean = firstPrices.close > firstPrices.open;
+    const isFirstBearish: boolean = firstPrices.close < firstPrices.open;
+    const isMiddleBullish: boolean = middlePrices.close > middlePrices.open;
+    const isMiddleBearish: boolean = middlePrices.close < middlePrices.open;
+    const isLastBullish: boolean = lastPrices.close > lastPrices.open;
+    const isLastBearish: boolean = lastPrices.close < lastPrices.open;
+    const firstBody: number = Math.abs(firstPrices.close - firstPrices.open);
+    const middleBody: number = Math.abs(middlePrices.close - middlePrices.open);
 
     // Morning Star: large bearish → small middle candle opens below first close → large bullish closes > 50% into first
-    if (firstBearish && midBody < firstBody * 0.5 && lastBullish && mid.open < first.close) {
-      const midpoint: number = first.open - firstBody * 0.5;
+    if (isFirstBearish && middleBody < firstBody * 0.5 && isLastBullish && middlePrices.open < firstPrices.close) {
+      const midpoint: number = firstPrices.open - firstBody * 0.5;
 
-      if (last.close > midpoint) {
+      if (lastPrices.close > midpoint) {
         patterns.morningStar = true;
       }
     }
 
     // Evening Star: large bullish → small middle candle opens above first close → large bearish closes < 50% into first
-    if (firstBullish && midBody < firstBody * 0.5 && lastBearish && mid.open > first.close) {
-      const midpoint: number = first.open + firstBody * 0.5;
+    if (isFirstBullish && middleBody < firstBody * 0.5 && isLastBearish && middlePrices.open > firstPrices.close) {
+      const midpoint: number = firstPrices.open + firstBody * 0.5;
 
-      if (last.close < midpoint) {
+      if (lastPrices.close < midpoint) {
         patterns.eveningStar = true;
       }
     }
 
     // Three White Soldiers: three consecutive bullish candles, each opening within prior body and closing higher
     if (
-      firstBullish &&
-      midBullish &&
-      lastBullish &&
-      mid.open > first.open &&
-      mid.open < first.close &&
-      mid.close > first.close &&
-      last.open > mid.open &&
-      last.open < mid.close &&
-      last.close > mid.close
+      isFirstBullish &&
+      isMiddleBullish &&
+      isLastBullish &&
+      middlePrices.open > firstPrices.open &&
+      middlePrices.open < firstPrices.close &&
+      middlePrices.close > firstPrices.close &&
+      lastPrices.open > middlePrices.open &&
+      lastPrices.open < middlePrices.close &&
+      lastPrices.close > middlePrices.close
     ) {
       patterns.threeWhiteSoldiers = true;
     }
 
     // Three Black Crows: three consecutive bearish candles, each opening within prior body and closing lower
     if (
-      firstBearish &&
-      midBearish &&
-      lastBearish &&
-      mid.open < first.open &&
-      mid.open > first.close &&
-      mid.close < first.close &&
-      last.open < mid.open &&
-      last.open > mid.close &&
-      last.close < mid.close
+      isFirstBearish &&
+      isMiddleBearish &&
+      isLastBearish &&
+      middlePrices.open < firstPrices.open &&
+      middlePrices.open > firstPrices.close &&
+      middlePrices.close < firstPrices.close &&
+      lastPrices.open < middlePrices.open &&
+      lastPrices.open > middlePrices.close &&
+      lastPrices.close < middlePrices.close
     ) {
       patterns.threeBlackCrows = true;
     }

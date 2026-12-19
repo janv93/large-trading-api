@@ -18,22 +18,22 @@ function createBar(openTime: number, price: number): Bar {
 describe('stepRsi', () => {
   it('waits for the initial price changes and preserves historical RSI values', () => {
     const bars: Bar[] = [];
-    const prices: number[] = [100, 102, 101, 103, 102];
-    const expected: (number | undefined)[] = [undefined, undefined, 66.6666666667, 85.7142857143, 54.5454545455];
+    const PRICES: number[] = [100, 102, 101, 103, 102];
+    const EXPECTED: (number | undefined)[] = [undefined, undefined, 66.6666666667, 85.7142857143, 54.5454545455];
 
-    prices.forEach((price, index) => {
+    PRICES.forEach((price, index) => {
       bars.push(createBar(index * 60_000, price));
       stepRsi(bars, 2);
 
-      if (expected[index] === undefined) {
+      if (EXPECTED[index] === undefined) {
         expect(bars.at(-1)!.indicators?.rsi).toBeUndefined();
       } else {
-        expect(bars.at(-1)!.indicators?.rsi?.value).toBeCloseTo(expected[index], 6);
+        expect(bars.at(-1)!.indicators?.rsi?.value).toBeCloseTo(EXPECTED[index], 6);
       }
     });
 
-    expect(bars[2].indicators?.rsi?.value).toBeCloseTo(expected[2]!, 6);
-    expect(bars[3].indicators?.rsi?.value).toBeCloseTo(expected[3]!, 6);
+    expect(bars[2].indicators?.rsi?.value).toBeCloseTo(EXPECTED[2]!, 6);
+    expect(bars[3].indicators?.rsi?.value).toBeCloseTo(EXPECTED[3]!, 6);
   });
 
   it('recalculates the initial averages while their last bar is ongoing', () => {
@@ -55,13 +55,13 @@ describe('stepRsi', () => {
     stepRsi(bars, 2);
     bars.push(createBar(180_000, 103));
 
-    const prices: number[] = [103, 103, 100, 104];
-    const expected: number[] = [85.7142857143, 85.7142857143, 40, 88.8888888889];
+    const PRICES: number[] = [103, 103, 100, 104];
+    const EXPECTED: number[] = [85.7142857143, 85.7142857143, 40, 88.8888888889];
 
-    prices.forEach((price, index) => {
+    PRICES.forEach((price, index) => {
       bars.at(-1)!.prices.close = price;
       stepRsi(bars, 2);
-      expect(bars.at(-1)!.indicators?.rsi?.value).toBeCloseTo(expected[index], 6);
+      expect(bars.at(-1)!.indicators?.rsi?.value).toBeCloseTo(EXPECTED[index], 6);
       expect(bars.at(-2)!.indicators?.rsi?.value).toBeCloseTo(66.6666666667, 6);
       expect(bars.at(-2)!.indicators?.rsi).toMatchObject({ avgGain: 1, avgLoss: 0.5 });
     });
@@ -110,7 +110,7 @@ describe('stepRsi', () => {
     stepRsi(bars, period);
     const completedIndicators = bars.at(-2)!.indicators;
 
-    for (let tick = 0; tick < 3; tick++) {
+    for (let i = 0; i < 3; i++) {
       stepRsi(bars, period);
       expect(bars.at(-2)!.indicators).toBe(completedIndicators);
       expect(bars.at(-2)!.indicators?.rsi?.value).toBeCloseTo(completedRsi.value, 6);
@@ -125,7 +125,7 @@ describe('stepRsi', () => {
     { prices: [100, 99, 98], expected: 0 },
     { prices: [100, 100, 100], expected: 100 },
   ])('preserves boundary values and other indicators for $prices', ({ prices, expected }) => {
-    const bars: Bar[] = prices.map((price, index) => createBar(index * 60_000, price));
+    const bars: Bar[] = prices.map((price, i) => createBar(i * 60_000, price));
     bars.at(-1)!.indicators = { ema: [{ period: 3, value: 100 }], atr: 2 };
 
     stepRsi(bars, 2);

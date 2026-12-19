@@ -13,37 +13,22 @@ export default class Rsi extends Strategy {
     const rsiValue: number | undefined = bar.indicators?.rsi?.value;
     if (rsiValue === undefined) return;
 
-    const rsiThresholdHigh = 60;
-    const rsiThresholdLow = 40;
+    const RSI_THRESHOLD_HIGH = 60;
+    const RSI_THRESHOLD_LOW = 40;
+
+    if (state.lastSignal !== Signal.Sell && rsiValue > RSI_THRESHOLD_HIGH) {
+      this.reversePosition(bar, state, Signal.Sell);
+    } else if (state.lastSignal !== Signal.Buy && rsiValue < RSI_THRESHOLD_LOW) {
+      this.reversePosition(bar, state, Signal.Buy);
+    }
+  }
+
+  private reversePosition(bar: Bar, state: any, signal: Signal): void {
     const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
-
-    if (state.lastSignal === Signal.Buy) {
-      if (rsiValue > rsiThresholdHigh) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
-        state.lastSignal = Signal.Sell;
-        state.barDone = true;
-      }
-    } else if (state.lastSignal === Signal.Sell) {
-      if (rsiValue < rsiThresholdLow) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
-        state.lastSignal = Signal.Buy;
-        state.barDone = true;
-      }
-    } else {
-      if (rsiValue > rsiThresholdHigh) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Sell, size: 1, price: closePrice });
-        state.lastSignal = Signal.Sell;
-        state.barDone = true;
-      } else if (rsiValue < rsiThresholdLow) {
-        signals.push({ signal: Signal.ExitAll, price: closePrice });
-        signals.push({ signal: Signal.Buy, size: 1, price: closePrice });
-        state.lastSignal = Signal.Buy;
-        state.barDone = true;
-      }
-    }
+    signals.push({ signal: Signal.ExitAll, price: closePrice });
+    signals.push({ signal, size: 1, price: closePrice });
+    state.lastSignal = signal;
+    state.barDone = true;
   }
 }

@@ -31,14 +31,14 @@ describe('stepRsiDivergence', () => {
   const controller = new RsiDivergenceController();
 
   it('keeps unsuccessful lines throughout the current bar and removes them on the next bar', () => {
-    const bars: Bar[] = Array.from({ length: 6 }, (_, index) => createBar(index * 60_000, 100));
+    const bars: Bar[] = Array.from({ length: 6 }, (_, i) => createBar(i * 60_000, 100));
     const firstLine: TrendLine = createTrendLine(0, 5);
     const secondLine: TrendLine = createTrendLine(1, 5);
     bars[0].chart = { trendLines: [firstLine] };
     bars[1].chart = { trendLines: [secondLine] };
     const state: TrendLineStepState = { confirmedTrendLines: [firstLine, secondLine] };
 
-    for (let tick = 0; tick < 3; tick++) {
+    for (let i = 0; i < 3; i++) {
       expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();
       expect(state.confirmedTrendLines).toEqual([firstLine, secondLine]);
       expect(bars[0].chart?.trendLines).toEqual([firstLine]);
@@ -50,7 +50,7 @@ describe('stepRsiDivergence', () => {
     state.confirmedTrendLines!.push(currentLine);
     bars[0].chart.trendLines!.push(currentLine);
 
-    for (let tick = 0; tick < 2; tick++) {
+    for (let i = 0; i < 2; i++) {
       expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();
       expect(state.confirmedTrendLines).toEqual([currentLine]);
       expect(bars[0].chart?.trendLines).toEqual([currentLine]);
@@ -59,7 +59,7 @@ describe('stepRsiDivergence', () => {
   });
 
   it('removes only unsuccessful lines when the previous bar also has a recorded divergence', () => {
-    const bars: Bar[] = Array.from({ length: 6 }, (_, index) => createBar(index * 60_000, 100));
+    const bars: Bar[] = Array.from({ length: 6 }, (_, i) => createBar(i * 60_000, 100));
     const acceptedLine: TrendLine = createTrendLine(0, 5);
     const rejectedLine: TrendLine = createTrendLine(1, 5);
     bars[0].chart = { trendLines: [acceptedLine] };

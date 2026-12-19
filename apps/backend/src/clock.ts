@@ -6,12 +6,12 @@ import { MS_PER_SECOND, NS_PER_MS } from '@constants';
 
 class Clock {
   private internetTimeOffset?: number;
-  private readonly offsetEnvironmentKey = 'internetTimeOffset';
-  private readonly ntpServer = 'pool.ntp.org';
-  private readonly ntpTimeoutMs = 5000;
+  private readonly OFFSET_ENVIRONMENT_KEY = 'internetTimeOffset';
+  private readonly NTP_SERVER = 'pool.ntp.org';
+  private readonly NTP_TIMEOUT_MS = 5000;
 
   public constructor() {
-    const inheritedOffset: unknown = getEnvironmentData(this.offsetEnvironmentKey);
+    const inheritedOffset: unknown = getEnvironmentData(this.OFFSET_ENVIRONMENT_KEY);
     if (typeof inheritedOffset === 'number') this.internetTimeOffset = inheritedOffset;
   }
 
@@ -24,18 +24,20 @@ class Clock {
     const socket: Socket = createSocket('udp4');
 
     try {
-      const { address } = await lookup(this.ntpServer, { family: 4 });
-      const responseReceived: Promise<Buffer[]> = once(socket, 'message', { signal: AbortSignal.timeout(this.ntpTimeoutMs) });
+      const { address } = await lookup(this.NTP_SERVER, { family: 4 });
+      const responseReceived: Promise<Buffer[]> = once(socket, 'message', { signal: AbortSignal.timeout(this.NTP_TIMEOUT_MS) });
       const sentTime: number = this.getMonotonicTime();
       socket.send(this.createNtpRequest(), 123, address);
       const [response]: Buffer[] = await responseReceived;
       const receivedTime: number = this.getMonotonicTime();
-      if (response.readUInt8(1) === 0) throw new Error(`${this.ntpServer} refused to send the time`);
+      if (response.readUInt8(1) === 0) throw new Error(`${this.NTP_SERVER} refused to send the time`);
       const serverTime: number = (this.readNtpTime(response, 32) + this.readNtpTime(response, 40)) / 2;
       this.internetTimeOffset = serverTime - (sentTime + receivedTime) / 2;
-      setEnvironmentData(this.offsetEnvironmentKey, this.internetTimeOffset);
+      setEnvironmentData(this.OFFSET_ENVIRONMENT_KEY, this.internetTimeOffset);
     } catch (err: any) {
-      throw err.name === 'AbortError' ? new Error(`${this.ntpServer} did not answer within ${this.ntpTimeoutMs / MS_PER_SECOND} s`) : err;
+      throw err.name === 'AbortError'
+        ? new Error(`${this.NTP_SERVER} did not answer within ${this.NTP_TIMEOUT_MS / MS_PER_SECOND} s`)
+        : err;
     } finally {
       socket.close();
     }

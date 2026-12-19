@@ -9,9 +9,9 @@ import RateLimiter from './rate-limiter';
 
 class Binance extends FuturesExchange {
   readonly exchange = Exchange.Binance;
-  private readonly usdQuoteAssets: string[] = ['USDT', 'BUSD', 'USDC'];
-  private readonly barsPerRequest = 1000;
-  private readonly fundingPaymentsPerRequest = 1000;
+  private readonly USD_QUOTE_ASSETS: string[] = ['USDT', 'BUSD', 'USDC'];
+  private readonly BARS_PER_REQUEST = 1000;
+  private readonly FUNDING_PAYMENTS_PER_REQUEST = 1000;
   private rateLimiter?: Promise<RateLimiter>;
   private fundingResponseTimes: number[] = [];
 
@@ -41,7 +41,7 @@ class Binance extends FuturesExchange {
     while (true) {
       const pageBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStartTime);
       bars.push(...pageBars);
-      if (pageBars.length < this.barsPerRequest) break;
+      if (pageBars.length < this.BARS_PER_REQUEST) break;
       nextStartTime = pageBars.at(-1)!.times.open + 1;
     }
 
@@ -66,49 +66,49 @@ class Binance extends FuturesExchange {
   }
 
   public symbolToPair(symbol: string, pairList: string[]): string | undefined {
-    return this.usdQuoteAssets
-      .map((quoteAsset: string) => symbol.toUpperCase() + quoteAsset)
-      .find((pair: string) => pairList.includes(pair));
+    return this.USD_QUOTE_ASSETS.map((quoteAsset: string) => symbol.toUpperCase() + quoteAsset).find((pair: string) =>
+      pairList.includes(pair),
+    );
   }
 
   protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
     const fundingPayments: FundingPayment[] = [];
     let nextStartTime: number = startTime;
 
-    const url = 'https://fapi.binance.com/fapi/v1/fundingRate';
+    const URL = 'https://fapi.binance.com/fapi/v1/fundingRate';
 
     while (true) {
-      const params = { symbol, startTime: nextStartTime, endTime, limit: this.fundingPaymentsPerRequest };
-      this.log('GET ' + this.createUrl(url, params));
-      const response: AxiosResponse = await this.fundingRateLimiter.send(1, () => axios.get(url, { params }));
+      const queryParams = { symbol, startTime: nextStartTime, endTime, limit: this.FUNDING_PAYMENTS_PER_REQUEST };
+      this.log('GET ' + this.createUrl(URL, queryParams));
+      const response: AxiosResponse = await this.fundingRateLimiter.send(1, () => axios.get(URL, { params: queryParams }));
 
       fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
-      if (response.data.length < this.fundingPaymentsPerRequest) return fundingPayments;
+      if (response.data.length < this.FUNDING_PAYMENTS_PER_REQUEST) return fundingPayments;
       nextStartTime = response.data.at(-1).fundingTime + 1;
     }
   }
 
   private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bar[]> {
-    const url = 'https://fapi.binance.com/fapi/v1/klines';
-    const params = { limit: this.barsPerRequest, interval: timeframe, symbol, startTime };
-    this.log('GET ' + this.createUrl(url, params));
+    const URL = 'https://fapi.binance.com/fapi/v1/klines';
+    const queryParams = { limit: this.BARS_PER_REQUEST, interval: timeframe, symbol, startTime };
+    this.log('GET ' + this.createUrl(URL, queryParams));
 
     const rateLimiter: RateLimiter = await this.getRateLimiter();
     const requestTime: number = clock.now();
-    const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(url, { params }));
+    const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(URL, { params: queryParams }));
     return this.cutOngoingBar(this.mapBars(symbol, timeframe, response.data), requestTime);
   }
 
   private async fetchPairs(): Promise<string[]> {
-    const url = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
-    this.log('GET ' + url);
+    const URL = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
+    this.log('GET ' + URL);
     const rateLimiter: RateLimiter = await this.getRateLimiter();
-    const response: AxiosResponse = await rateLimiter.send(1, () => axios.get(url));
+    const response: AxiosResponse = await rateLimiter.send(1, () => axios.get(URL));
 
     return response.data.symbols
       .filter(
         (contract: any) =>
-          contract.contractType === 'PERPETUAL' && contract.status === 'TRADING' && this.usdQuoteAssets.includes(contract.quoteAsset),
+          contract.contractType === 'PERPETUAL' && contract.status === 'TRADING' && this.USD_QUOTE_ASSETS.includes(contract.quoteAsset),
       )
       .map((contract: any) => contract.symbol)
       .sort();
@@ -175,9 +175,9 @@ class Binance extends FuturesExchange {
   }
 
   private async fetchRateLimit(): Promise<any> {
-    const url = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
-    this.log('GET ' + url);
-    const response: AxiosResponse = await axios.get(url);
+    const URL = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
+    this.log('GET ' + URL);
+    const response: AxiosResponse = await axios.get(URL);
     return response.data.rateLimits.find((rateLimit: any) => rateLimit.rateLimitType === 'REQUEST_WEIGHT');
   }
 
@@ -194,11 +194,11 @@ class Binance extends FuturesExchange {
   }
 
   private getFundingBudgetReport(response: AxiosResponse): RateLimitBudgetReport {
-    const windowMs: number = 5 * MS_PER_MINUTE;
-    const windowStart: number = clock.now() - windowMs;
+    const WINDOW_MS: number = 5 * MS_PER_MINUTE;
+    const windowStart: number = clock.now() - WINDOW_MS;
     this.fundingResponseTimes = [...this.fundingResponseTimes.filter((responseTime: number) => responseTime > windowStart), clock.now()];
     const remainingWeight: number = response.status === 429 ? 0 : 100 - this.fundingResponseTimes.length;
-    return { remainingWeight, resetTime: this.fundingResponseTimes[0] + windowMs };
+    return { remainingWeight, resetTime: this.fundingResponseTimes[0] + WINDOW_MS };
   }
 }
 

@@ -45,9 +45,8 @@ export default abstract class FuturesExchange extends BaseExchange {
 
   private async addFundingRates(bars: Bar[], startTime?: number): Promise<void> {
     if (!bars.length) return;
-    const symbol: string = bars[0].symbol;
     const endTime: number = calcBarCloseTime(bars.at(-1)!.times.open, bars[0].timeframe, this.exchange) - 1;
-    this.assignFundingPayments(bars, await this.getFundingPayments(symbol, startTime ?? bars[0].times.open, endTime));
+    this.assignFundingPayments(bars, await this.getFundingPayments(bars[0].symbol, startTime ?? bars[0].times.open, endTime));
   }
 
   private async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {

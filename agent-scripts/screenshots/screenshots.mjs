@@ -7,20 +7,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const repositoryRoot = path.resolve(import.meta.dirname, '..', '..');
 const outputDirectory = path.join(repositoryRoot, '.github', 'images');
 const pageActionsScript = readFileSync(path.join(import.meta.dirname, 'page-actions.js'), 'utf8');
-const backendUrl = 'http://127.0.0.1:3000';
-const frontendUrl = 'http://localhost:4200';
-const edgePath = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const debuggingPort = 9333;
-const viewport = { width: 1600, height: 900, deviceScaleFactor: 1.6, mobile: false };
-const serverStartTimeoutMs = 300_000;
-const backtestTimeoutMs = 300_000;
+const BACKEND_URL = 'http://127.0.0.1:3000';
+const FRONTEND_URL = 'http://localhost:4200';
+const EDGE_PATH = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const VIEWPORT = { width: 1600, height: 900, deviceScaleFactor: 1.6, mobile: false };
+const SERVER_START_TIMEOUT_MS = 300_000;
+const BACKTEST_TIMEOUT_MS = 300_000;
 
 const servers = [
-  { name: 'backend', url: backendUrl, command: 'npm start', directory: path.join(repositoryRoot, 'apps', 'backend') },
-  { name: 'frontend', url: frontendUrl, command: 'npx nx serve frontend', directory: repositoryRoot },
+  { name: 'backend', url: BACKEND_URL, command: 'npm start', directory: path.join(repositoryRoot, 'apps', 'backend') },
+  { name: 'frontend', url: FRONTEND_URL, command: 'npx nx serve frontend', directory: repositoryRoot },
 ];
 
-const screenshots = [
+const SCREENSHOTS = [
   {
     fileName: 'single.png',
     chartConfig: {
@@ -120,6 +119,7 @@ class CdpConnection {
 
 const startedProcesses = [];
 let profileDirectory;
+let browserConnection;
 let cdpConnection;
 
 process.on('SIGINT', () => exitAfterCleanUp(130));
@@ -137,17 +137,17 @@ try {
 async function takeScreenshots() {
   for (const server of servers) await ensureServerRunning(server);
   cdpConnection = await openEdgePage();
-  await cdpConnection.send('Emulation.setDeviceMetricsOverride', viewport);
+  await cdpConnection.send('Emulation.setDeviceMetricsOverride', VIEWPORT);
   mkdirSync(outputDirectory, { recursive: true });
-  for (const screenshot of screenshots) await takeScreenshot(screenshot);
+  for (const screenshot of SCREENSHOTS) await takeScreenshot(screenshot);
 }
 
 async function takeScreenshot(screenshot) {
   console.log(`Taking ${screenshot.fileName}`);
-  await cdpConnection.send('Page.navigate', { url: frontendUrl });
+  await cdpConnection.send('Page.navigate', { url: FRONTEND_URL });
   await waitUntil(() => cdpConnection.evaluate(getAppReadyExpression()).catch(() => false), 60_000, 'The frontend did not load');
   await cdpConnection.evaluate(pageActionsScript);
-  await callPageAction('runBacktest', screenshot.chartConfig, backtestTimeoutMs);
+  await callPageAction('runBacktest', screenshot.chartConfig, BACKTEST_TIMEOUT_MS);
   await callPageAction('setDisplayOptions', screenshot.displayOptions);
   const hoverPoint = await callPageAction(screenshot.hoverAction, ...screenshot.hoverArguments);
   await cdpConnection.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hoverPoint.x, y: hoverPoint.y });
@@ -178,7 +178,7 @@ async function ensureServerRunning(server) {
   console.log(`Starting the ${server.name}, log: ${logPath}`);
   const serverOptions = { cwd: server.directory, shell: true, stdio: ['ignore', logFile, logFile], windowsHide: true };
   startedProcesses.push(spawn(server.command, serverOptions));
-  await waitUntil(() => isServing(server.url), serverStartTimeoutMs, `The ${server.name} did not start, see ${logPath}`);
+  await waitUntil(() => isServing(server.url), SERVER_START_TIMEOUT_MS, `The ${server.name} did not start, see ${logPath}`);
 }
 
 async function isServing(url) {
@@ -194,22 +194,29 @@ async function openEdgePage() {
   profileDirectory = mkdtempSync(path.join(tmpdir(), 'screenshots-edge-'));
   const edgeArguments = [
     '--headless=new',
-    `--remote-debugging-port=${debuggingPort}`,
+    '--remote-debugging-port=0',
     `--user-data-dir=${profileDirectory}`,
     '--no-first-run',
   ];
-  startedProcesses.push(spawn(edgePath, [...edgeArguments, 'about:blank'], { stdio: 'ignore' }));
-  const pageTarget = await waitUntil(fetchPageTarget, 30_000, 'Edge did not open its debugging port');
-  return CdpConnection.open(pageTarget.webSocketDebuggerUrl);
+  startedProcesses.push(spawn(EDGE_PATH, [...edgeArguments, 'about:blank'], { stdio: 'ignore' }));
+  const browserUrl = await waitUntil(readBrowserUrl, 30_000, 'Edge did not open its debugging port');
+  browserConnection = await CdpConnection.open(browserUrl);
+  const pageTarget = await waitUntil(fetchPageTarget, 30_000, 'Edge did not open a page');
+  return CdpConnection.open(new URL(`/devtools/page/${pageTarget.targetId}`, browserUrl));
+}
+
+function readBrowserUrl() {
+  try {
+    const [port, browserPath] = readFileSync(path.join(profileDirectory, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/);
+    if (port && browserPath) return `ws://127.0.0.1:${port}${browserPath}`;
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
 }
 
 async function fetchPageTarget() {
-  try {
-    const targets = await (await fetch(`http://127.0.0.1:${debuggingPort}/json/list`)).json();
-    return targets.find((target) => target.type === 'page');
-  } catch {
-    return undefined;
-  }
+  const { targetInfos } = await browserConnection.send('Target.getTargets');
+  return targetInfos.find((target) => target.type === 'page');
 }
 
 async function waitUntil(getResult, timeoutMs, timeoutMessage) {
@@ -226,6 +233,11 @@ async function waitUntil(getResult, timeoutMs, timeoutMessage) {
 
 async function cleanUp() {
   cdpConnection?.close();
+
+  if (browserConnection) {
+    await browserConnection.send('Browser.close').catch(() => undefined);
+    browserConnection.close();
+  }
 
   startedProcesses
     .filter((startedProcess) => startedProcess.exitCode === null)

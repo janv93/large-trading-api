@@ -123,7 +123,7 @@ describe('live worker', () => {
   it('answers every price with its changed bars, sends the active bar with its observed prices and requests missing bars until they arrive', async () => {
     const worker = await startWorker(() => 0);
 
-    const observations: LivePriceTick[] = [
+    const OBSERVATIONS: LivePriceTick[] = [
       { price: 11, time: 60_000 },
       { price: 16, time: 70_000 },
       { price: 16, time: 75_000 },
@@ -134,7 +134,7 @@ describe('live worker', () => {
       { price: 24, time: 120_000 },
     ];
 
-    for (const observation of observations) {
+    for (const observation of OBSERVATIONS) {
       await worker.receivePriceTick(observation.price, observation.time);
     }
 
@@ -149,7 +149,7 @@ describe('live worker', () => {
 
     expect(worker.published[0]).toEqual([worker.historical]);
 
-    expect(worker.published.slice(1).map((bars) => bars.map((bar) => [bar.times.open, bar.prices]))).toEqual([
+    expect(worker.published.slice(1).map((bars) => bars.map((b) => [b.times.open, b.prices]))).toEqual([
       [[60_000, createPrices(11, 11, 11, 11)]],
       [[60_000, createPrices(11, 16, 11, 16)]],
       [],
@@ -193,7 +193,7 @@ describe('live worker', () => {
     expect(worker.requestedStartTimes).toEqual([120_000]);
     expect(worker.strategyPrices.map((prices) => prices.close)).toEqual([10, 11, 12, 15]);
 
-    expect(worker.published.slice(1).map((bars) => bars.map((bar) => [bar.times.open, bar.fundingRate]))).toEqual([
+    expect(worker.published.slice(1).map((bars) => bars.map((b) => [b.times.open, b.fundingRate]))).toEqual([
       [[60_000, 0]],
       [],
       [

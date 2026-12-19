@@ -11,7 +11,7 @@ import {
   SimpleChanges,
   viewChild,
 } from '@angular/core';
-import { Bar, getBarProfit } from '@shared';
+import { Bar } from '@shared';
 import {
   BaselineData,
   BaselineSeries,
@@ -31,7 +31,8 @@ import {
   Time,
   UTCTimestamp,
 } from 'lightweight-charts';
-import { ChartConfig, ChartCrosshairPrice, ChartLegendValue, ChartPriceScaleWidths } from '@interfaces';
+import { ChartConfig, ChartCrosshairPrice, ChartLegendValue, ChartPriceScaleWidths, ChartSignalMarker } from '@interfaces';
+import { getBarProfit } from '@utils';
 import { isMultiConfig } from '../chart-config/chart-config';
 import { calculateBacktestStats } from './backtest-stats';
 import { formatBarTime, formatTickMark, getBarTime } from './chart-time';
@@ -64,6 +65,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   public readonly currentProfit = signal(0);
   public readonly currentIndex = signal<number | undefined>(undefined);
   public readonly activePositionSize = signal<number | undefined>(undefined);
+  public readonly hoveredSignalSize = signal<number | undefined>(undefined);
   public readonly currentIndicatorValues = signal<ChartLegendValue[]>([]);
   public readonly crosshairPrice = signal<ChartCrosshairPrice | undefined>(undefined);
   public readonly priceScaleWidths = signal<ChartPriceScaleWidths>({ left: 0, right: 0 });
@@ -188,7 +190,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private drawSeries(): void {
     this.drawProfitSeries();
     this.drawActivePositionSize();
-    this.candlestickSeries.setData(this.bars().map((bar: Bar) => this.getCandlestickData(bar)));
+    this.candlestickSeries.setData(this.bars().map((b: Bar) => this.getCandlestickData(b)));
     this.markersCharting.drawAll(this.bars(), this.showCharting());
     this.applyIndicatorVisibility();
     this.drawnBars = this.bars();
@@ -211,11 +213,11 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   }
 
   private drawProfitSeries(): void {
-    this.profitSeries.setData(this.bars().map((bar: Bar) => this.getProfitData(bar)));
+    this.profitSeries.setData(this.bars().map((b: Bar) => this.getProfitData(b)));
   }
 
   private drawActivePositionSize(): void {
-    const data: BaselineData[] = this.showPositionSize() ? this.bars().map((bar: Bar) => this.getPositionSizeData(bar)) : [];
+    const data: BaselineData[] = this.showPositionSize() ? this.bars().map((b: Bar) => this.getPositionSizeData(b)) : [];
     this.activePositionSizeSeries.setData(data);
   }
 
@@ -279,10 +281,12 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
   private handleCrosshairMove(param: MouseEventParams<Time>): void {
     const hoveredBar: Bar | undefined = param.logical === undefined ? undefined : this.bars()[param.logical];
-    this.indicatorSeries.setHoveredSeries(this.markersCharting.isOnSignalMarker(param.point) ? undefined : param.hoveredSeries);
+    const hoveredMarker: ChartSignalMarker | undefined = this.markersCharting.getSignalMarkerAt(param.point);
+    this.hoveredSignalSize.set(hoveredMarker?.size);
+    this.indicatorSeries.setHoveredSeries(hoveredMarker ? undefined : param.hoveredSeries);
     this.updateLegend(param);
     if (this.isMulti()) this.updateCrosshairPrice(param);
-    this.markersCharting.highlightSignals(hoveredBar, param.point);
+    this.markersCharting.highlightSignals(hoveredBar, hoveredMarker);
     if (this.showCharting()) this.markersCharting.highlightTrendLines(param);
   }
 

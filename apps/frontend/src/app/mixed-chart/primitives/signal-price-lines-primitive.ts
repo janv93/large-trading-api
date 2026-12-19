@@ -4,10 +4,10 @@ import { getVisibleItems } from '../visible-items';
 import { SeriesPrimitive } from './series-primitive';
 
 class SignalPriceLinesPaneRenderer implements IPrimitivePaneRenderer {
-  private readonly outlineColor: string = '#1a1a1a';
-  private readonly lineThickness: number = 2;
-  private readonly highlightedLineThickness: number = 3;
-  private readonly highlightGlowBlur: number = 8;
+  private readonly OUTLINE_COLOR: string = '#1a1a1a';
+  private readonly LINE_THICKNESS: number = 2;
+  private readonly HIGHLIGHTED_LINE_THICKNESS: number = 3;
+  private readonly HIGHLIGHT_GLOW_BLUR: number = 8;
 
   constructor(
     private readonly lines: ChartRenderedSignalPriceLine[],
@@ -35,14 +35,14 @@ class SignalPriceLinesPaneRenderer implements IPrimitivePaneRenderer {
   ): void {
     const leftEdge: number = this.getCandlestickLeftEdge(line.x, candlestickWidth, horizontalPixelRatio);
     const width: number = this.getCandlestickRightEdge(line.x, candlestickWidth, horizontalPixelRatio) - leftEdge + 1;
-    const lineThickness: number = line.isHighlighted ? this.highlightedLineThickness : this.lineThickness;
+    const lineThickness: number = line.isHighlighted ? this.HIGHLIGHTED_LINE_THICKNESS : this.LINE_THICKNESS;
     const bitmapLineThickness: number = Math.max(1, Math.floor(lineThickness * verticalPixelRatio));
     const bitmapOutlineThickness: number = Math.max(1, Math.floor(verticalPixelRatio));
     const top: number = Math.round(line.y * verticalPixelRatio) - Math.floor(bitmapLineThickness / 2);
-    context.fillStyle = this.outlineColor;
+    context.fillStyle = this.OUTLINE_COLOR;
     context.fillRect(leftEdge, top - bitmapOutlineThickness, width, bitmapLineThickness + 2 * bitmapOutlineThickness);
     context.save();
-    if (line.isHighlighted) context.shadowBlur = this.highlightGlowBlur * verticalPixelRatio;
+    if (line.isHighlighted) context.shadowBlur = this.HIGHLIGHT_GLOW_BLUR * verticalPixelRatio;
     this.fillColorParts(context, line.colors, leftEdge, top, width, bitmapLineThickness);
     context.restore();
   }

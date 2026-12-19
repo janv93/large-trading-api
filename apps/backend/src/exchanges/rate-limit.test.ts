@@ -13,7 +13,7 @@ const database = {
   },
 };
 
-const binanceExchangeInfo = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2410 }] };
+const BINANCE_EXCHANGE_INFO = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2410 }] };
 
 function getDate(): string {
   return new Date(Date.now()).toUTCString();
@@ -34,7 +34,7 @@ function getKucoinHeaders(): unknown {
 }
 
 function getResponse(url: string): { data: unknown; headers: unknown } {
-  if (url.includes('/exchangeInfo')) return { data: binanceExchangeInfo, headers: {} };
+  if (url.includes('/exchangeInfo')) return { data: BINANCE_EXCHANGE_INFO, headers: {} };
   if (url.includes('/fundingRate')) return { data: [], headers: { date: getDate() } };
   if (url.includes('fapi.binance.com')) return { data: [], headers: getBinanceHeaders() };
   if (url.includes('kucoin')) return { data: { code: '200000', data: [] }, headers: getKucoinHeaders() };
@@ -90,7 +90,7 @@ afterEach(() => {
 describe('rate limits', () => {
   it('follows the weight binance reports as used against the limit from its exchange info', async () => {
     const binance: any = loadExchange('binance');
-    for (let request = 0; request < 7; request++) binance.fetchPriceTicks(1000);
+    for (let i = 0; i < 7; i++) binance.fetchPriceTicks(1000);
     await jest.advanceTimersByTimeAsync(59_999);
 
     expect(getRequestCount('/ticker/price')).toBe(5);
@@ -128,7 +128,7 @@ describe('rate limits', () => {
 
   it('gives binance funding downloads their own budget of 100 per five minutes', async () => {
     const binance: any = loadExchange('binance');
-    for (let request = 0; request < 101; request++) binance.fetchFundingPayments('BTCUSDT', 0, 1);
+    for (let i = 0; i < 101; i++) binance.fetchFundingPayments('BTCUSDT', 0, 1);
     binance.fetchPriceTicks(1000);
     await jest.advanceTimersByTimeAsync(299_999);
 
@@ -142,7 +142,7 @@ describe('rate limits', () => {
   it('waits for the binance funding window when binance refuses a funding request the app did not count, as after a restart', async () => {
     refusedRequestCount = 1;
     const binance: any = loadExchange('binance');
-    for (let request = 0; request < 2; request++) binance.fetchFundingPayments('BTCUSDT', 0, 1);
+    for (let i = 0; i < 2; i++) binance.fetchFundingPayments('BTCUSDT', 0, 1);
     await jest.advanceTimersByTimeAsync(299_999);
 
     expect(getRequestCount('/fundingRate')).toBe(1);
@@ -154,7 +154,7 @@ describe('rate limits', () => {
 
   it('follows the remaining requests and the reset alpaca reports', async () => {
     const alpaca: any = loadExchange('alpaca');
-    for (let request = 0; request < 5; request++) alpaca.fetchPriceTicks([], undefined, 1000);
+    for (let i = 0; i < 5; i++) alpaca.fetchPriceTicks([], undefined, 1000);
     await jest.advanceTimersByTimeAsync(59_999);
 
     expect(getRequestCount('/trades/latest')).toBe(3);
@@ -167,7 +167,7 @@ describe('rate limits', () => {
   it('waits a minute when alpaca refuses a request without reporting its budget', async () => {
     refusedRequestCount = 1;
     const alpaca: any = loadExchange('alpaca');
-    for (let request = 0; request < 2; request++) alpaca.fetchPriceTicks([], undefined, 1000);
+    for (let i = 0; i < 2; i++) alpaca.fetchPriceTicks([], undefined, 1000);
     await jest.advanceTimersByTimeAsync(59_999);
 
     expect(getRequestCount('/trades/latest')).toBe(1);
@@ -179,7 +179,7 @@ describe('rate limits', () => {
 
   it('counts alpaca stock split checks against the market data budget and the calendar against its own', async () => {
     const alpaca: any = loadExchange('alpaca');
-    for (let request = 0; request < 3; request++) alpaca.fetchPriceTicks([], undefined, 1000);
+    for (let i = 0; i < 3; i++) alpaca.fetchPriceTicks([], undefined, 1000);
     await jest.advanceTimersByTimeAsync(0);
     alpaca.fetchStockSplitSymbols(['AAPL']);
     alpaca.isInSession();
@@ -194,7 +194,7 @@ describe('rate limits', () => {
 
   it('follows the remaining budget and the reset kucoin reports', async () => {
     const kucoin: any = loadExchange('kucoin');
-    for (let request = 0; request < 5; request++) kucoin.fetchPriceTicks(1000);
+    for (let i = 0; i < 5; i++) kucoin.fetchPriceTicks(1000);
     await jest.advanceTimersByTimeAsync(29_999);
 
     expect(getRequestCount('/allTickers')).toBe(3);

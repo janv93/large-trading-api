@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { Bar, StrategyParams } from '@shared';
-import { AutoParamsBenchmark, StrategyState } from '@interfaces';
+import { AutoParamsBenchmark } from '@interfaces';
 import Backtester from '../backtester/backtester';
 import Strategy from '../../strategy';
 import { calcScore } from '@utils';
@@ -8,7 +8,7 @@ import { calcScore } from '@utils';
 const [tickersPath, strategyModulePath, commissionText] = process.argv.slice(2);
 const commission: number = Number(commissionText);
 
-const StrategyClass = require(strategyModulePath).default;
+const strategyClass = require(strategyModulePath).default;
 
 const tickers: Bar[][] = JSON.parse(readFileSync(tickersPath, 'utf-8'));
 // Capture memory here — after deserialization (the dominant allocation) and before
@@ -31,31 +31,15 @@ async function evaluateCombo(combo: StrategyParams): Promise<void> {
     if (++steps % 1000 === 0) process.send!({ steps: 1000 });
   };
 
-  const strategyInstance: Strategy = new StrategyClass();
+  const strategyInstance: Strategy = new strategyClass();
   const backtester = new Backtester();
   strategyInstance.silent = true;
   backtester.silent = true;
   resetBars();
 
   for (const currentTicker of tickers) {
-    const signalState: StrategyState = {};
-    const signalWindow: Bar[] = []; // grown by push, a slice per bar would copy the whole prefix and make the run quadratic
-
-    for (let i = 0; i < currentTicker.length; i++) {
-      signalWindow.push(currentTicker[i]);
-      await strategyInstance.stepSetSignals(signalWindow, signalState, combo);
-      reportProgress();
-    }
-
-    const backtesterState: any = {};
-    const backtesterWindow: Bar[] = [];
-
-    for (let i = 0; i < currentTicker.length; i++) {
-      backtesterWindow.push(currentTicker[i]);
-      backtester.stepCalcBacktestPerformance(backtesterWindow, backtesterState, commission);
-      reportProgress();
-    }
-
+    await strategyInstance.setSignalsForAllBars(currentTicker, combo, reportProgress);
+    await backtester.calcBacktestPerformanceForAllBars(currentTicker, commission, reportProgress);
     peakMemory = Math.max(peakMemory, getWorkerMemory());
   }
 

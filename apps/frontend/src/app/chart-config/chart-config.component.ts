@@ -1,9 +1,10 @@
 import { Component, ElementRef, input, OnChanges, OnInit, output, signal, SimpleChanges, ViewChild } from '@angular/core';
-import { AlpacaFeed, Exchange, ExchangeSymbol, getExchangeTimeframes, StrategyDefinition, StrategySettings, Timeframe } from '@shared';
+import { AlpacaFeed, Exchange, ExchangeSymbol, StrategyDefinition, StrategySettings, Timeframe } from '@shared';
 import { ChartConfig } from '@interfaces';
 import { HttpService } from '../http.service';
 import {
   copyChartConfig,
+  getExchangeTimeframes,
   getKnownStrategy,
   getStrategySettings,
   isFiniteNumber,
@@ -22,7 +23,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly disabled = input(false);
   public readonly runRequested = output<ChartConfig>();
   public readonly stopRequested = output<void>();
-  public readonly exchanges = Object.values(Exchange).sort((a: Exchange, b: Exchange) => a.localeCompare(b));
+  public readonly EXCHANGES = Object.values(Exchange).sort((a: Exchange, b: Exchange) => a.localeCompare(b));
   public readonly strategyDefinitions = signal<StrategyDefinition[]>([]);
   public config: ChartConfig;
   public suggestionsItem?: ExchangeSymbol;
@@ -36,7 +37,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;
   private runOriginControl?: HTMLInputElement | HTMLSelectElement;
   private symbolsByExchange = new Map<Exchange, string[]>();
-  private readonly strategiesRetryDelayMs = 1000;
+  private readonly STRATEGIES_RETRY_DELAY_MS = 1000;
 
   constructor(private httpService: HttpService) {}
 
@@ -56,7 +57,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   }
 
   public get strategyDefinition(): StrategyDefinition | undefined {
-    return this.strategyDefinitions().find((definition: StrategyDefinition) => definition.name === this.config.strategy);
+    return this.strategyDefinitions().find((d: StrategyDefinition) => d.name === this.config.strategy);
   }
 
   public get strategySettings(): StrategySettings | undefined {
@@ -83,7 +84,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   public ngOnInit(): void {
     this.config = copyChartConfig(this.initialConfig());
     this.loadStrategies();
-    this.exchanges.forEach((exchange: Exchange) => this.loadExchangeSymbols(exchange));
+    this.EXCHANGES.forEach((exchange: Exchange) => this.loadExchangeSymbols(exchange));
   }
 
   public ngOnChanges(changes: SimpleChanges): void {
@@ -240,7 +241,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
       try {
         return await this.httpService.fetchStrategies();
       } catch {
-        await new Promise((resolve) => setTimeout(resolve, this.strategiesRetryDelayMs));
+        await new Promise((resolve) => setTimeout(resolve, this.STRATEGIES_RETRY_DELAY_MS));
       }
     }
   }

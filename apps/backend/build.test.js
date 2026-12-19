@@ -6,21 +6,21 @@ const { MessageChannel, Worker } = require('node:worker_threads');
 
 const outputDir = resolve(__dirname, '../../dist/apps/backend-test');
 const sourceDir = join(__dirname, 'src');
-const fixturePrefix = '.singleton-build-';
+const FIXTURE_PREFIX = '.singleton-build-';
 
 describe('bundled backend', () => {
   let fixtureDir;
 
   beforeAll(() => {
     // A killed test run leaves its fixture in src, where later builds would pick it up.
-    const leftoverFixtures = readdirSync(sourceDir).filter((name) => name.startsWith(fixturePrefix));
+    const leftoverFixtures = readdirSync(sourceDir).filter((name) => name.startsWith(FIXTURE_PREFIX));
 
     for (const name of leftoverFixtures) {
       rmSync(join(sourceDir, name), { recursive: true, force: true });
     }
 
     rmSync(outputDir, { recursive: true, force: true });
-    fixtureDir = mkdtempSync(join(sourceDir, fixturePrefix));
+    fixtureDir = mkdtempSync(join(sourceDir, FIXTURE_PREFIX));
     writeFileSync(join(fixtureDir, 'singleton.ts'), 'class FixtureSingleton {}\nexport default new FixtureSingleton();\n');
     writeFileSync(
       join(fixtureDir, 'consumer.ts'),
@@ -63,7 +63,7 @@ describe('bundled backend', () => {
         '-e',
         `
       const assert = require('node:assert/strict');
-      const Module = require('node:module');
+      const moduleClass = require('node:module');
       const path = require('node:path');
       const mongoose = require('mongoose');
       const express = require('express');
@@ -83,16 +83,17 @@ describe('bundled backend', () => {
       };
       require(path.join(output, 'clock.js')).default.syncWithInternetTime = async () => {};
       const database = require(path.join(output, 'data/database.js')).default;
-      database.deleteOutdatedBars = async () => 0;
+      database.deleteOutdatedBars = async () => undefined;
       database.readHadStockSplitCleanup = async () => true;
+      database.runMigrations = async () => {};
       const clients = {
         binance: require(path.join(output, 'exchanges/binance.js')),
         alpaca: require(path.join(output, 'exchanges/alpaca.js')),
         kucoin: require(path.join(output, 'exchanges/kucoin.js')),
       };
       const imports = new Set();
-      const load = Module._load;
-      Module._load = function(name, parent, ...args) {
+      const load = moduleClass._load;
+      moduleClass._load = function(name, parent, ...args) {
         const result = load.call(this, name, parent, ...args);
         for (const exchange of Object.keys(clients)) {
           if (result === clients[exchange] && parent?.filename.startsWith(output)) {
@@ -132,9 +133,9 @@ describe('bundled backend', () => {
       assert.ok(files.length > 0);
       for (const file of files) {
         const filename = path.join(output, file.replace(/\\.ts$/, '.js'));
-        const Strategy = require(filename).default;
-        assert.equal(typeof Strategy, 'function');
-        assert.ok(Strategy.name);
+        const strategyClass = require(filename).default;
+        assert.equal(typeof strategyClass, 'function');
+        assert.ok(strategyClass.name);
       }
       assert.equal(require(path.join(output, 'trend-line.js')).default.name, 'TrendLineBreakthrough');
     `,
@@ -167,7 +168,7 @@ describe('bundled backend', () => {
       worker.postMessage({ price: 101, time });
       const changedBars = await waitForWorkerMessage(worker, (message) => message.at(-1).prices.close === 101);
 
-      expect(changedBars.map((bar) => bar.times.open)).toEqual([openTime + 60_000, openTime + 120_000, time - (time % 60_000)]);
+      expect(changedBars.map((b) => b.times.open)).toEqual([openTime + 60_000, openTime + 120_000, time - (time % 60_000)]);
     } finally {
       barsPort.close();
       await worker.terminate();
@@ -218,8 +219,11 @@ function waitForWorkerMessage(worker, isExpectedMessage) {
       worker.off('exit', onExit);
       worker.off('message', onMessage);
 
-      if (error) reject(error);
-      else resolve(message);
+      if (error) {
+        reject(error);
+      } else {
+        resolve(message);
+      }
     }
 
     worker.once('error', onError);

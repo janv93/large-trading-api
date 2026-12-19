@@ -6,7 +6,7 @@ const steadyWinner: number[] = createCurve(1, 0.01);
 const slightlyChoppyWinner: number[] = createCurve(1, 0.02);
 const veryChoppyWinner: number[] = createCurve(1, 0.05);
 const crashingWinner: number[] = [...createCurve(0.5, 0.01, 500), -0.9, ...createCurve(0.5, 0.01, 500), 0.9];
-const steadyLoser: number[] = steadyWinner.map((profitChange: number) => -profitChange);
+const steadyLoser: number[] = steadyWinner.map((x: number) => -x);
 const choppyLoser: number[] = createCurve(-1, 0.05);
 const breakEvenStart: number[] = createCurve(0, 0.01, 999);
 const breakEven: number[] = [...breakEvenStart, -breakEvenStart.reduce((sum: number, profitChange: number) => sum + profitChange, 0)];
@@ -14,7 +14,7 @@ const breakEven: number[] = [...breakEvenStart, -breakEvenStart.reduce((sum: num
 const profitableCurves: Record<string, number[]> = {
   'steady rise $2': createCurve(2, 0.02),
   'steady rise $1': steadyWinner,
-  'accelerating rise $1': createNoise(1000).map((noiseValue: number, index: number) => index * (2 / 999000) + noiseValue * 0.01),
+  'accelerating rise $1': createNoise(1000).map((noiseValue: number, i: number) => i * (2 / 999000) + noiseValue * 0.01),
   'late bloomer $1': [...createCurve(0, 0.01, 500), ...createCurve(1, 0.01, 500)],
   'slow steady rise $0.50': createCurve(0.5, 0.005),
   'slightly choppy rise $1': slightlyChoppyWinner,
@@ -29,7 +29,7 @@ const losingCurves: Record<string, number[]> = {
   'steady rise then crash into a loss': [...createCurve(0.99, 0.01, 999), -2],
   'choppy loss $1': choppyLoser,
   'steady loss $1': steadyLoser,
-  'steady loss $10': steadyLoser.map((profitChange: number) => profitChange * 10),
+  'steady loss $10': steadyLoser.map((x: number) => x * 10),
 };
 
 const combos: Record<string, Bar[][]> = {
@@ -56,7 +56,7 @@ const combos: Record<string, Bar[][]> = {
     createTicker(curve),
   ),
   '1 big winner $10 and 3 losers': [
-    steadyWinner.map((profitChange: number) => profitChange * 10),
+    steadyWinner.map((x: number) => x * 10),
     steadyLoser,
     steadyLoser,
     steadyLoser,
@@ -66,7 +66,7 @@ const combos: Record<string, Bar[][]> = {
     steadyWinner,
     steadyWinner,
     steadyWinner,
-    steadyLoser.map((profitChange: number) => profitChange * 10),
+    steadyLoser.map((x: number) => x * 10),
   ].map((curve: number[]) => createTicker(curve)),
   '1 steady winner and 3 losers': [steadyWinner, steadyLoser, steadyLoser, steadyLoser].map((curve: number[]) => createTicker(curve)),
   '4 losers': [steadyLoser, steadyLoser, steadyLoser, steadyLoser].map((curve: number[]) => createTicker(curve)),
@@ -130,8 +130,8 @@ describe('calcScore', () => {
   });
 
   it('is 0 for a profitable ticker whose profit rises in equal steps', () => {
-    const equalStepsStaircase: number[] = Array.from({ length: 10 }, () => [0.1, 0, 0, 0, 0]).flat();
-    expect(calcScore([createTicker(equalStepsStaircase)])).toBe(0);
+    const EQUAL_STEPS_STAIRCASE: number[] = Array.from({ length: 10 }, () => [0.1, 0, 0, 0, 0]).flat();
+    expect(calcScore([createTicker(EQUAL_STEPS_STAIRCASE)])).toBe(0);
   });
 
   it('is 0 for a ticker that trades but ends without profit', () => {
@@ -179,7 +179,7 @@ describe('calcScore', () => {
   });
 
   it('ranks a larger loss below a smaller one when no ticker is profitable', () => {
-    const largeLoser: number[] = steadyLoser.map((profitChange: number) => profitChange * 10);
+    const largeLoser: number[] = steadyLoser.map((x: number) => x * 10);
     expect(calcScore([createTicker(largeLoser)])).toBeLessThan(calcScore([createTicker(steadyLoser)]));
   });
 
@@ -188,7 +188,7 @@ describe('calcScore', () => {
   });
 
   it('ranks the same average loss lower when more tickers lose', () => {
-    const fourTimesLoser: number[] = steadyLoser.map((profitChange: number) => profitChange * 4);
+    const fourTimesLoser: number[] = steadyLoser.map((x: number) => x * 4);
     const twoLosers: number = calcScore([steadyLoser, steadyLoser, breakEven, breakEven].map((curve: number[]) => createTicker(curve)));
     const oneLoser: number = calcScore([fourTimesLoser, breakEven, breakEven, breakEven].map((curve: number[]) => createTicker(curve)));
     expect(twoLosers).toBeLessThan(oneLoser);
@@ -202,7 +202,7 @@ describe('calcScore', () => {
 
   it('scores a losing combo as the negative of its mirrored profitable combo', () => {
     const losingCombo: number[][] = [steadyWinner, veryChoppyWinner, steadyLoser, choppyLoser, choppyLoser];
-    const mirroredCombo: number[][] = losingCombo.map((curve: number[]) => curve.map((profitChange: number) => -profitChange));
+    const mirroredCombo: number[][] = losingCombo.map((curve: number[]) => curve.map((x: number) => -x));
     const losingScore: number = calcScore(losingCombo.map((curve: number[]) => createTicker(curve)));
     const mirroredScore: number = calcScore(mirroredCombo.map((curve: number[]) => createTicker(curve)));
     expect(losingScore).toBeLessThan(0);
@@ -211,7 +211,7 @@ describe('calcScore', () => {
 });
 
 function getRanking(scores: [string, number][]): string[] {
-  const sortedScores: [string, number][] = [...scores].sort((first: [string, number], second: [string, number]) => second[1] - first[1]);
+  const sortedScores: [string, number][] = [...scores].sort((a: [string, number], b: [string, number]) => b[1] - a[1]);
   return sortedScores.map(([name]) => name);
 }
 
@@ -233,7 +233,7 @@ function createNoise(count: number): number[] {
   );
   const average: number = values.reduce((sum: number, value: number) => sum + value, 0) / count;
   const deviation: number = Math.sqrt(values.reduce((sum: number, value: number) => sum + (value - average) ** 2, 0) / count);
-  return values.map((value: number) => (value - average) / deviation);
+  return values.map((x: number) => (x - average) / deviation);
 }
 
 function createTicker(profitChanges: number[], signalCount = 10): Bar[] {

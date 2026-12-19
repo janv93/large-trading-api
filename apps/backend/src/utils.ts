@@ -9,24 +9,18 @@ export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & 
 
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 
-export function timeframeToMilliseconds(timeframe: Timeframe): number {
-  const unit = timeframe.slice(-1);
-  const value = Number(timeframe.slice(0, timeframe.length - 1));
+const MS_PER_TIMEFRAME_UNIT: Record<string, number> = {
+  m: MS_PER_MINUTE,
+  h: MS_PER_HOUR,
+  d: MS_PER_DAY,
+  w: MS_PER_WEEK,
+  M: 30 * MS_PER_DAY,
+};
 
-  switch (unit) {
-    case 'm':
-      return value * MS_PER_MINUTE;
-    case 'h':
-      return value * MS_PER_HOUR;
-    case 'd':
-      return value * MS_PER_DAY;
-    case 'w':
-      return value * MS_PER_WEEK;
-    case 'M':
-      return value * 30 * MS_PER_DAY;
-    default:
-      return -1;
-  }
+export function timeframeToMilliseconds(timeframe: Timeframe): number {
+  const unit: string = timeframe.slice(-1);
+  const value: number = Number(timeframe.slice(0, -1));
+  return value * MS_PER_TIMEFRAME_UNIT[unit];
 }
 
 export function calcBarCloseTime(openTime: number, timeframe: Timeframe, exchange: Exchange): number {
@@ -51,23 +45,32 @@ export function getExchangeTimeZone(exchange: Exchange): string {
 
 export function getTimeZoneOffset(time: number, timeZone: string): number {
   const parts: Intl.DateTimeFormatPart[] = getDateTimeFormat(timeZone).formatToParts(time);
-  const local: Record<string, number> = Object.fromEntries(parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]));
-  const localTime: number = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
+  const localDateParts: Record<string, number> = Object.fromEntries(
+    parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]),
+  );
+  const localTime: number = Date.UTC(
+    localDateParts.year,
+    localDateParts.month - 1,
+    localDateParts.day,
+    localDateParts.hour,
+    localDateParts.minute,
+  );
   return localTime - Math.floor(time / MS_PER_MINUTE) * MS_PER_MINUTE;
 }
 
 function getDateTimeFormat(timeZone: string): Intl.DateTimeFormat {
-  const dateTimeFormat: Intl.DateTimeFormat =
-    dateTimeFormats.get(timeZone) ??
-    new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-    });
+  const cachedDateTimeFormat: Intl.DateTimeFormat | undefined = dateTimeFormats.get(timeZone);
+  if (cachedDateTimeFormat) return cachedDateTimeFormat;
+
+  const dateTimeFormat: Intl.DateTimeFormat = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+  });
 
   dateTimeFormats.set(timeZone, dateTimeFormat);
   return dateTimeFormat;
@@ -89,9 +92,9 @@ export function timeframeToMinutes(timeframe: Timeframe): number {
 }
 
 export function calcStartTime(timeframe: Timeframe): number {
-  const maxBarCount: number = 100_000;
-  const minTimestamp: number = 1000000000000; // Sept 2001 — minimum valid 13-digit ms timestamp, relevant for kucoin
-  return Math.max(clock.now() - maxBarCount * timeframeToMilliseconds(timeframe), minTimestamp);
+  const MAX_BAR_COUNT: number = 100_000;
+  const MIN_TIMESTAMP: number = 1_000_000_000_000; // Sept 2001 — minimum valid 13-digit ms timestamp, relevant for kucoin
+  return Math.max(clock.now() - MAX_BAR_COUNT * timeframeToMilliseconds(timeframe), MIN_TIMESTAMP);
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -123,43 +126,45 @@ export function calcTickerMetrics(bars: Bar[]): AutoParamsTickerMetrics {
     const profit = bar.backtest.profitWithCosts ?? 0;
     if (profit !== previousProfit) profitChanges.push(profit - previousProfit);
     previousProfit = profit;
-    signalCount +=
-      bar.backtest.signals?.filter((signal: BacktestSignal) => isExitSignal(signal.signal) || opensPosition(signal)).length ?? 0;
+    signalCount += bar.backtest.signals.filter((s: BacktestSignal) => isExitSignal(s.signal) || opensPosition(s)).length;
   }
 
   const rawProfit = bars.at(-1)?.backtest.profitWithCosts ?? 0;
-  const sign = rawProfit >= 0 ? 1 : -1;
-  const sqrtProfit = rawProfit === 0 ? 0 : sign * Math.sqrt(Math.abs(rawProfit));
+  const sqrtProfit = Math.sign(rawProfit) * Math.sqrt(Math.abs(rawProfit));
   const sharpe: number = calcSharpe(profitChanges);
   return { sqrtProfit, sharpe, signalCount };
 }
 
 function calcSharpe(changes: number[]): number {
   const averageChange: number = calcAverage(changes);
-  const variance: number = calcAverage(changes.map((change: number) => (change - averageChange) ** 2));
-  const deviation: number = Math.sqrt(variance);
+  const deviation: number = calcStandardDeviation(changes);
   const isWithoutNoise: boolean = deviation <= Math.abs(averageChange) * 1e-9;
-  if (isWithoutNoise) return 0;
-
-  return averageChange / deviation;
+  return isWithoutNoise ? 0 : averageChange / deviation;
 }
 
 export function calcScore(tickers: Bar[][]): number {
-  const metrics: AutoParamsTickerMetrics[] = tickers.map((t) => calcTickerMetrics(t));
-  const totalWeight = metrics.reduce((sum, m) => sum + Math.sqrt(m.signalCount), 0);
+  const metrics: AutoParamsTickerMetrics[] = tickers.map((ticker) => calcTickerMetrics(ticker));
+  const totalWeight = metrics.reduce((sum, tickerMetrics) => sum + Math.sqrt(tickerMetrics.signalCount), 0);
   if (totalWeight === 0) return 0;
 
   // less signals = less weight
-  const avgSqrtProfit: number = metrics.reduce((sum, m) => sum + m.sqrtProfit * Math.sqrt(m.signalCount), 0) / totalWeight;
-  const direction: number = avgSqrtProfit < 0 ? -1 : 1;
-  const sameDirectionWeight: number = metrics.reduce((sum, m) => sum + (m.sqrtProfit * direction > 0 ? Math.sqrt(m.signalCount) : 0), 0);
-  const avgSameDirectionSharpe: number =
+  const averageSqrtProfit: number =
+    metrics.reduce((sum, tickerMetrics) => sum + tickerMetrics.sqrtProfit * Math.sqrt(tickerMetrics.signalCount), 0) / totalWeight;
+  const direction: number = averageSqrtProfit < 0 ? -1 : 1;
+  const sameDirectionWeight: number = metrics.reduce(
+    (sum, tickerMetrics) => sum + (tickerMetrics.sqrtProfit * direction > 0 ? Math.sqrt(tickerMetrics.signalCount) : 0),
+    0,
+  );
+  const averageSameDirectionSharpe: number =
     sameDirectionWeight === 0
       ? 0
-      : metrics.reduce((sum, m) => sum + (m.sqrtProfit * direction > 0 ? m.sharpe * direction * Math.sqrt(m.signalCount) : 0), 0) /
-        sameDirectionWeight;
+      : metrics.reduce(
+          (sum, tickerMetrics) =>
+            sum + (tickerMetrics.sqrtProfit * direction > 0 ? tickerMetrics.sharpe * direction * Math.sqrt(tickerMetrics.signalCount) : 0),
+          0,
+        ) / sameDirectionWeight;
   const sameDirectionRatio: number = sameDirectionWeight / totalWeight;
-  return avgSqrtProfit * sameDirectionRatio * avgSameDirectionSharpe;
+  return averageSqrtProfit * sameDirectionRatio * averageSameDirectionSharpe;
 }
 
 export function formatDuration(ms: number): string {
@@ -173,10 +178,16 @@ export function countBars(tickers: Bar[][]): number {
 }
 
 export function calcAverage(numbers: number[]): number {
-  return numbers.reduce((sum, num) => sum + num, 0) / numbers.length;
+  return numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
 }
 
-export function calcAverageChangeInPercent(numbers: number[]): number {
+export function calcStandardDeviation(numbers: number[]): number {
+  const average: number = calcAverage(numbers);
+  const variance: number = calcAverage(numbers.map((x: number) => (x - average) ** 2));
+  return Math.sqrt(variance);
+}
+
+export function calcAverageAbsoluteRelativeChange(numbers: number[]): number {
   if (numbers.length < 2) return 0;
   let totalChange = 0;
 
@@ -193,7 +204,7 @@ export function calcPriceChange(startPrice: number, endPrice: number): number {
   return (endPrice - startPrice) / startPrice;
 }
 
-export function isTriggeredExitSignal(signal?: Signal): boolean {
+export function isTriggeredExitSignal(signal: Signal): boolean {
   const isExit: boolean = isExitSignal(signal);
   return isExit && signal !== Signal.ExitAll && signal !== Signal.Exit;
 }

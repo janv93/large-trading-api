@@ -3,22 +3,16 @@ import { ChartRenderedSignalMarker, ChartSignalMarker, ChartSignalMarkerBox } fr
 import { getVisibleItems } from '../visible-items';
 import { SeriesPrimitive } from './series-primitive';
 
-function haveSameItems(firstSet: Set<string>, secondSet: Set<string>): boolean {
-  return firstSet.size === secondSet.size && [...firstSet].every((item: string) => secondSet.has(item));
+function haveSameItems(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && [...a].every((item: string) => b.has(item));
 }
 
 class SignalMarkersPaneRenderer implements IPrimitivePaneRenderer {
-  private readonly markerHeight: number = 14;
-  private readonly markerGap: number = 3;
-  private readonly horizontalPadding: number = 4;
-  private readonly cornerRadius: number = 3;
-  private readonly fontSize: number = 10;
-  private readonly textColor: string = '#1a1a1a';
-  private readonly sizeBackgroundColor: string = '#1a1a1a';
-  private readonly sizeTintOpacity: number = 0.25;
-  private readonly highlightRingColor: string = 'white';
-  private readonly highlightRingWidth: number = 2;
-  private readonly highlightRingOffset: number = 1.5;
+  private readonly LABEL_HEIGHT = 14;
+  private readonly ENTRY_WIDTH = 12;
+  private readonly MARKER_GAP = 3;
+  private readonly CORNER_RADIUS = 4;
+  private readonly BACKGROUND_COLOR = '#1a1a1a';
 
   constructor(
     private readonly markers: ChartRenderedSignalMarker[],
@@ -29,104 +23,107 @@ class SignalMarkersPaneRenderer implements IPrimitivePaneRenderer {
   public draw(target: any): void {
     const drawnMarkerBoxes: ChartSignalMarkerBox[] = [];
 
-    target.useMediaCoordinateSpace(({ context }: any) => {
-      context.font = `bold ${this.fontSize}px ${this.fontFamily}`;
+    target.useMediaCoordinateSpace(({ context, mediaSize }: any) => {
+      context.font = `bold 10px ${this.fontFamily}`;
       context.textAlign = 'center';
       context.textBaseline = 'alphabetic';
 
-      for (const renderedMarker of this.markers) {
-        const markerBox: ChartSignalMarkerBox = this.getMarkerBox(context, renderedMarker);
-        if (renderedMarker.isHighlighted) this.drawHighlightRing(context, markerBox);
-        this.drawMarker(context, markerBox);
-        drawnMarkerBoxes.push(markerBox);
+      for (const stack of this.getMarkerStacks()) {
+        const { marker, barEdgeY } = stack[0];
+        const availableHeight: number = marker.isBelowBar ? mediaSize.height - barEdgeY : barEdgeY;
+        const labelSpace: number = stack.length * (this.LABEL_HEIGHT + this.MARKER_GAP);
+        let remainingSizeSpace: number = availableHeight - labelSpace;
+        let offset: number = this.MARKER_GAP;
+
+        for (const renderedMarker of stack) {
+          const box: ChartSignalMarkerBox = this.getMarkerBox(context, renderedMarker, offset, remainingSizeSpace);
+          if (renderedMarker.isHighlighted) this.drawHighlightRing(context, box);
+          this.drawMarker(context, box);
+          drawnMarkerBoxes.push(box);
+          offset += box.height + this.MARKER_GAP;
+          remainingSizeSpace -= box.height - this.LABEL_HEIGHT;
+        }
       }
     });
 
     this.setDrawnMarkerBoxes(drawnMarkerBoxes);
   }
 
-  private getMarkerBox(context: CanvasRenderingContext2D, renderedMarker: ChartRenderedSignalMarker): ChartSignalMarkerBox {
-    const marker: ChartSignalMarker = renderedMarker.marker;
-    const labelWidth: number = Math.max(this.markerHeight, this.getSegmentWidth(context, marker.label));
-    const sizeWidth: number = marker.sizeText === undefined ? 0 : this.getSegmentWidth(context, marker.sizeText);
-    const width: number = labelWidth + sizeWidth;
+  private getMarkerStacks(): Iterable<ChartRenderedSignalMarker[]> {
+    const stacks = new Map<string, ChartRenderedSignalMarker[]>();
 
-    return {
-      marker,
-      left: Math.round(renderedMarker.x - width / 2),
-      top: Math.round(this.getTop(renderedMarker)),
-      width,
-      height: this.markerHeight,
-      labelWidth,
-    };
+    for (const renderedMarker of this.markers) {
+      const { time, isBelowBar } = renderedMarker.marker;
+      const key = `${time}:${isBelowBar}`;
+      if (!stacks.has(key)) stacks.set(key, []);
+      stacks.get(key)!.push(renderedMarker);
+    }
+
+    return stacks.values();
   }
 
-  private drawHighlightRing(context: CanvasRenderingContext2D, markerBox: ChartSignalMarkerBox): void {
-    const ringLeft: number = markerBox.left - this.highlightRingOffset;
-    const ringTop: number = markerBox.top - this.highlightRingOffset;
-    const ringWidth: number = markerBox.width + 2 * this.highlightRingOffset;
-    const ringHeight: number = markerBox.height + 2 * this.highlightRingOffset;
+  private getMarkerBox(
+    context: CanvasRenderingContext2D,
+    renderedMarker: ChartRenderedSignalMarker,
+    offset: number,
+    remainingSizeSpace: number,
+  ): ChartSignalMarkerBox {
+    const { marker, x, barEdgeY } = renderedMarker;
+    const width: number =
+      marker.sizeText === undefined ? Math.max(this.LABEL_HEIGHT, Math.ceil(context.measureText(marker.label).width) + 8) : this.ENTRY_WIDTH;
+    const sizeHeight: number = marker.sizeText === undefined ? 0 : Math.ceil(context.measureText(marker.sizeText).width) + 6;
+    const height: number = this.LABEL_HEIGHT + (sizeHeight <= remainingSizeSpace ? sizeHeight : 0);
+    const top: number = marker.isBelowBar ? barEdgeY + offset : barEdgeY - offset - height;
+
+    return { marker, left: Math.round(x - width / 2), top: Math.round(top), width, height };
+  }
+
+  private drawHighlightRing(context: CanvasRenderingContext2D, box: ChartSignalMarkerBox): void {
+    const OFFSET = 1.5;
     context.beginPath();
-    context.roundRect(ringLeft, ringTop, ringWidth, ringHeight, this.cornerRadius + this.highlightRingOffset);
-    context.lineWidth = this.highlightRingWidth;
-    context.strokeStyle = this.highlightRingColor;
+    context.roundRect(box.left - OFFSET, box.top - OFFSET, box.width + 2 * OFFSET, box.height + 2 * OFFSET, this.CORNER_RADIUS + OFFSET);
+    context.lineWidth = 2;
+    context.strokeStyle = 'white';
     context.stroke();
   }
 
-  private drawMarker(context: CanvasRenderingContext2D, markerBox: ChartSignalMarkerBox): void {
-    const marker: ChartSignalMarker = markerBox.marker;
+  private drawMarker(context: CanvasRenderingContext2D, box: ChartSignalMarkerBox): void {
+    const { marker, left, top, width, height } = box;
+    const centerX: number = left + width / 2;
+    const labelTop: number = marker.isBelowBar ? top : top + height - this.LABEL_HEIGHT;
+    context.beginPath();
+    context.roundRect(left, top, width, height, this.CORNER_RADIUS);
+    context.fillStyle = marker.color;
+    context.fill();
 
-    if (marker.sizeText === undefined) {
-      this.fillSegment(context, markerBox.left, markerBox.top, markerBox.width, this.cornerRadius, marker.color);
-    } else {
-      this.drawSizeSegment(context, markerBox, marker.sizeText);
-      const labelRadii: number[] = [this.cornerRadius, 0, 0, this.cornerRadius];
-      this.fillSegment(context, markerBox.left, markerBox.top, markerBox.labelWidth, labelRadii, marker.color);
+    if (marker.sizeText !== undefined && height > this.LABEL_HEIGHT) {
+      this.drawSize(context, box, marker.sizeText);
     }
 
-    this.drawSegmentText(context, marker.label, markerBox.left, markerBox.top, markerBox.labelWidth, this.textColor);
+    this.drawText(context, marker.label, centerX, labelTop + this.LABEL_HEIGHT / 2, this.BACKGROUND_COLOR);
   }
 
-  private drawSizeSegment(context: CanvasRenderingContext2D, markerBox: ChartSignalMarkerBox, sizeText: string): void {
-    const sizeLeft: number = markerBox.left + markerBox.labelWidth;
-    const sizeWidth: number = markerBox.width - markerBox.labelWidth;
-    this.fillSegment(context, markerBox.left, markerBox.top, markerBox.width, this.cornerRadius, this.sizeBackgroundColor);
-    context.globalAlpha = this.sizeTintOpacity;
-    this.fillSegment(context, markerBox.left, markerBox.top, markerBox.width, this.cornerRadius, markerBox.marker.color);
-    context.globalAlpha = 1;
-    this.drawSegmentText(context, sizeText, sizeLeft, markerBox.top, sizeWidth, markerBox.marker.color);
-  }
-
-  private fillSegment(
-    context: CanvasRenderingContext2D,
-    left: number,
-    top: number,
-    width: number,
-    radii: number | number[],
-    color: string,
-  ): void {
+  private drawSize(context: CanvasRenderingContext2D, box: ChartSignalMarkerBox, text: string): void {
+    const { marker, left, top, width, height } = box;
+    const sizeTop: number = marker.isBelowBar ? top + this.LABEL_HEIGHT : top + 1;
+    const sizeHeight: number = height - this.LABEL_HEIGHT - 1;
+    const radius: number = this.CORNER_RADIUS - 1;
+    const radii: number[] = marker.isBelowBar ? [0, 0, radius, radius] : [radius, radius, 0, 0];
+    context.save();
     context.beginPath();
-    context.roundRect(left, top, width, this.markerHeight, radii);
-    context.fillStyle = color;
+    context.roundRect(left + 1, sizeTop, width - 2, sizeHeight, radii);
+    context.fillStyle = this.BACKGROUND_COLOR;
     context.fill();
+    context.translate(left + width / 2, sizeTop + sizeHeight / 2);
+    if (text.length > 1) context.rotate(-Math.PI / 2);
+    this.drawText(context, text, 0, 0, marker.color);
+    context.restore();
   }
 
-  private drawSegmentText(context: CanvasRenderingContext2D, text: string, left: number, top: number, width: number, color: string): void {
-    const textMetrics: TextMetrics = context.measureText(text);
+  private drawText(context: CanvasRenderingContext2D, text: string, x: number, y: number, color: string): void {
+    const metrics: TextMetrics = context.measureText(text);
     context.fillStyle = color;
-    context.fillText(text, left + width / 2, top + (this.markerHeight + textMetrics.actualBoundingBoxAscent) / 2);
-  }
-
-  private getSegmentWidth(context: CanvasRenderingContext2D, text: string): number {
-    return Math.ceil(context.measureText(text).width) + 2 * this.horizontalPadding;
-  }
-
-  private getTop(renderedMarker: ChartRenderedSignalMarker): number {
-    const stackOffset: number = this.markerGap + renderedMarker.marker.stackIndex * (this.markerHeight + this.markerGap);
-
-    return renderedMarker.marker.isBelowBar
-      ? renderedMarker.barEdgeY + stackOffset
-      : renderedMarker.barEdgeY - stackOffset - this.markerHeight;
+    context.fillText(text, x, y + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2);
   }
 }
 

@@ -1,10 +1,16 @@
 import { Bar, getPeriodValue } from '@shared';
+import { calcAverage } from '@utils';
 import { getUpdatedPeriodValues } from './period-values';
 
 export function stepEma(bars: Bar[], period: number): void {
   // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
   if (getPeriodValue(bars.at(-1)?.indicators?.ema, period) === undefined) calcEma(bars, period, bars.length - 2);
   calcEma(bars, period, bars.length - 1);
+}
+
+export function calcEmaValue(previousEma: number, value: number, period: number): number {
+  const smoothingFactor: number = 2 / (period + 1);
+  return (value - previousEma) * smoothingFactor + previousEma;
 }
 
 function calcEma(bars: Bar[], period: number, index: number): void {
@@ -14,10 +20,9 @@ function calcEma(bars: Bar[], period: number, index: number): void {
   let currentEma: number;
 
   if (previousEma === undefined) {
-    currentEma = bars.slice(0, period).reduce((sum, bar) => sum + bar.prices.close, 0) / period;
+    currentEma = calcAverage(bars.slice(0, period).map((b: Bar) => b.prices.close));
   } else {
-    const smoothingFactor: number = 2 / (period + 1);
-    currentEma = (bars[index].prices.close - previousEma) * smoothingFactor + previousEma;
+    currentEma = calcEmaValue(previousEma, bars[index].prices.close, period);
   }
 
   const bar: Bar = bars[index];

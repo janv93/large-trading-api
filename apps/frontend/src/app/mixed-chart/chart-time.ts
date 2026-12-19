@@ -1,7 +1,7 @@
 import { Bar, Timeframe } from '@shared';
 import { TickMarkType, UTCTimestamp } from 'lightweight-charts';
 
-const monthNames: string[] = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_NAMES: string[] = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function getBarTime(bar: Bar): UTCTimestamp {
   return (bar.times.open / 1000) as UTCTimestamp;
@@ -11,15 +11,15 @@ export function formatBarTime(time: UTCTimestamp, timeframe: Timeframe): string 
   const date = new Date(time * 1000);
   const weekday: string = date.toLocaleDateString('en-US', { weekday: 'short' });
   const shortYear: string = date.getFullYear().toString().slice(-2);
-  const dateText = `${weekday} ${padToTwoDigits(date.getDate())} ${monthNames[date.getMonth()]} '${shortYear}`;
+  const dateText = `${weekday} ${padToTwoDigits(date.getDate())} ${MONTH_NAMES[date.getMonth()]} '${shortYear}`;
   return isIntradayTimeframe(timeframe) ? `${dateText}   ${formatClockTime(date, timeframe)}` : dateText;
 }
 
 export function formatTickMark(time: UTCTimestamp, tickMarkType: TickMarkType, timeframe: Timeframe): string {
   const date = new Date(time * 1000);
   if (tickMarkType === TickMarkType.Year) return date.getFullYear().toString();
-  if (tickMarkType === TickMarkType.Month) return `${monthNames[date.getMonth()]} ${date.getFullYear()}`;
-  if (tickMarkType === TickMarkType.DayOfMonth) return `${date.getDate()} ${monthNames[date.getMonth()]}`;
+  if (tickMarkType === TickMarkType.Month) return `${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
+  if (tickMarkType === TickMarkType.DayOfMonth) return `${date.getDate()} ${MONTH_NAMES[date.getMonth()]}`;
   return formatClockTime(date, timeframe);
 }
 

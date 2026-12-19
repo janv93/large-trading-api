@@ -24,7 +24,7 @@ export class IndicatorSeriesService {
   private macdHistogramSeries: ISeriesApi<'Baseline'> | undefined;
   private isRsiHovered: boolean = false;
   private isVisible: boolean = true;
-  private readonly exponentialFractionDigits: number = 2;
+  private readonly EXPONENTIAL_FRACTION_DIGITS: number = 2;
 
   constructor(
     private readonly chart: IChartApi,
@@ -36,7 +36,7 @@ export class IndicatorSeriesService {
     this.createMissingSeries(this.getIndicatorPresence(bars));
 
     this.forEachSeries((series, getValue) => {
-      const data: LineData[] = bars.map((bar: Bar) => this.getLineData(bar, getValue(bar))).filter((point) => point !== undefined);
+      const data: LineData[] = bars.map((b: Bar) => this.getLineData(b, getValue(b))).filter((point) => point !== undefined);
       series.setData(data);
     });
 
@@ -44,7 +44,7 @@ export class IndicatorSeriesService {
   }
 
   public drawChangedBars(drawnBars: Bar[], bars: Bar[], changedIndices: number[]): void {
-    const changedBars: Bar[] = changedIndices.map((index: number) => bars[index]);
+    const changedBars: Bar[] = changedIndices.map((i: number) => bars[i]);
 
     if (this.hasMissingSeries(this.getIndicatorPresence(changedBars))) {
       this.draw(bars);
@@ -102,7 +102,7 @@ export class IndicatorSeriesService {
 
   private formatIndicatorValue(value: number, fractionDigits: number): string {
     const fixedValue: string = value.toFixed(fractionDigits);
-    return Number(fixedValue) === 0 && value !== 0 ? value.toExponential(this.exponentialFractionDigits) : fixedValue;
+    return Number(fixedValue) === 0 && value !== 0 ? value.toExponential(this.EXPONENTIAL_FRACTION_DIGITS) : fixedValue;
   }
 
   private createMissingSeries(presence: ChartIndicatorPresence): void {

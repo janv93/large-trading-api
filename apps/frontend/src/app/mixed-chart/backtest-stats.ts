@@ -1,5 +1,6 @@
-import { BacktestSignal, Bar, getBarProfit, opensPosition } from '@shared';
+import { BacktestSignal, Bar, opensPosition } from '@shared';
 import { ChartBacktestStats } from '@interfaces';
+import { getBarProfit } from '@utils';
 
 export function calculateBacktestStats(bars: Bar[], includeTradingCosts: boolean): ChartBacktestStats {
   const bucketSize: number = Math.max(1, Math.ceil(bars.length / 48));

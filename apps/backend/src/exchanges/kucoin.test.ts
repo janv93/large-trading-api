@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Bar, Timeframe } from '@shared';
 
-const existingContract = { code: '200000', data: { symbol: 'XBTUSDTM' } };
+const EXISTING_CONTRACT = { code: '200000', data: { symbol: 'XBTUSDTM' } };
 
 let writtenBars: Bar[];
 
@@ -52,7 +52,7 @@ describe('kucoin', () => {
   let kucoin: any;
 
   beforeEach(() => {
-    contractAnswer = existingContract;
+    contractAnswer = EXISTING_CONTRACT;
     barsAnswer = undefined;
     klineOpenTimes = [];
     barRequestDurationMs = 0;
@@ -74,7 +74,7 @@ describe('kucoin', () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
     const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
-    expect(bars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
+    expect(bars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0]]);
   });
 
   it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
@@ -82,18 +82,18 @@ describe('kucoin', () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
     const bars: Bar[] = await kucoin.getBars('XBTUSDTM', Timeframe._1Hour);
 
-    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
-    expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
+    expect(bars.map((b: Bar) => b.times.open)).toEqual(klineOpenTimes);
+    expect(writtenBars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0]]);
   });
 
   it('downloads every bar since the start in pages of 200 bars', async () => {
-    const hourlyOpenTimes: number[] = Array.from({ length: 450 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60 * 60_000);
-    klineOpenTimes = hourlyOpenTimes.filter((_, index) => index < 300 || index >= 310);
+    const HOURLY_OPEN_TIMES: number[] = Array.from({ length: 450 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60 * 60_000);
+    klineOpenTimes = HOURLY_OPEN_TIMES.filter((_, i) => i < 300 || i >= 310);
     jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
     const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
     const barRequests: unknown[] = get.mock.calls.filter(([url]) => url.includes('/kline/'));
 
-    expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
+    expect(bars.map((b: Bar) => b.times.open)).toEqual(klineOpenTimes);
     expect(barRequests).toHaveLength(3);
   });
 

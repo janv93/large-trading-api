@@ -38,6 +38,12 @@
             <span class="legend-unit">$</span>
           </div>
         </div>
+        @if (hoveredSignalSize() !== undefined) {
+          <div class="legend-cell">
+            <div class="legend-key">signal size</div>
+            <div>{{ hoveredSignalSize() }} <span class="legend-unit">$</span></div>
+          </div>
+        }
         @if (activePositionSize(); as positionSize) {
           <div class="legend-cell">
             <div class="legend-key">position</div>

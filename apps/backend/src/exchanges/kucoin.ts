@@ -26,9 +26,9 @@ class Kucoin extends FuturesExchange {
   }
 
   public async fetchSymbols(): Promise<string[]> {
-    const url = 'https://api-futures.kucoin.com/api/v1/contracts/active';
-    this.log('GET ' + url);
-    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(url));
+    const URL = 'https://api-futures.kucoin.com/api/v1/contracts/active';
+    this.log('GET ' + URL);
+    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(URL));
     return this.getCheckedData(response)
       .map((contract: any) => contract.symbol)
       .sort();
@@ -66,12 +66,12 @@ class Kucoin extends FuturesExchange {
     const fundingPayments: FundingPayment[] = [];
     let nextEndTime: number = endTime;
 
-    const url = 'https://api-futures.kucoin.com/api/v1/contract/funding-rates';
+    const URL = 'https://api-futures.kucoin.com/api/v1/contract/funding-rates';
 
     while (true) {
-      const params = { symbol, from: startTime, to: nextEndTime };
-      this.log('GET ' + this.createUrl(url, params));
-      const response: AxiosResponse = await this.rateLimiter.send(5, () => axios.get(url, { params }));
+      const queryParams = { symbol, from: startTime, to: nextEndTime };
+      this.log('GET ' + this.createUrl(URL, queryParams));
+      const response: AxiosResponse = await this.rateLimiter.send(5, () => axios.get(URL, { params: queryParams }));
 
       const entries: any[] = this.getCheckedData(response) ?? [];
       fundingPayments.push(...entries.map((entry: any) => ({ time: entry.timepoint, rate: entry.fundingRate })));
@@ -81,12 +81,12 @@ class Kucoin extends FuturesExchange {
   }
 
   private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bar[]> {
-    const url = 'https://api-futures.kucoin.com/api/v1/kline/query';
-    const params = { granularity: timeframeToMinutes(timeframe), symbol, from: startTime };
-    this.log('GET ' + this.createUrl(url, params));
+    const URL = 'https://api-futures.kucoin.com/api/v1/kline/query';
+    const queryParams = { granularity: timeframeToMinutes(timeframe), symbol, from: startTime };
+    this.log('GET ' + this.createUrl(URL, queryParams));
 
     const requestTime: number = clock.now();
-    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(url, { params }));
+    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(URL, { params: queryParams }));
     return this.cutOngoingBar(this.mapBars(symbol, timeframe, this.getCheckedData(response)), requestTime);
   }
 

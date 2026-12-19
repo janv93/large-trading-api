@@ -11,7 +11,7 @@ import { getExchangeTimeZone, getTimeZoneOffset } from '@utils';
 class Alpaca extends BaseExchange {
   readonly exchange = Exchange.Alpaca;
 
-  private baseUrls = {
+  private readonly BASE_URLS = {
     marketDataV1: 'https://data.alpaca.markets/v1beta1',
     marketDataV2: 'https://data.alpaca.markets/v2',
     tradingV2: 'https://api.alpaca.markets/v2',
@@ -42,7 +42,7 @@ class Alpaca extends BaseExchange {
 
   public async fetchPriceTicks(symbols: string[], feed: AlpacaFeed | undefined, timeoutMs: number): Promise<Map<string, LivePriceTick>> {
     const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
-      axios.get(`${this.baseUrls.marketDataV2}/stocks/trades/latest`, {
+      axios.get(`${this.BASE_URLS.marketDataV2}/stocks/trades/latest`, {
         ...this.getRequestOptions(),
         params: { symbols: symbols.join(','), ...(feed ? { feed } : {}) },
         signal: AbortSignal.timeout(timeoutMs),
@@ -91,36 +91,27 @@ class Alpaca extends BaseExchange {
   }
 
   public async fetchSymbols(): Promise<string[]> {
-    const url = `${this.baseUrls.tradingV2}/assets`;
-    const params = { status: 'active', asset_class: 'us_equity' };
-    this.log('GET ' + this.createUrl(url, params));
-    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
+    const URL = `${this.BASE_URLS.tradingV2}/assets`;
+    const QUERY_PARAMS = { status: 'active', asset_class: 'us_equity' };
+    this.log('GET ' + this.createUrl(URL, QUERY_PARAMS));
+    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () =>
+      axios.get(URL, { ...this.getRequestOptions(), params: QUERY_PARAMS }),
+    );
     return response.data.map((asset: any) => asset.symbol).sort();
   }
 
-  // get {top} most active stocks by volume
-  public async getMostActiveStocks(top: number): Promise<string[]> {
-    this.log(`Get ${top} most active stocks`);
+  // get {stockCount} most active stocks by volume
+  public async getMostActiveStocks(stockCount: number): Promise<string[]> {
+    this.log(`Get ${stockCount} most active stocks`);
     const storedSymbols: string[] | null = await database.readAlpacaSymbolsIfUpToDate();
-    if (storedSymbols && storedSymbols.length >= top) return storedSymbols.slice(0, top);
-    const mostActiveSymbols: string[] = await this.fetchMostActiveSymbols(top);
+    if (storedSymbols && storedSymbols.length >= stockCount) return storedSymbols.slice(0, stockCount);
+    const mostActiveSymbols: string[] = await this.fetchMostActiveSymbols(stockCount);
     await database.updateAlpacaSymbols(mostActiveSymbols);
     return mostActiveSymbols;
   }
 
-  // 1-time cleanup of database, deletes all bars of symbols that had stock splits so that future bars use the same price multiplier as past bars
-  public async deleteStockSplitSymbols(): Promise<void> {
-    const hadStockSplitCleanup: boolean = await database.readHadStockSplitCleanup();
-    if (hadStockSplitCleanup) return;
-    this.log(`Delete all database symbols with stock splits`);
-    const stockSymbols: string[] = await database.readSymbolsWithBars(this.exchange);
-
-    if (stockSymbols.length) {
-      const stockSplitSymbols: string[] = await this.fetchStockSplitSymbols(stockSymbols);
-      await Promise.all(stockSplitSymbols.map((symbol: string) => database.deleteAllBarsWithSymbol(symbol, this.exchange)));
-    }
-
-    await database.updateHadStockSplitCleanup();
+  public async runMigrations(): Promise<void> {
+    await this.deleteStockSplitSymbols();
   }
 
   /**
@@ -154,9 +145,9 @@ class Alpaca extends BaseExchange {
     feed?: AlpacaFeed,
     pageToken?: string,
   ): Promise<AlpacaBarPage> {
-    const url = `${this.baseUrls.marketDataV2}/stocks/${symbol}/bars`;
+    const url = `${this.BASE_URLS.marketDataV2}/stocks/${symbol}/bars`;
 
-    const params = {
+    const queryParams = {
       timeframe: this.mapTimeframe(timeframe),
       limit: 10000,
       adjustment: 'split',
@@ -165,37 +156,58 @@ class Alpaca extends BaseExchange {
       ...(pageToken ? { page_token: pageToken } : {}),
     };
 
-    this.log('GET ' + this.createUrl(url, params));
+    this.log('GET ' + this.createUrl(url, queryParams));
     const requestTime: number = clock.now();
-    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
+    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
+      axios.get(url, { ...this.getRequestOptions(), params: queryParams }),
+    );
     if (!response.data?.bars) return { nextPageToken: '', bars: [] };
     const bars: Bar[] = this.cutOngoingBar(this.mapBars(symbol, timeframe, response.data.bars, feed), requestTime);
     return { nextPageToken: response.data.next_page_token, bars };
   }
 
-  private async fetchMostActiveSymbols(top: number): Promise<string[]> {
-    const url = `${this.baseUrls.marketDataV1}/screener/stocks/most-actives`;
-    const params = { top };
-    this.log('GET ' + this.createUrl(url, params));
-    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
+  private async fetchMostActiveSymbols(stockCount: number): Promise<string[]> {
+    const URL = `${this.BASE_URLS.marketDataV1}/screener/stocks/most-actives`;
+    const queryParams = { top: stockCount };
+    this.log('GET ' + this.createUrl(URL, queryParams));
+    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
+      axios.get(URL, { ...this.getRequestOptions(), params: queryParams }),
+    );
     return response.data.most_actives.map((stock: any) => stock.symbol);
   }
 
   // return all of the {symbols} that had a stock split
+  // 1-time cleanup of database, deletes all bars of symbols that had stock splits so that future bars use the same price multiplier as past bars
+  private async deleteStockSplitSymbols(): Promise<void> {
+    const hadStockSplitCleanup: boolean = await database.readHadStockSplitCleanup();
+    if (hadStockSplitCleanup) return;
+    this.log(`Delete all database symbols with stock splits`);
+    const stockSymbols: string[] = await database.readSymbolsWithBars(this.exchange);
+
+    if (stockSymbols.length) {
+      const stockSplitSymbols: string[] = await this.fetchStockSplitSymbols(stockSymbols);
+      await Promise.all(stockSplitSymbols.map((symbol: string) => database.deleteAllBarsWithSymbol(symbol, this.exchange)));
+    }
+
+    await database.updateHadStockSplitCleanup();
+  }
+
   private async fetchStockSplitSymbols(symbols: string[], startTime?: number): Promise<string[]> {
     this.log(`Get stock splits for ${symbols}`);
-    const url = `${this.baseUrls.marketDataV1}/corporate-actions`;
-    const start: string = startTime ? new Date(startTime).toISOString().split('T')[0] : '2000-01-01';
+    const URL = `${this.BASE_URLS.marketDataV1}/corporate-actions`;
+    const startDate: string = startTime ? new Date(startTime).toISOString().split('T')[0] : '2000-01-01';
 
-    const params = {
+    const queryParams = {
       symbols: symbols.join(','),
-      start,
+      start: startDate,
       types: 'forward_split,reverse_split',
       limit: 1000,
     };
 
-    this.log('GET ' + this.createUrl(url, params));
-    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
+    this.log('GET ' + this.createUrl(URL, queryParams));
+    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
+      axios.get(URL, { ...this.getRequestOptions(), params: queryParams }),
+    );
     const corporateActions: any = response.data.corporate_actions;
     const allSplits: any[] = [...(corporateActions.forward_splits || []), ...(corporateActions.reverse_splits || [])];
     const symbolsWithSplits: string[] = allSplits.map((split: any) => split.symbol);
@@ -220,14 +232,16 @@ class Alpaca extends BaseExchange {
   }
 
   private async fetchSessions(feed?: AlpacaFeed): Promise<AlpacaSession[]> {
-    const params = {
+    const queryParams = {
       start: this.getNewYorkDate(clock.now()),
       end: this.getNewYorkDate(clock.now() + 14 * MS_PER_DAY),
     };
 
-    const url = `${this.baseUrls.tradingV2}/calendar`;
-    this.log('GET ' + this.createUrl(url, params));
-    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
+    const URL = `${this.BASE_URLS.tradingV2}/calendar`;
+    this.log('GET ' + this.createUrl(URL, queryParams));
+    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () =>
+      axios.get(URL, { ...this.getRequestOptions(), params: queryParams }),
+    );
 
     return response.data.map((tradingDay: any) => (feed === AlpacaFeed.Iex ? this.getIexSession(tradingDay) : this.getSession(tradingDay)));
   }
@@ -240,12 +254,12 @@ class Alpaca extends BaseExchange {
   }
 
   private getIexSession(tradingDay: any): AlpacaSession {
-    const preMarketOpen = '08:00';
-    const postMarketDuration: number = MS_PER_HOUR;
+    const PRE_MARKET_OPEN = '08:00';
+    const POST_MARKET_DURATION: number = MS_PER_HOUR;
 
     return {
-      open: this.getNewYorkTimeAsUtc(tradingDay.date, preMarketOpen),
-      close: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.close) + postMarketDuration,
+      open: this.getNewYorkTimeAsUtc(tradingDay.date, PRE_MARKET_OPEN),
+      close: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.close) + POST_MARKET_DURATION,
     };
   }
 
@@ -285,8 +299,8 @@ class Alpaca extends BaseExchange {
   private mapTimeframe(timeframe: Timeframe): string {
     const amount: string = timeframe.replace(/\D/g, '');
     const unit: string = timeframe.replace(/[0-9]/g, '');
-    const alpacaUnits: Record<string, string> = { m: 'Min', h: 'Hour', d: 'Day', w: 'Week', M: 'Month' };
-    return amount + alpacaUnits[unit];
+    const ALPACA_UNITS: Record<string, string> = { m: 'Min', h: 'Hour', d: 'Day', w: 'Week', M: 'Month' };
+    return amount + ALPACA_UNITS[unit];
   }
 
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {

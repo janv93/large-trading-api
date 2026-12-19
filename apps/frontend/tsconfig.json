@@ -10,6 +10,9 @@
       ],
       "@interfaces": [
         "./src/app/interfaces.ts"
+      ],
+      "@utils": [
+        "./src/app/utils.ts"
       ]
     },
     "outDir": "./dist/out-tsc",

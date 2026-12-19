@@ -15,30 +15,30 @@ export default class Bb extends Strategy {
     if (!bar.indicators?.bb) return;
 
     const { bb } = bar.indicators;
-    const threshold = 0.003;
-    const takeProfit = threshold * 4;
-    const stopLoss = threshold * 1;
+    const THRESHOLD = 0.003;
+    const TAKE_PROFIT = THRESHOLD * 4;
+    const STOP_LOSS = THRESHOLD * 1;
     const signals: BacktestSignal[] = bar.backtest.signals;
     const closePrice: number = bar.prices.close;
 
-    if (closePrice < bb.lower - bb.lower * threshold) {
+    if (closePrice < bb.lower - bb.lower * THRESHOLD) {
       signals.push(
         createSignal({
           uniqueIdentifier: { period: params.period, band: BollingerBand.Lower },
           signal: Signal.Buy,
           size: 1,
           price: closePrice,
-          positionExitTrigger: { tpSl: { takeProfit, stopLoss } },
+          positionExitTrigger: { tpSl: { takeProfit: TAKE_PROFIT, stopLoss: STOP_LOSS } },
         }),
       );
-    } else if (closePrice > bb.upper + bb.upper * threshold) {
+    } else if (closePrice > bb.upper + bb.upper * THRESHOLD) {
       signals.push(
         createSignal({
           uniqueIdentifier: { period: params.period, band: BollingerBand.Upper },
           signal: Signal.Sell,
           size: 1,
           price: closePrice,
-          positionExitTrigger: { tpSl: { takeProfit, stopLoss } },
+          positionExitTrigger: { tpSl: { takeProfit: TAKE_PROFIT, stopLoss: STOP_LOSS } },
         }),
       );
     }

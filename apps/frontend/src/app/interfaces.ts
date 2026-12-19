@@ -62,7 +62,6 @@ export interface ChartSignalMarkerBox {
   top: number;
   width: number;
   height: number;
-  labelWidth: number;
 }
 
 export interface ChartSignalMarker {
@@ -70,8 +69,8 @@ export interface ChartSignalMarker {
   time: number;
   barEdgePrice: number;
   isBelowBar: boolean;
-  stackIndex: number;
   label: string;
+  size?: number;
   sizeText?: string;
   color: string;
   entrySignalMarkerIds: string[];
@@ -108,7 +107,7 @@ export interface ChartRenderedLine {
   y1: number;
   x2: number;
   y2: number;
-  highlighted: boolean;
+  isHighlighted: boolean;
 }
 
 export interface ChartBacktestStats {

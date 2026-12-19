@@ -28,23 +28,18 @@ class App extends Base {
     this.log('Initializing App');
     await clock.syncWithInternetTime();
     await database.init();
-
-    const [serverStarted, totalDeleted]: [Server, number | null, void] = await Promise.all([
-      this.startServer(),
-      database.deleteOutdatedBars(),
-      alpaca.deleteStockSplitSymbols(),
-    ]);
-
-    if (totalDeleted) {
-      this.log(`${totalDeleted} outdated bars deleted`);
-    }
+    await this.runMigrations();
+    const [serverStarted]: [Server, void] = await Promise.all([this.startServer(), database.deleteOutdatedBars()]);
 
     const addressInfo: AddressInfo = serverStarted.address() as AddressInfo;
     const address: string = addressInfo.address === '::' ? 'localhost' : addressInfo.address;
-    const port: number = addressInfo.port;
-
-    this.log(`Server is listening on ${address}:${port}`);
+    this.log(`Server is listening on ${address}:${addressInfo.port}`);
     this.log('App initialized');
+  }
+
+  private async runMigrations(): Promise<void> {
+    await database.runMigrations();
+    await alpaca.runMigrations();
   }
 
   private config(): void {

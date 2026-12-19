@@ -199,10 +199,13 @@ export interface MacdValues {
   histogram: number;
 }
 
-export interface RsiValues {
-  value: number;
+export interface RsiAverages {
   avgGain: number;
   avgLoss: number;
+}
+
+export interface RsiValues extends RsiAverages {
+  value: number;
 }
 
 export interface BollingerBands {

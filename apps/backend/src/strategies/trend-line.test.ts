@@ -38,7 +38,7 @@ describe('trend-line breakthrough strategy', () => {
     { signal: Signal.Sell, prices: { open: 95, high: 95, low: 95, close: 95 }, entryPrice: undefined },
   ])('limits or rejects $signal entries within $prices', ({ signal, prices, entryPrice }) => {
     const historyPrice: number = signal === Signal.Buy ? 90 : 110;
-    const bars: Bar[] = Array.from({ length: 71 }, (_value, index) => createBar(index * 60_000, historyPrice));
+    const bars: Bar[] = Array.from({ length: 71 }, (_value, i) => createBar(i * 60_000, historyPrice));
     const startPrice: number = signal === Signal.Buy ? 115 : 85;
     const endPrice: number = signal === Signal.Buy ? 105 : 95;
     bars[10] = createBar(10 * 60_000, startPrice);

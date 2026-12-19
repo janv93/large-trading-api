@@ -14,7 +14,7 @@ const { bars, strategyParams, strategyModulePath, commission, barsPort, fundingP
 const strategyInstance = new (require(strategyModulePath).default)();
 strategyInstance.silent = true;
 const backtesterInstance = new Backtester();
-const lifecycle = new LiveWorkerLifecycle({ strategyInstance, backtesterInstance, strategyParams, commission });
+const lifecycle = new LiveWorkerLifecycle(strategyInstance, backtesterInstance, strategyParams, commission);
 
 function publishChangedBars(): void {
   priceTickPort.postMessage(lifecycle.getChangedBars());
