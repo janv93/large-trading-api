@@ -169,12 +169,12 @@ class Database extends Base {
     this.log(`Stored ${fundingPayments.length} ${symbol} funding payments`);
   }
 
-  public async readAllUniqueSymbols(): Promise<string[]> {
+  public async readSymbolsWithBars(exchange: Exchange): Promise<string[]> {
     try {
-      this.log(`Get all unique Symbols`);
-      return await this.bar.distinct('symbol').exec();
+      this.log(`Get all ${exchange} symbols with bars`);
+      return await this.bar.distinct('symbol', { exchange }).exec();
     } catch (err) {
-      this.logErr(`Failed to retrieve unique symbols`, err);
+      this.logErr(`Failed to retrieve ${exchange} symbols with bars`, err);
       throw err;
     }
   }

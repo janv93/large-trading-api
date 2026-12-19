@@ -113,10 +113,13 @@ class Alpaca extends BaseExchange {
     const hadStockSplitCleanup: boolean = await database.readHadStockSplitCleanup();
     if (hadStockSplitCleanup) return;
     this.log(`Delete all database symbols with stock splits`);
-    const allSymbols: string[] = await database.readAllUniqueSymbols();
-    const stockSymbols: string[] = allSymbols.filter((symbol: string) => !symbol.includes('USDT') && !symbol.includes('BUSD'));
-    const stockSplitSymbols: string[] = await this.fetchStockSplitSymbols(stockSymbols);
-    await Promise.all(stockSplitSymbols.map((symbol: string) => database.deleteAllBarsWithSymbol(symbol, this.exchange)));
+    const stockSymbols: string[] = await database.readSymbolsWithBars(this.exchange);
+
+    if (stockSymbols.length) {
+      const stockSplitSymbols: string[] = await this.fetchStockSplitSymbols(stockSymbols);
+      await Promise.all(stockSplitSymbols.map((symbol: string) => database.deleteAllBarsWithSymbol(symbol, this.exchange)));
+    }
+
     await database.updateHadStockSplitCleanup();
   }
 

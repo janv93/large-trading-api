@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Timeframe } from '@shared';
+import { Bar, Exchange, Timeframe } from '@shared';
 
 function createAlpaca(get: jest.Mock<any>, database: any = {}): any {
   let alpaca: any;
@@ -116,4 +116,25 @@ describe('alpaca bars', () => {
       expect(finishedBars.map((bar: Bar) => bar.times.open)).toEqual(allOpenTimes);
     },
   );
+});
+
+describe('alpaca stock split cleanup', () => {
+  it('marks the cleanup done without asking Alpaca when no Alpaca symbols are stored', async () => {
+    const get = jest.fn(async () => {
+      throw new Error('Request failed with status code 401');
+    });
+
+    const database = {
+      readHadStockSplitCleanup: async () => false,
+      readSymbolsWithBars: jest.fn(async (_exchange: Exchange) => []),
+      updateHadStockSplitCleanup: jest.fn(async () => undefined),
+    };
+
+    const alpaca: any = createAlpaca(get, database);
+    await alpaca.deleteStockSplitSymbols();
+
+    expect(database.readSymbolsWithBars).toHaveBeenCalledWith(Exchange.Alpaca);
+    expect(get).not.toHaveBeenCalled();
+    expect(database.updateHadStockSplitCleanup).toHaveBeenCalled();
+  });
 });
