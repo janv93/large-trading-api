@@ -24,6 +24,7 @@ export class IndicatorSeriesService {
   private macdHistogramSeries: ISeriesApi<'Baseline'> | undefined;
   private isRsiHovered: boolean = false;
   private isVisible: boolean = true;
+  private readonly exponentialFractionDigits: number = 2;
 
   constructor(
     private readonly chart: IChartApi,
@@ -96,7 +97,12 @@ export class IndicatorSeriesService {
   ): ChartLegendValue | undefined {
     const points = seriesList.map((series: ISeriesApi<SeriesType>) => param.seriesData.get(series) as LineData | undefined);
     if (points.some((point) => point === undefined)) return undefined;
-    return { label, value: points.map((point) => point!.value.toFixed(fractionDigits)).join(' / ') };
+    return { label, value: points.map((point) => this.formatIndicatorValue(point!.value, fractionDigits)).join(' / ') };
+  }
+
+  private formatIndicatorValue(value: number, fractionDigits: number): string {
+    const fixedValue: string = value.toFixed(fractionDigits);
+    return Number(fixedValue) === 0 && value !== 0 ? value.toExponential(this.exponentialFractionDigits) : fixedValue;
   }
 
   private createMissingSeries(presence: ChartIndicatorPresence): void {
