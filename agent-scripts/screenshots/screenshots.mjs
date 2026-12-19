@@ -5,7 +5,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..', '..');
-const outputDirectory = path.join(repositoryRoot, '.github', 'screenshots');
+const outputDirectory = path.join(repositoryRoot, '.github', 'images');
 const pageActionsScript = readFileSync(path.join(import.meta.dirname, 'page-actions.js'), 'utf8');
 const backendUrl = 'http://127.0.0.1:3000';
 const frontendUrl = 'http://localhost:4200';
