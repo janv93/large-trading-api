@@ -27,9 +27,9 @@ for (const file of sourceFiles) {
 }
 
 // Keep singletons shared and controllers beside the worker files they launch.
-const sharedEntries = [...singletonEntries, 'src/backtesting/live/live.ts', 'src/backtesting/auto-params/auto-params.ts'];
+const sharedEntries = [...singletonEntries, 'src/backtesting/live/live.ts', 'src/backtesting/backtest-pool/backtest-pool.ts'];
 // Worker threads launch files directly, so each needs its own bundle.
-const WORKER_ENTRIES = ['src/backtesting/live/worker.ts', 'src/backtesting/auto-params/worker.ts'];
+const WORKER_ENTRIES = ['src/backtesting/live/worker.ts', 'src/backtesting/backtest-pool/worker.ts'];
 const sharedModules = new Set(sharedEntries.map((entry) => resolve(projectDir, entry)));
 const entryPoints = [...new Set(['src/app.ts', ...WORKER_ENTRIES, ...sharedEntries, ...strategyEntries])];
 

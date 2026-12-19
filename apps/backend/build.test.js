@@ -1,5 +1,5 @@
 const { afterAll, beforeAll, describe, expect, it } = require('@jest/globals');
-const { execFileSync, fork } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const { join, relative, resolve } = require('node:path');
 const { MessageChannel, Worker } = require('node:worker_threads');
@@ -175,18 +175,59 @@ describe('bundled backend', () => {
     }
   });
 
-  it('runs the bundled parameter-search worker with a dynamically loaded strategy', async () => {
-    const tickersPath = join(outputDir, 'tickers.json');
-    writeFileSync(tickersPath, JSON.stringify([[createHistoricalBar()]]));
-    const worker = fork(join(outputDir, 'backtesting/auto-params/worker.js'), [tickersPath, join(outputDir, 'strategies/example.js'), '0']);
+  it('backtests every ticker in the bundled backtest pool and returns the results in the order of the tickers', async () => {
+    const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
+    const tickers = ['A', 'B', 'C'].map((symbol, i) => createTicker(symbol, 1000 * (3 - i)));
+    let reportedSteps = 0;
+    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0, (steps) => (reportedSteps += steps));
 
-    try {
-      worker.send({ size: 1 });
-      const message = await waitForWorkerMessage(worker, (message) => Boolean(message.result));
-      expect(message.result).toEqual({ score: 0, params: { size: 1 } });
-    } finally {
-      worker.kill();
-    }
+    const barsLines = await Array.fromAsync(backtestPool.serializeBacktests({ size: 1 }));
+    const sentTickers = barsLines.map((barsLine) => JSON.parse(new TextDecoder().decode(barsLine)));
+    const tickerMetrics = await backtestPool.calcTickerMetrics([{ size: 1 }, { size: 2 }]);
+
+    expect(sentTickers.map((bars) => [bars[0].symbol, bars.length])).toEqual([
+      ['A', 3000],
+      ['B', 2000],
+      ['C', 1000],
+    ]);
+    expect({ ...sentTickers[0][2999], backtest: undefined }).toEqual({ ...tickers[0][2999], backtest: undefined });
+    expect(tickerMetrics.map((paramsMetrics) => paramsMetrics.length)).toEqual([3, 3]);
+    expect(reportedSteps).toBe(3 * 2 * 6000);
+    expect(await Array.fromAsync(backtestPool.serializeBacktests({ size: 1 }))).toEqual(barsLines);
+  });
+
+  it('returns every ticker of the bundled backtest pool as soon as it and the ones before it are done', async () => {
+    const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
+    let reportedSteps = 0;
+    const tickers = [createTicker('A', 10), createTicker('B', 100_000)];
+    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0, (steps) => (reportedSteps += steps));
+    const barsLines = backtestPool.serializeBacktests({ size: 1 });
+
+    await barsLines.next();
+    const stepsAtFirstTicker = reportedSteps;
+    await barsLines.return();
+    expect(stepsAtFirstTicker).toBeLessThan(2 * 100_010);
+  });
+
+  it('stops the bundled backtest pool when the client disconnects', async () => {
+    const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
+    const clientDisconnect = require(join(outputDir, 'client-disconnect.js')).default;
+    const abortController = new AbortController();
+    const backtestPool = new BacktestPool([createTicker('A', 100_000)], join(outputDir, 'strategies/example.js'), 0, () =>
+      abortController.abort(),
+    );
+
+    const backtest = clientDisconnect.run(abortController.signal, () => Array.fromAsync(backtestPool.serializeBacktests({ size: 1 })));
+    await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
+    const nextBacktestPool = new BacktestPool([createTicker('B', 10)], join(outputDir, 'strategies/example.js'), 0, () => undefined);
+    expect(await Array.fromAsync(nextBacktestPool.serializeBacktests({ size: 1 }))).toHaveLength(1);
+  });
+
+  it('fails with the error of a worker in the bundled backtest pool', async () => {
+    const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
+    const backtestPool = new BacktestPool([createTicker('A', 10)], join(outputDir, 'strategies/missing.js'), 0, () => undefined);
+
+    await expect(Array.fromAsync(backtestPool.serializeBacktests({ size: 1 }))).rejects.toThrow('Cannot find module');
   });
 });
 
@@ -201,6 +242,24 @@ function createHistoricalBar() {
     fundingRate: 0,
     backtest: { signals: [] },
   };
+}
+
+function createTicker(symbol, barCount) {
+  return Array.from({ length: barCount }, (_, i) => {
+    const price = 100 + Math.sin(i / 10) * 10;
+
+    return {
+      symbol,
+      exchange: 'BINANCE',
+      timeframe: '1m',
+      times: { open: i * 60_000 },
+      prices: { open: price, close: price + 1, high: price + 2, low: price - 2 },
+      volume: 10,
+      numberOfTrades: 5,
+      fundingRate: 0,
+      backtest: { signals: [] },
+    };
+  });
 }
 
 function waitForWorkerMessage(worker, isExpectedMessage) {

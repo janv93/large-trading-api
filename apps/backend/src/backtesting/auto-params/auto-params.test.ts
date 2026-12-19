@@ -1,6 +1,8 @@
-import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, Timeframe } from '@shared';
+import { describe, expect, it, jest } from '@jest/globals';
+import { Bar, Exchange, StrategyParams, Timeframe } from '@shared';
+import { AutoParamsTickerMetrics } from '@interfaces';
 import AutoParams from './auto-params';
+import BacktestPool from '../backtest-pool/backtest-pool';
 
 describe('auto params', () => {
   it('searches every value of each range, so a range with equal min and max keeps its param fixed', () => {
@@ -23,6 +25,19 @@ describe('auto params', () => {
     const signalAndBacktestPasses: number = count * 2;
 
     expect(new AutoParams().countSteps(tickers, { param: range })).toBe(signalAndBacktestPasses);
+  });
+
+  it('picks the params with the highest score, and the first of them when several score the same', async () => {
+    const SQRT_PROFITS: Record<number, number> = { 1: 0.5, 2: 2, 3: 2 };
+
+    const backtestPool = {
+      calcTickerMetrics: async (paramsList: StrategyParams[]): Promise<AutoParamsTickerMetrics[][]> =>
+        paramsList.map((params: StrategyParams) => [{ sqrtProfit: SQRT_PROFITS[params.period], sharpe: 1, signalCount: 1 }]),
+    } as unknown as BacktestPool;
+
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const bestParams: StrategyParams = await new AutoParams().getBestParams(backtestPool, { period: { min: 1, max: 3, step: 1 } });
+    expect(bestParams).toEqual({ period: 2 });
   });
 });
 

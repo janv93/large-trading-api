@@ -1,5 +1,6 @@
 export * from './alpaca.interfaces';
 export * from './auto-params.interfaces';
+export * from './backtest-pool.interfaces';
 export * from './backtester.interfaces';
 export * from './candlestick-patterns.interfaces';
 export * from './database.interfaces';

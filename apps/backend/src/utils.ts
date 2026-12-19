@@ -142,8 +142,7 @@ function calcSharpe(changes: number[]): number {
   return isWithoutNoise ? 0 : averageChange / deviation;
 }
 
-export function calcScore(tickers: Bar[][]): number {
-  const metrics: AutoParamsTickerMetrics[] = tickers.map((ticker) => calcTickerMetrics(ticker));
+export function calcScore(metrics: AutoParamsTickerMetrics[]): number {
   const totalWeight = metrics.reduce((sum, tickerMetrics) => sum + Math.sqrt(tickerMetrics.signalCount), 0);
   if (totalWeight === 0) return 0;
 

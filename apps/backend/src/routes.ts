@@ -4,7 +4,7 @@ import { Request, Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
 import AutoParams from './backtesting/auto-params/auto-params';
-import Backtester from './backtesting/backtester/backtester';
+import BacktestPool from './backtesting/backtest-pool/backtest-pool';
 import Live from './backtesting/live/live';
 import Strategy from './strategy';
 import Base from './base';
@@ -17,7 +17,6 @@ import Coinmarketcap from './other-apis/coinmarketcap';
 import { countBars, formatDuration } from '@utils';
 
 export default class Routes extends Base {
-  private backtester = new Backtester();
   private autoParams = new AutoParams();
   private live = new Live();
   private cmc = new Coinmarketcap();
@@ -40,15 +39,15 @@ export default class Routes extends Base {
         const tickers: Bar[][] = await this.getBarsMulti(exchangeSymbols, timeframe, times);
 
         this.startProgress(this.countSteps(tickers, autoParamsRanges));
-        await this.handleStrategies(tickers, strategy, params, autoParamsRanges, commission);
+        const reportProgress = (steps: number) => this.addProgress(steps);
+        const backtestPool = new BacktestPool(tickers, this.strategyModulePaths[strategy], commission, reportProgress);
+        tickers.length = 0;
 
-        for (let i = 0; i < tickers.length; i++) {
-          const bars: Bar[] = tickers[i];
-          (tickers[i] as any) = null; // free memory as frontend allocates it
+        const strategyParams: StrategyParams = autoParamsRanges
+          ? await this.autoParams.getBestParams(backtestPool, autoParamsRanges)
+          : params;
 
-          await this.backtester.calcBacktestPerformanceForAllBars(bars, commission, () => this.completeStep());
-          await this.streamBars(bars, res);
-        }
+        for await (const barsLine of backtestPool.serializeBacktests(strategyParams)) await this.streamBarsLine(barsLine, res);
 
         this.log(`Run finished in ${formatDuration(clock.now() - startTime)}`);
       } finally {
@@ -147,43 +146,9 @@ export default class Routes extends Base {
     return autoParamsSteps + barCount * 2;
   }
 
-  private async handleStrategies(
-    tickers: Bar[][],
-    strategyName: string,
-    params: StrategyParams,
-    autoParamsRanges: StrategyParamRanges | undefined,
-    commission: number,
-  ): Promise<void> {
-    const strategyParams: StrategyParams = autoParamsRanges
-      ? await this.autoParams.getBestParams(
-          tickers,
-          autoParamsRanges,
-          this.strategyModulePaths[strategyName],
-          commission,
-          (steps: number) => this.addProgress(steps),
-        )
-      : params;
-
-    await Promise.all(tickers.map((bars: Bar[]) => this.handleStrategy(bars, this.strategies[strategyName], strategyParams)));
-  }
-
-  private async completeStep(): Promise<void> {
-    await clientDisconnect.throwIfDisconnected();
-    this.addProgress(1);
-  }
-
-  private async streamBars(bars: Bar[], res: Response): Promise<void> {
-    const line: string = JSON.stringify(bars) + '\n';
-    const isDrained: boolean = res.write(line);
+  private async streamBarsLine(barsLine: Uint8Array, res: Response): Promise<void> {
+    const isDrained: boolean = res.write(barsLine);
     if (!isDrained) await once(res, 'drain', { signal: clientDisconnect.signal });
-  }
-
-  private async handleStrategy(bars: Bar[], strategy: Strategy, params: StrategyParams): Promise<void> {
-    bars.forEach((bar: Bar) => {
-      bar.backtest = { signals: [] };
-    });
-
-    await strategy.setSignalsForAllBars(bars, params, () => this.completeStep());
   }
 
   private async getBars(

@@ -1,29 +1,27 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Bar, Exchange, StrategyParamRanges, StrategyParams, Timeframe } from '@shared';
 import { EventEmitter } from 'events';
-import { StrategyState } from '@interfaces';
 import Strategy from './strategy';
 
-class TestStrategy extends Strategy {
+class IdleStrategy extends Strategy {
   public readonly defaultParams: StrategyParams = {};
   public readonly defaultAutoParamsRanges: StrategyParamRanges = {};
 
-  constructor(private readonly onStepSetSignals: (bars: Bar[], state: StrategyState, params: StrategyParams) => void | Promise<void>) {
-    super();
-  }
-
-  public stepSetSignals(bars: Bar[], state: StrategyState, params: StrategyParams): void | Promise<void> {
-    return this.onStepSetSignals(bars, state, params);
-  }
+  public stepSetSignals(): void {}
 }
 
+const BARS_LINE: Uint8Array = new TextEncoder().encode('[]\n');
 let clientDisconnect: any;
-
-function createIdleStrategy(): Strategy {
-  return new TestStrategy(async (_bars: Bar[], _state: StrategyState, _params: StrategyParams): Promise<void> => undefined);
-}
+let createBacktestPool: jest.Mock<(tickers: Bar[][], ...otherArgs: unknown[]) => object>;
+let serializeBacktests: jest.Mock<(params: StrategyParams) => AsyncGenerator<Uint8Array>>;
 
 function loadRoutes(binance: object, alpaca: object): any {
+  serializeBacktests = jest.fn(async function* (_params: StrategyParams): AsyncGenerator<Uint8Array> {
+    yield BARS_LINE;
+  });
+
+  createBacktestPool = jest.fn((tickers: Bar[][], ..._otherArgs: unknown[]) => ({ serializeBacktests, tickersAtStart: [...tickers] }));
+  jest.doMock('./backtesting/backtest-pool/backtest-pool', () => ({ __esModule: true, default: createBacktestPool }));
   jest.doMock('./exchanges/binance', () => ({ __esModule: true, default: binance }));
   jest.doMock('./exchanges/kucoin', () => ({ __esModule: true, default: {} }));
   jest.doMock('./exchanges/alpaca', () => ({ __esModule: true, default: alpaca }));
@@ -38,7 +36,7 @@ function loadRoutes(binance: object, alpaca: object): any {
   return new routesClass();
 }
 
-function createResponse(write: () => boolean): EventEmitter {
+function createResponse(write: (chunk: Uint8Array) => boolean): EventEmitter {
   return Object.assign(new EventEmitter(), { setHeader: () => undefined, write });
 }
 
@@ -68,6 +66,7 @@ function runBacktest(
 
 afterEach(() => {
   jest.restoreAllMocks();
+  jest.dontMock('./backtesting/backtest-pool/backtest-pool');
   jest.dontMock('./exchanges/binance');
   jest.dontMock('./exchanges/kucoin');
   jest.dontMock('./exchanges/alpaca');
@@ -86,7 +85,7 @@ describe('routes', () => {
 
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes(binance, {});
-    routes.strategies.test = createIdleStrategy();
+    routes.strategies.test = new IdleStrategy();
 
     await expect(runBacktest(routes, Exchange.Binance, 'BTCUSDX')).rejects.toThrow('BINANCE BTCUSDX: Invalid symbol.');
   });
@@ -95,7 +94,7 @@ describe('routes', () => {
     const alpaca = { getBars: async (): Promise<Bar[]> => [] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    routes.strategies.test = createIdleStrategy();
+    routes.strategies.test = new IdleStrategy();
 
     await expect(runBacktest(routes, Exchange.Alpaca, 'NOTAREALSYMBOL')).rejects.toThrow('ALPACA NOTAREALSYMBOL: no bars');
   });
@@ -113,7 +112,7 @@ describe('routes', () => {
     const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    routes.strategies.test = createIdleStrategy();
+    routes.strategies.test = new IdleStrategy();
     const abortController = new AbortController();
 
     const res: EventEmitter = createResponse(() => {
@@ -125,40 +124,53 @@ describe('routes', () => {
     await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
   });
 
-  it('stops the strategy in the middle of its bars when the client disconnects', async () => {
-    const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0), createBar(1), createBar(2)] };
-    jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    const routes = loadRoutes({}, alpaca);
-    const abortController = new AbortController();
-
-    const stepSetSignals = jest.fn((_bars: Bar[], _state: any, _config: any): void => {
-      abortController.abort();
-    });
-
-    routes.strategies.test = new TestStrategy(stepSetSignals);
-
-    const backtest: Promise<void> = clientDisconnect.run(abortController.signal, () => runBacktest(routes, Exchange.Alpaca, 'AAPL'));
-    await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
-    expect(stepSetSignals).toHaveBeenCalledTimes(1);
-  });
-
-  it('runs the backtest with the params sent by the client', async () => {
+  it('backtests the bars with the strategy and the params sent by the client and sends the result', async () => {
     const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    const stepSetSignals = jest.fn((_bars: Bar[], _state: any, _params: StrategyParams): void => undefined);
-    routes.strategies.test = new TestStrategy(stepSetSignals);
-    const res: EventEmitter = createResponse(() => true);
+    routes.strategies.test = new IdleStrategy();
+    routes.strategyModulePaths.test = 'test-strategy.js';
+    const write = jest.fn((_barsLine: Uint8Array): boolean => true);
 
-    await runBacktest(routes, Exchange.Alpaca, 'AAPL', res, { size: 7 });
-    expect(stepSetSignals).toHaveBeenCalledWith(expect.any(Array), {}, { size: 7 });
+    await runBacktest(routes, Exchange.Alpaca, 'AAPL', createResponse(write), { size: 7 });
+    expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), 'test-strategy.js', 0, expect.any(Function));
+    expect(createBacktestPool.mock.results[0].value).toMatchObject({ tickersAtStart: [[createBar(0)]] });
+    expect(serializeBacktests).toHaveBeenCalledWith({ size: 7 });
+    expect(write).toHaveBeenCalledWith(BARS_LINE);
+  });
+
+  it('backtests with the best params found by auto params instead of the params sent by the client', async () => {
+    const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const routes = loadRoutes({}, alpaca);
+    routes.strategies.test = new IdleStrategy();
+    const getBestParams = jest.spyOn(routes.autoParams, 'getBestParams').mockResolvedValue({ size: 3 });
+    const req: any = createRequest(Exchange.Alpaca, 'AAPL', { size: 7 });
+    req.body.autoParamsRanges = { size: { min: 1, max: 3, step: 1 } };
+
+    await routes.backtest(
+      req,
+      createResponse(() => true),
+    );
+    expect(getBestParams).toHaveBeenCalledWith(createBacktestPool.mock.results[0].value, req.body.autoParamsRanges);
+    expect(serializeBacktests).toHaveBeenCalledWith({ size: 3 });
+  });
+
+  it('lets go of the bars once the backtest pool has its own copy, so they do not take up memory during the run', async () => {
+    const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const routes = loadRoutes({}, alpaca);
+    routes.strategies.test = new IdleStrategy();
+
+    await runBacktest(routes, Exchange.Alpaca, 'AAPL');
+    expect(createBacktestPool.mock.calls[0][0]).toEqual([]);
   });
 
   it('starts live with the params sent by the client', async () => {
     const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
-    routes.strategies.test = createIdleStrategy();
+    routes.strategies.test = new IdleStrategy();
     routes.strategyModulePaths.test = 'test-strategy.js';
     const run = jest.spyOn(routes.live, 'run').mockResolvedValue(undefined);
     const res: EventEmitter = createResponse(() => true);
