@@ -816,6 +816,16 @@ describe('live worker lifecycle', () => {
     }
   });
 
+  it('prioritizes the mean-reversion trailing exit when the same drop also triggers a buy', async () => {
+    const strategy = new MeanReversion();
+    const lifecycle: InspectableLifecycle = createLifecycle(strategy, new Backtester(), strategy.defaultParams);
+    await lifecycle.addCompletedBars([createBar(0, 100), createBar(60_000, 70), createBar(120_000, 100)]);
+
+    const exitBar: Bar = await lifecycle.processPriceTick(59);
+    expect(exitBar.backtest.signals).toMatchObject([{ signal: Signal.Exit, price: 59 }]);
+    expect(exitBar.backtest.activePositionSize).toBe(0);
+  });
+
   it.each([false, true])('retains the mean-reversion trailing peak and exits once (new bar before drop: %s)', async (newBarBeforeDrop) => {
     const now = jest.spyOn(clock, 'now').mockReturnValue(120_000);
 

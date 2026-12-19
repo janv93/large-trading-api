@@ -55,16 +55,16 @@ export default class MeanReversion extends Strategy {
    * 4. back to 1.
    */
   private getAction(bar: Bar, state: any): Action {
+    if (this.isExit(bar, state)) {
+      return Action.Exit;
+    }
+
     if (this.isBuy(bar, state)) {
       return Action.Buy;
     }
 
     if (this.isStartTrail(bar, state)) {
       return Action.StartTrail;
-    }
-
-    if (this.isExit(bar, state)) {
-      return Action.Exit;
     }
 
     if (this.isSetHigh(bar, state)) {
