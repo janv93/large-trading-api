@@ -13,37 +13,41 @@ export default abstract class FuturesExchange extends BaseExchange {
    * initialize database with bars from predefined start date until now
    * allows to cache already requested bars and only request recent bars
    */
-  public async initBarsDatabase(symbol: string, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
+  public async getBars(symbol: string, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
     const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange);
     let bars: Bar[] = storedBars;
 
     if (fetchLatest || !storedBars.length || this.isBarOutdated(timeframe, storedBars.at(-1)!.times.open)) {
       const downloadStartTime: number = clock.now();
-      const missingBars: Bar[] = await this.getMissingBars(symbol, timeframe, storedBars);
+      const missingBars: Bar[] = await this.fetchMissingBars(symbol, timeframe, storedBars);
       await this.writeFinalBars(symbol, missingBars, downloadStartTime);
       bars = storedBars.concat(missingBars);
     } else {
       this.log(`${symbol} already up to date`);
     }
 
-    await this.addFundingRates(storedBars);
+    await this.addFundingRates(bars);
     return bars;
   }
 
-  public async getFundingRate(symbol: string, openTime: number, timeframe: Timeframe): Promise<number> {
-    const endTime: number = calcBarCloseTime(openTime, timeframe, this.exchange) - 1;
-    const fundingPayments: FundingPayment[] = await this.getFundingPayments(symbol, openTime, endTime);
+  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
+    const bars: Bar[] = await this.fetchBarsFromStartUntilNow(symbol, startTime, timeframe);
+    await this.addFundingRates(bars, startTime);
+    return bars;
+  }
+
+  public async getFundingRate(symbol: string, startTime: number, endTime: number): Promise<number> {
+    const fundingPayments: FundingPayment[] = await this.getFundingPayments(symbol, startTime, endTime);
     return fundingPayments.reduce((fundingRate: number, fundingPayment: FundingPayment) => fundingRate + fundingPayment.rate, 0);
   }
 
   protected abstract fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]>;
 
-  protected async addFundingRates(bars: Bar[]): Promise<void> {
+  private async addFundingRates(bars: Bar[], startTime?: number): Promise<void> {
     if (!bars.length) return;
     const symbol: string = bars[0].symbol;
-    const startTime: number = bars[0].times.open;
     const endTime: number = calcBarCloseTime(bars.at(-1)!.times.open, bars[0].timeframe, this.exchange) - 1;
-    this.assignFundingPayments(bars, await this.getFundingPayments(symbol, startTime, endTime));
+    this.assignFundingPayments(bars, await this.getFundingPayments(symbol, startTime ?? bars[0].times.open, endTime));
   }
 
   private async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {

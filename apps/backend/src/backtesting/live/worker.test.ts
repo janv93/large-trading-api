@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Bar, BarPrices, Exchange, Timeframe } from '@shared';
-import { LiveLatestPrice } from '@interfaces';
+import { LiveFundingTimeRange, LivePriceTick } from '@interfaces';
 
 function createBar(openTime: number, price: number): Bar {
   return {
@@ -23,14 +23,14 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
 }
 
-async function startWorker(getFundingRate: (openTime: number) => number | null) {
+async function startWorker(getFundingRate: (timeRange: LiveFundingTimeRange) => number | null) {
   const historical: Bar = createBar(0, 10);
   const published: Bar[][] = [];
   const strategyPrices: BarPrices[] = [];
   const backtesterPrices: BarPrices[] = [];
   const requestedStartTimes: number[] = [];
-  const requestedFundingTimes: number[] = [];
-  let pushPrice!: (message: LiveLatestPrice) => void;
+  const requestedFundingTimeRanges: LiveFundingTimeRange[] = [];
+  let pushPriceTick!: (message: LivePriceTick) => void;
   let sendBars!: (bars: Bar[] | null) => void;
   let sendFundingRate!: (fundingRate: number | null) => void;
   let listening!: () => void;
@@ -59,17 +59,17 @@ async function startWorker(getFundingRate: (openTime: number) => number | null) 
     once: (_event: string, callback: typeof sendFundingRate) => {
       sendFundingRate = callback;
     },
-    postMessage: (openTime: number) => {
-      requestedFundingTimes.push(openTime);
-      sendFundingRate(getFundingRate(openTime));
+    postMessage: (timeRange: LiveFundingTimeRange) => {
+      requestedFundingTimeRanges.push(timeRange);
+      sendFundingRate(getFundingRate(timeRange));
     },
   };
 
   jest.doMock('worker_threads', () => ({
     workerData: { bars: [historical], strategyParams: {}, strategyModulePath, commission: 0, barsPort, fundingPort },
     parentPort: {
-      on: (_event: string, callback: typeof pushPrice) => {
-        pushPrice = callback;
+      on: (_event: string, callback: typeof pushPriceTick) => {
+        pushPriceTick = callback;
         listening();
       },
       postMessage: (message: Bar[]) => published.push(structuredClone(message)),
@@ -99,10 +99,10 @@ async function startWorker(getFundingRate: (openTime: number) => number | null) 
     strategyPrices,
     backtesterPrices,
     requestedStartTimes,
-    requestedFundingTimes,
-    receivePrice: async (price: number, time: number): Promise<void> => {
+    requestedFundingTimeRanges,
+    receivePriceTick: async (price: number, time: number): Promise<void> => {
       now.mockReturnValue(time);
-      pushPrice({ price, time });
+      pushPriceTick({ price, time });
       await settle();
     },
     sendBars: async (bars: Bar[] | null): Promise<void> => {
@@ -123,7 +123,7 @@ describe('live worker', () => {
   it('answers every price with its changed bars, sends the active bar with its observed prices and requests missing bars until they arrive', async () => {
     const worker = await startWorker(() => 0);
 
-    const observations: LiveLatestPrice[] = [
+    const observations: LivePriceTick[] = [
       { price: 11, time: 60_000 },
       { price: 16, time: 70_000 },
       { price: 16, time: 75_000 },
@@ -135,15 +135,15 @@ describe('live worker', () => {
     ];
 
     for (const observation of observations) {
-      await worker.receivePrice(observation.price, observation.time);
+      await worker.receivePriceTick(observation.price, observation.time);
     }
 
-    await worker.receivePrice(30, 240_000);
+    await worker.receivePriceTick(30, 240_000);
     expect(worker.requestedStartTimes).toEqual([180_000]);
     await worker.sendBars([createBar(180_000, 25)]);
-    await worker.receivePrice(40, 360_000);
+    await worker.receivePriceTick(40, 360_000);
     await worker.sendBars(null);
-    await worker.receivePrice(41, 361_000);
+    await worker.receivePriceTick(41, 361_000);
     expect(worker.requestedStartTimes).toEqual([180_000, 300_000, 300_000]);
     await worker.sendBars([createBar(300_000, 35)]);
 
@@ -179,14 +179,17 @@ describe('live worker', () => {
     let isFundingAvailable: boolean = false;
     const worker = await startWorker(() => (isFundingAvailable ? 0.001 : null));
 
-    await worker.receivePrice(11, 60_000);
-    await worker.receivePrice(14, 180_000);
+    await worker.receivePriceTick(11, 60_000);
+    await worker.receivePriceTick(14, 180_000);
     expect(worker.requestedStartTimes).toEqual([]);
     isFundingAvailable = true;
-    await worker.receivePrice(15, 181_000);
+    await worker.receivePriceTick(15, 181_000);
     await worker.sendBars([createBar(120_000, 12)]);
 
-    expect(worker.requestedFundingTimes).toEqual([60_000, 60_000]);
+    expect(worker.requestedFundingTimeRanges).toEqual([
+      { startTime: 60_000, endTime: 119_999 },
+      { startTime: 60_000, endTime: 119_999 },
+    ]);
     expect(worker.requestedStartTimes).toEqual([120_000]);
     expect(worker.strategyPrices.map((prices) => prices.close)).toEqual([10, 11, 12, 15]);
 
@@ -199,5 +202,16 @@ describe('live worker', () => {
         [180_000, 0],
       ],
     ]);
+  });
+
+  it('asks for the funding since the previous bar completed when no bar traded in between', async () => {
+    const worker = await startWorker(() => 0);
+
+    await worker.receivePriceTick(11, 180_000);
+    await worker.sendBars([]);
+    await worker.receivePriceTick(12, 240_000);
+
+    expect(worker.requestedStartTimes).toEqual([60_000]);
+    expect(worker.requestedFundingTimeRanges).toEqual([{ startTime: 60_000, endTime: 239_999 }]);
   });
 });

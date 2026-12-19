@@ -72,7 +72,7 @@ describe('kucoin', () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     barRequestDurationMs = 1000;
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
-    const bars: Bar[] = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
+    const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
   });
@@ -80,7 +80,7 @@ describe('kucoin', () => {
   it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
-    const bars: Bar[] = await kucoin.initBarsDatabase('XBTUSDTM', Timeframe._1Hour);
+    const bars: Bar[] = await kucoin.getBars('XBTUSDTM', Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
     expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
@@ -90,7 +90,7 @@ describe('kucoin', () => {
     const hourlyOpenTimes: number[] = Array.from({ length: 450 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60 * 60_000);
     klineOpenTimes = hourlyOpenTimes.filter((_, index) => index < 300 || index >= 310);
     jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
-    const bars: Bar[] = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
+    const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
     const barRequests: unknown[] = get.mock.calls.filter(([url]) => url.includes('/kline/'));
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
@@ -114,20 +114,22 @@ describe('kucoin', () => {
   it('fails for a symbol that does not exist', async () => {
     contractAnswer = { code: '404000', msg: 'The contract information you requested does not exist.' };
 
-    await expect(kucoin.getBarsFromStartUntilNow('NOTAREALM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow('Invalid symbol');
+    await expect(kucoin.fetchBarsFromStartUntilNow('NOTAREALM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow('Invalid symbol');
   });
 
   it('fails when the exchange reports an error inside a successful answer for bars', async () => {
     barsAnswer = { code: '400100', msg: 'Parameter error' };
 
-    await expect(kucoin.getBarsFromStartUntilNow('XBTUSDTM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow(/^Parameter error$/);
+    await expect(kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow(
+      /^Parameter error$/,
+    );
   });
 
   it('fails when the exchange reports an error inside a successful answer for funding', async () => {
     fundingAnswer = { code: '404000', msg: 'This contract does not exist.' };
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 8, 1) });
 
-    await expect(kucoin.getFundingRate('XBTUSDTM', Date.UTC(2026, 2, 1, 8), Timeframe._1Minute)).rejects.toThrow(
+    await expect(kucoin.getFundingRate('XBTUSDTM', Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 8, 1) - 1)).rejects.toThrow(
       /^This contract does not exist\.$/,
     );
   });

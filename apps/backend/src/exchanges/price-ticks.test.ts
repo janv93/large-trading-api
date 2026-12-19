@@ -12,7 +12,7 @@ describe.each([
   ['binance', [50]],
   ['kucoin', [50]],
   ['alpaca', [['AAPL'], undefined, 50]],
-])('%s latest prices', (exchangeName: string, latestPricesArguments: unknown[]) => {
+])('%s price ticks', (exchangeName: string, priceTicksArguments: unknown[]) => {
   it('gives up on a request that has not answered within the timeout', async () => {
     const get = jest.fn((url: string, config: AxiosRequestConfig) => {
       if (url.includes('/exchangeInfo')) return Promise.resolve({ data: binanceExchangeInfo, headers: {} });
@@ -34,7 +34,7 @@ describe.each([
 
     const startTime: number = Date.now();
 
-    await expect(exchange.fetchLatestPrices(...latestPricesArguments)).rejects.toThrow('canceled');
+    await expect(exchange.fetchPriceTicks(...priceTicksArguments)).rejects.toThrow('canceled');
     expect(Date.now() - startTime).toBeGreaterThanOrEqual(45);
   });
 });

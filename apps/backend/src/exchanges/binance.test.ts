@@ -101,7 +101,7 @@ describe('binance bars', () => {
 
   it('leaves out a 31-day month until it has completed', async () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 0, 31, 12) });
-    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', monthOpenTimes[0], Timeframe._1Month);
+    const bars: Bar[] = await binance.fetchBarsFromStartUntilNow('BTCUSDT', monthOpenTimes[0], Timeframe._1Month);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([Date.UTC(2025, 10, 1), Date.UTC(2025, 11, 1)]);
   });
@@ -140,7 +140,7 @@ describe('binance bars', () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     barRequestDurationMs = 1000;
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
-    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
+    const bars: Bar[] = await binance.fetchBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
   });
@@ -148,7 +148,7 @@ describe('binance bars', () => {
   it('stores a bar only once it closed 30 s before the download, but still returns it', async () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
-    const bars: Bar[] = await binance.initBarsDatabase('BTCUSDT', Timeframe._1Hour);
+    const bars: Bar[] = await binance.getBars('BTCUSDT', Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
     expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([klineOpenTimes[0]]);
@@ -157,8 +157,8 @@ describe('binance bars', () => {
   it('adds only the bars after the last stored bar', async () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 9)];
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 10, 30) });
-    storedBars = (await binance.getBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour)).slice(0, 1);
-    const bars: Bar[] = await binance.initBarsDatabase('BTCUSDT', Timeframe._1Hour);
+    storedBars = (await binance.fetchBarsFromStartUntilNow('BTCUSDT', klineOpenTimes[0], Timeframe._1Hour)).slice(0, 1);
+    const bars: Bar[] = await binance.getBars('BTCUSDT', Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
     expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes.slice(1));
@@ -192,7 +192,7 @@ describe('binance bars', () => {
 
     for (const barOpenTime of barOpenTimes) {
       jest.useFakeTimers({ now: barOpenTime + 60_000 });
-      fundingRates.push(await binance.getFundingRate('BTCUSDT', barOpenTime, Timeframe._1Minute));
+      fundingRates.push(await binance.getFundingRate('BTCUSDT', barOpenTime, barOpenTime + 60_000 - 1));
     }
 
     expect(fundingRates).toEqual([1, 0, 0]);
@@ -202,11 +202,25 @@ describe('binance bars', () => {
   it('returns a payment that comes before the next payment of the previous interval', async () => {
     fundingEntries = [...eightHourFundingEntries, { fundingTime: Date.UTC(2026, 2, 1, 4), fundingRate: '1' }];
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 0, 1) });
-    await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 0), Timeframe._1Minute);
+    await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 0), Date.UTC(2026, 2, 1, 0, 1) - 1);
     jest.setSystemTime(Date.UTC(2026, 2, 1, 4, 1));
-    const paidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 4), Timeframe._1Minute);
+    const paidRate: number = await binance.getFundingRate('BTCUSDT', Date.UTC(2026, 2, 1, 4), Date.UTC(2026, 2, 1, 4, 1) - 1);
 
     expect(paidRate).toBe(1);
+  });
+
+  it('assigns a funding payment made while no bar traded to the next bar, in history, in missing bars and live', async () => {
+    klineOpenTimes = [Date.UTC(2026, 2, 1, 7, 58), Date.UTC(2026, 2, 1, 8, 2)];
+    const firstBarCloseTime: number = Date.UTC(2026, 2, 1, 7, 59);
+    const secondBarCloseTime: number = Date.UTC(2026, 2, 1, 8, 3);
+    jest.useFakeTimers({ now: secondBarCloseTime });
+    const historicalBars: Bar[] = await binance.getBars('BTCUSDT', Timeframe._1Minute);
+    const missingBars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', firstBarCloseTime, Timeframe._1Minute);
+    const liveRate: number = await binance.getFundingRate('BTCUSDT', firstBarCloseTime, secondBarCloseTime - 1);
+
+    expect(historicalBars.map((bar: Bar) => bar.fundingRate)).toEqual([0, 1]);
+    expect(missingBars.map((bar: Bar) => bar.fundingRate)).toEqual([1]);
+    expect(liveRate).toBe(1);
   });
 
   it('fails when the funding payments cannot be downloaded', async () => {
@@ -222,14 +236,14 @@ describe('binance bars', () => {
     isBarsUnavailable = true;
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 3, 12) });
 
-    await expect(binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month)).rejects.toThrow(
+    await expect(binance.fetchBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Month)).rejects.toThrow(
       'bar download failed',
     );
   });
 
   it('fetches a missing February as soon as it has ended', async () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 0, 0, 5) });
-    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 1, 1), Timeframe._1Month);
+    const bars: Bar[] = await binance.fetchBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 1, 1), Timeframe._1Month);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([Date.UTC(2026, 1, 1)]);
   });
@@ -237,7 +251,7 @@ describe('binance bars', () => {
   it('fetches page after page until a page is not full', async () => {
     klineOpenTimes = Array.from({ length: 2500 }, (_, index) => Date.UTC(2026, 0, 1) + index * 60_000);
     jest.useFakeTimers({ now: Date.UTC(2026, 0, 1) + 2500 * 60_000 });
-    const bars: Bar[] = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Minute);
+    const bars: Bar[] = await binance.fetchBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Minute);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(klineOpenTimes);
   });

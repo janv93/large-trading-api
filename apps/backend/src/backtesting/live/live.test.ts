@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Bar, Exchange, Timeframe } from '@shared';
-import { LiveLatestPrice } from '@interfaces';
+import { LivePriceTick } from '@interfaces';
 import { EventEmitter } from 'events';
 import { MessagePort } from 'worker_threads';
 
 class FakeWorker extends EventEmitter {
-  public readonly messages: LiveLatestPrice[] = [];
+  public readonly messages: LivePriceTick[] = [];
   public terminated = false;
 
   public constructor(
@@ -15,7 +15,7 @@ class FakeWorker extends EventEmitter {
     super();
   }
 
-  public postMessage(message: LiveLatestPrice): void {
+  public postMessage(message: LivePriceTick): void {
     this.messages.push(message);
   }
 
@@ -81,7 +81,7 @@ describe('live', () => {
     const workers: FakeWorker[] = [];
 
     const binance = {
-      fetchLatestPrices: jest.fn<(timeoutMs: number) => Promise<Map<string, LiveLatestPrice>>>(
+      fetchPriceTicks: jest.fn<(timeoutMs: number) => Promise<Map<string, LivePriceTick>>>(
         async () => new Map([['BTCUSDT', { price: 11, time: 60_500 }]]),
       ),
       getBarsFromStartUntilNow: jest.fn<(symbol: string, startTime: number, timeframe: Timeframe) => Promise<Bar[]>>(async () => [
@@ -107,7 +107,7 @@ describe('live', () => {
     await jest.advanceTimersByTimeAsync(1000);
 
     expect(workers[0].messages).toEqual([{ price: 11, time: 60_500 }]);
-    expect(binance.fetchLatestPrices).toHaveBeenCalledWith(1000);
+    expect(binance.fetchPriceTicks).toHaveBeenCalledWith(1000);
 
     await jest.advanceTimersByTimeAsync(1000);
 
@@ -134,7 +134,7 @@ describe('live', () => {
     const workers: FakeWorker[] = [];
 
     const binance = {
-      fetchLatestPrices: () => new Promise(() => undefined),
+      fetchPriceTicks: () => new Promise(() => undefined),
       getBarsFromStartUntilNow: async () => {
         throw new Error('bar download failed');
       },
@@ -158,12 +158,12 @@ describe('live', () => {
     await running;
   });
 
-  it('answers a worker with the funding paid during its completed bar', async () => {
+  it('answers a worker with the funding paid in the time range it asks for', async () => {
     const workers: FakeWorker[] = [];
 
     const binance = {
-      fetchLatestPrices: () => new Promise(() => undefined),
-      getFundingRate: jest.fn<(symbol: string, openTime: number, timeframe: Timeframe) => Promise<number>>(async () => 0.001),
+      fetchPriceTicks: () => new Promise(() => undefined),
+      getFundingRate: jest.fn<(symbol: string, startTime: number, endTime: number) => Promise<number>>(async () => 0.001),
     };
 
     const Live = loadLive(workers, binance, {});
@@ -175,10 +175,10 @@ describe('live', () => {
     await jest.advanceTimersByTimeAsync(0);
 
     const fundingRate = new Promise<number | null>((resolve) => workers[0].options.workerData.fundingPort.once('message', resolve));
-    workers[0].options.workerData.fundingPort.postMessage(60_000);
+    workers[0].options.workerData.fundingPort.postMessage({ startTime: 60_000, endTime: 179_999 });
 
     expect(await fundingRate).toBe(0.001);
-    expect(binance.getFundingRate).toHaveBeenCalledWith('BTCUSDT', 60_000, Timeframe._1Minute);
+    expect(binance.getFundingRate).toHaveBeenCalledWith('BTCUSDT', 60_000, 179_999);
 
     abortController.abort();
     await running;
@@ -188,7 +188,7 @@ describe('live', () => {
     const workers: FakeWorker[] = [];
 
     const binance = {
-      fetchLatestPrices: () => new Promise(() => undefined),
+      fetchPriceTicks: () => new Promise(() => undefined),
       getFundingRate: async () => {
         throw new Error('funding download failed');
       },
@@ -204,7 +204,7 @@ describe('live', () => {
     await jest.advanceTimersByTimeAsync(0);
 
     const fundingRate = new Promise<number | null>((resolve) => workers[0].options.workerData.fundingPort.once('message', resolve));
-    workers[0].options.workerData.fundingPort.postMessage(60_000);
+    workers[0].options.workerData.fundingPort.postMessage({ startTime: 60_000, endTime: 179_999 });
 
     expect(await fundingRate).toBeNull();
 
@@ -219,7 +219,7 @@ describe('live', () => {
     let fundingRequestSignal: AbortSignal | undefined;
 
     const binance = {
-      fetchLatestPrices: () => new Promise(() => undefined),
+      fetchPriceTicks: () => new Promise(() => undefined),
       getFundingRate: () => {
         fundingRequestSignal = clientDisconnect.signal;
         markRequested();
@@ -237,7 +237,7 @@ describe('live', () => {
     await jest.advanceTimersByTimeAsync(0);
 
     const fundingRate = new Promise<number | null>((resolve) => workers[0].options.workerData.fundingPort.once('message', resolve));
-    workers[0].options.workerData.fundingPort.postMessage(60_000);
+    workers[0].options.workerData.fundingPort.postMessage({ startTime: 60_000, endTime: 179_999 });
     await requested;
     await jest.advanceTimersByTimeAsync(29_999);
 
@@ -260,8 +260,8 @@ describe('live', () => {
 
   it('keeps sending prices from one exchange while another exchange does not answer', async () => {
     const workers: FakeWorker[] = [];
-    const binance = { fetchLatestPrices: () => new Promise(() => undefined) };
-    const kucoin = { fetchLatestPrices: async () => new Map([['XBTUSDTM', { price: 11, time: 60_500 }]]) };
+    const binance = { fetchPriceTicks: () => new Promise(() => undefined) };
+    const kucoin = { fetchPriceTicks: async () => new Map([['XBTUSDTM', { price: 11, time: 60_500 }]]) };
     const Live = loadLive(workers, binance, kucoin);
     const abortController = new AbortController();
     jest.useFakeTimers();

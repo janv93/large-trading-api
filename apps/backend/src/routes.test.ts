@@ -58,7 +58,7 @@ afterEach(() => {
 describe('routes', () => {
   it('names the symbol and the exchange answer when its bars cannot be downloaded', async () => {
     const binance = {
-      initBarsDatabase: async (): Promise<Bar[]> => {
+      getBars: async (): Promise<Bar[]> => {
         throw Object.assign(new Error('Request failed with status code 400'), {
           response: { data: { code: -1121, msg: 'Invalid symbol.' } },
         });
@@ -73,7 +73,7 @@ describe('routes', () => {
   });
 
   it('fails for a symbol without bars instead of leaving it out', async () => {
-    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [] };
+    const alpaca = { getBars: async (): Promise<Bar[]> => [] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
@@ -82,16 +82,16 @@ describe('routes', () => {
   });
 
   it('names an unknown strategy before downloading any bars', async () => {
-    const initBarsDatabase = jest.fn(async (): Promise<Bar[]> => [createBar(0)]);
+    const getBars = jest.fn(async (): Promise<Bar[]> => [createBar(0)]);
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    const routes = loadRoutes({}, { initBarsDatabase });
+    const routes = loadRoutes({}, { getBars });
 
     await expect(runBacktest(routes, Exchange.Alpaca, 'AAPL')).rejects.toThrow('invalid strategy test');
-    expect(initBarsDatabase).not.toHaveBeenCalled();
+    expect(getBars).not.toHaveBeenCalled();
   });
 
   it('stops when the client disconnects while the backtest waits to send bars', async () => {
-    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0)] };
+    const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };
@@ -107,7 +107,7 @@ describe('routes', () => {
   });
 
   it('stops the strategy in the middle of its bars when the client disconnects', async () => {
-    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0), createBar(1), createBar(2)] };
+    const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0), createBar(1), createBar(2)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     const abortController = new AbortController();
@@ -124,7 +124,7 @@ describe('routes', () => {
   });
 
   it('runs the backtest with the params sent by the client', async () => {
-    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0)] };
+    const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     const stepSetSignals = jest.fn((_bars: Bar[], _state: any, _params: StrategyParams): void => undefined);
@@ -136,7 +136,7 @@ describe('routes', () => {
   });
 
   it('starts live with the params sent by the client', async () => {
-    const alpaca = { initBarsDatabase: async (): Promise<Bar[]> => [createBar(0)] };
+    const alpaca = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const routes = loadRoutes({}, alpaca);
     routes.strategies.test = { stepSetSignals: async (): Promise<void> => undefined };

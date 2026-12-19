@@ -1,5 +1,5 @@
 ﻿import { Bar, Exchange, Timeframe } from '@shared';
-import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
+import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import clock from '@clock';
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
@@ -21,7 +21,7 @@ class Binance extends FuturesExchange {
     () => this.logWarn('Funding rate limit reached, waiting'),
   );
 
-  public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
+  public async fetchPriceTicks(timeoutMs: number): Promise<Map<string, LivePriceTick>> {
     const rateLimiter: RateLimiter = await this.getRateLimiter();
 
     const response: AxiosResponse = await rateLimiter.send(2, () =>
@@ -32,9 +32,9 @@ class Binance extends FuturesExchange {
   }
 
   /**
-   * get startTime to now timeframes
+   * fetch startTime to now timeframes
    */
-  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
     const bars: Bar[] = [];
     let nextStartTime: number = startTime;
 
@@ -48,7 +48,6 @@ class Binance extends FuturesExchange {
     if (!bars.length) return [];
     bars.sort((a, b) => a.times.open - b.times.open);
     this.logReceivedBars(symbol, bars);
-    await this.addFundingRates(bars);
     return bars;
   }
 

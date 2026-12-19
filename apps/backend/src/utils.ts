@@ -89,26 +89,9 @@ export function timeframeToMinutes(timeframe: Timeframe): number {
 }
 
 export function calcStartTime(timeframe: Timeframe): number {
-  const unit = timeframe.slice(-1);
-  const value = Number(timeframe.slice(0, timeframe.length - 1));
-  const ms = timeframeToMilliseconds(timeframe);
-  const now = clock.now();
-  const minTimestamp = 1000000000000; // Sept 2001 — minimum valid 13-digit ms timestamp, relevant for kucoin
-
-  switch (unit) {
-    case 'm':
-      return Math.max(now - ms * 100 * 1000, minTimestamp); // 100k * 1 min = 69 days - 100k * 15 min = 1k days
-    case 'h':
-      return Math.max(now - ms * Math.round(100 / value) * 1000, minTimestamp); // 100k hours = 4k days
-    case 'd':
-      return Math.max(now - ms * Math.round(10 / value) * 1000, minTimestamp); // 10k days = 27 years
-    case 'w':
-      return Math.max(now - ms * 1000, minTimestamp); // 1k weeks = 38 years
-    case 'M':
-      return Math.max(now - ms * 100, minTimestamp);
-    default:
-      throw `timeframe ${timeframe} does not exist`;
-  }
+  const maxBarCount: number = 100_000;
+  const minTimestamp: number = 1000000000000; // Sept 2001 — minimum valid 13-digit ms timestamp, relevant for kucoin
+  return Math.max(clock.now() - maxBarCount * timeframeToMilliseconds(timeframe), minTimestamp);
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {

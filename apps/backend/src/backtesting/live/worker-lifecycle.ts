@@ -1,5 +1,5 @@
 import { BacktestSignal, Bar, BarPrices } from '@shared';
-import { BacktesterState, LiveLatestPrice, LiveWorkerLifecycleOptions, StrategyState } from '@interfaces';
+import { BacktesterState, LiveFundingTimeRange, LivePriceTick, LiveWorkerLifecycleOptions, StrategyState } from '@interfaces';
 import clock from '@clock';
 import { calcBarCloseTime } from '@utils';
 
@@ -29,8 +29,11 @@ export default class LiveWorkerLifecycle {
     return time >= this.calcCloseTime(this.getNextOpenTime());
   }
 
-  public getCompletedBar(): Bar | undefined {
-    return this.observedPrices && clock.now() >= this.getNextOpenTime() ? this.bars.at(-1) : undefined;
+  public getCompletedBarFundingTimeRange(): LiveFundingTimeRange | undefined {
+    if (!this.isActiveBarCompleted()) return undefined;
+    const previousBarCloseTime: number = this.calcCloseTime(this.bars.at(-2)!.times.open);
+    const completedBarCloseTime: number = this.getNextOpenTime();
+    return { startTime: previousBarCloseTime, endTime: completedBarCloseTime - 1 };
   }
 
   public finalizeBar(fundingRate: number): void {
@@ -41,7 +44,7 @@ export default class LiveWorkerLifecycle {
     this.observedPrices = undefined;
   }
 
-  public async processTick({ price, time }: LiveLatestPrice): Promise<void> {
+  public async processPriceTick({ price, time }: LivePriceTick): Promise<void> {
     if (!this.isActiveOrNewBarTime(time) || price === this.observedPrices?.close) return;
     const prices: BarPrices = { open: price, high: price, low: price, close: price };
 
@@ -80,6 +83,10 @@ export default class LiveWorkerLifecycle {
   private getBarWithObservedPrices(bar: Bar, index: number): Bar {
     if (this.observedPrices && index === this.bars.length - 1) return { ...bar, prices: this.observedPrices };
     return bar;
+  }
+
+  private isActiveBarCompleted(): boolean {
+    return !!this.observedPrices && clock.now() >= this.getNextOpenTime();
   }
 
   private isActiveOrNewBarTime(time: number): boolean {

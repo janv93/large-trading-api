@@ -1,5 +1,5 @@
 import { Bar, Exchange, StrategyParams } from '@shared';
-import { LiveLatestPrice } from '@interfaces';
+import { LiveFundingTimeRange, LivePriceTick } from '@interfaces';
 import { once } from 'events';
 import * as path from 'path';
 import { MessageChannel, MessagePort, Worker } from 'worker_threads';
@@ -48,7 +48,7 @@ export default class Live extends Base {
       });
 
       workersByPriceSource.forEach((workersByBar: Map<Bar, Worker>) =>
-        this.publishPricesUntilStopped(workersByBar, busyWorkers, abortController.signal),
+        this.publishPriceTicksUntilStopped(workersByBar, busyWorkers, abortController.signal),
       );
 
       await Promise.race([once(clientDisconnected, 'abort'), workerFailed]);
@@ -68,12 +68,17 @@ export default class Live extends Base {
     });
 
     this.answerRequests(barsPort, (startTime: number) => this.getBarsSince(bars[0], startTime), `Missing ${bars[0].symbol} bars`);
-    this.answerRequests(fundingPort, (openTime: number) => this.getFundingRate(bars[0], openTime), `${bars[0].symbol} funding`);
+    this.answerRequests(
+      fundingPort,
+      (timeRange: LiveFundingTimeRange) => this.getFundingRate(bars[0], timeRange),
+      `${bars[0].symbol} funding`,
+    );
+
     return worker;
   }
 
-  private answerRequests(port: MessagePort, getAnswer: (request: number) => Promise<unknown>, description: string): void {
-    port.on('message', async (request: number) => {
+  private answerRequests<T>(port: MessagePort, getAnswer: (request: T) => Promise<unknown>, description: string): void {
+    port.on('message', async (request: T) => {
       const abortController = new AbortController();
       const requestSignal: AbortSignal = AbortSignal.any([clientDisconnect.signal, abortController.signal]);
 
@@ -102,30 +107,34 @@ export default class Live extends Base {
     }
   }
 
-  private async publishPricesUntilStopped(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>, stopped: AbortSignal): Promise<void> {
+  private async publishPriceTicksUntilStopped(
+    workersByBar: Map<Bar, Worker>,
+    busyWorkers: Set<Worker>,
+    stopped: AbortSignal,
+  ): Promise<void> {
     while (!stopped.aborted) {
-      await this.publishLatestPrices(workersByBar, busyWorkers);
+      await this.publishPriceTicks(workersByBar, busyWorkers);
       await sleep(this.pollingIntervalMs);
     }
   }
 
-  private async publishLatestPrices(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>): Promise<void> {
+  private async publishPriceTicks(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>): Promise<void> {
     const bars: Bar[] = [...workersByBar.keys()];
 
     try {
       if (!(await this.isTrading(bars[0]))) return;
-      const latestPrices: Map<string, LiveLatestPrice> = await this.getLatestPrices(bars);
+      const priceTicks: Map<string, LivePriceTick> = await this.getPriceTicks(bars);
 
       workersByBar.forEach((worker: Worker, bar: Bar) => {
-        const latestPrice: LiveLatestPrice | undefined = latestPrices.get(bar.symbol);
+        const priceTick: LivePriceTick | undefined = priceTicks.get(bar.symbol);
 
-        if (latestPrice && !busyWorkers.has(worker)) {
+        if (priceTick && !busyWorkers.has(worker)) {
           busyWorkers.add(worker);
-          worker.postMessage(latestPrice);
+          worker.postMessage(priceTick);
         }
       });
     } catch (err: any) {
-      this.logErr(`Live prices from ${bars[0].exchange} failed: ${this.getErrorMessage(err)}`);
+      this.logErr(`Live price ticks from ${bars[0].exchange} failed: ${this.getErrorMessage(err)}`);
     }
   }
 
@@ -133,14 +142,14 @@ export default class Live extends Base {
     return bar.exchange === Exchange.Alpaca ? alpaca.isInSession(bar.feed) : true;
   }
 
-  private getLatestPrices(bars: Bar[]): Promise<Map<string, LiveLatestPrice>> {
+  private getPriceTicks(bars: Bar[]): Promise<Map<string, LivePriceTick>> {
     switch (bars[0].exchange) {
       case Exchange.Binance:
-        return binance.fetchLatestPrices(this.pollingIntervalMs);
+        return binance.fetchPriceTicks(this.pollingIntervalMs);
       case Exchange.Kucoin:
-        return kucoin.fetchLatestPrices(this.pollingIntervalMs);
+        return kucoin.fetchPriceTicks(this.pollingIntervalMs);
       case Exchange.Alpaca:
-        return alpaca.fetchLatestPrices(
+        return alpaca.fetchPriceTicks(
           bars.map((bar: Bar) => bar.symbol),
           bars[0].feed,
           this.pollingIntervalMs,
@@ -148,12 +157,12 @@ export default class Live extends Base {
     }
   }
 
-  private getFundingRate(bar: Bar, openTime: number): Promise<number> {
+  private getFundingRate(bar: Bar, { startTime, endTime }: LiveFundingTimeRange): Promise<number> {
     switch (bar.exchange) {
       case Exchange.Binance:
-        return binance.getFundingRate(bar.symbol, openTime, bar.timeframe);
+        return binance.getFundingRate(bar.symbol, startTime, endTime);
       case Exchange.Kucoin:
-        return kucoin.getFundingRate(bar.symbol, openTime, bar.timeframe);
+        return kucoin.getFundingRate(bar.symbol, startTime, endTime);
       case Exchange.Alpaca:
         return alpaca.getFundingRate();
     }
@@ -166,7 +175,7 @@ export default class Live extends Base {
       case Exchange.Kucoin:
         return kucoin.getBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe);
       case Exchange.Alpaca:
-        return alpaca.getBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe, bar.feed);
+        return alpaca.fetchBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe, bar.feed);
     }
   }
 }

@@ -9,12 +9,12 @@ export default abstract class BaseExchange extends Base {
   abstract readonly exchange: Exchange;
   private readonly maxBarUpdateDelayMs = 30_000;
 
-  public abstract getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]>;
+  public abstract fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]>;
 
-  protected async getMissingBars(symbol: string, timeframe: Timeframe, storedBars: Bar[], feed?: AlpacaFeed): Promise<Bar[]> {
+  protected async fetchMissingBars(symbol: string, timeframe: Timeframe, storedBars: Bar[], feed?: AlpacaFeed): Promise<Bar[]> {
     const lastStoredBar: Bar | undefined = storedBars.at(-1);
     const startTime: number = lastStoredBar?.times.open ?? calcStartTime(timeframe);
-    const downloadedBars: Bar[] = await this.getBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
+    const downloadedBars: Bar[] = await this.fetchBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
     return lastStoredBar ? downloadedBars.slice(1) : downloadedBars; // remove first bar, since it's the same as the last stored bar
   }
 

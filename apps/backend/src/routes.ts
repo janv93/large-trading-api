@@ -42,7 +42,7 @@ export default class Routes extends Base {
     try {
       this.throwIfUnknownStrategy(strategy);
       const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, false, symbols, rank);
-      let tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times);
+      let tickers: Bar[][] = await this.getBarsMulti(exchangeSymbols, timeframe, times);
 
       this.startProgress(this.countSteps(tickers, autoParamsRanges));
       tickers = await this.handleStrategies(tickers, strategy, params, autoParamsRanges, commission);
@@ -73,7 +73,7 @@ export default class Routes extends Base {
     try {
       this.throwIfUnknownStrategy(strategy);
       const exchangeSymbols: ExchangeSymbol[] = await this.getExchangeSymbols(autoSymbols, true, symbols, rank);
-      const tickers: Bar[][] = await this.initBarsMulti(exchangeSymbols, timeframe, times, true);
+      const tickers: Bar[][] = await this.getBarsMulti(exchangeSymbols, timeframe, times, true);
 
       const onBars = (bars: Bar[]) => {
         if (!res.writableEnded) res.write(JSON.stringify(bars) + '\n');
@@ -208,25 +208,25 @@ export default class Routes extends Base {
     }
   }
 
-  private async initBars(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
+  private async getBars(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, fetchLatest?: boolean): Promise<Bar[]> {
     const { exchange, symbol, feed } = exchangeSymbol;
 
     switch (exchange) {
       case Exchange.Binance:
-        return binance.initBarsDatabase(symbol, timeframe, fetchLatest);
+        return binance.getBars(symbol, timeframe, fetchLatest);
       case Exchange.Kucoin:
-        return kucoin.initBarsDatabase(symbol, timeframe, fetchLatest);
+        return kucoin.getBars(symbol, timeframe, fetchLatest);
       case Exchange.Alpaca:
-        return alpaca.initBarsDatabase(symbol, timeframe, feed, fetchLatest);
+        return alpaca.getBars(symbol, timeframe, feed, fetchLatest);
     }
   }
 
-  private initBarsMulti(exchangeSymbols: ExchangeSymbol[], timeframe: Timeframe, times: number, fetchLatest?: boolean): Promise<Bar[][]> {
+  private getBarsMulti(exchangeSymbols: ExchangeSymbol[], timeframe: Timeframe, times: number, fetchLatest?: boolean): Promise<Bar[][]> {
     return Promise.all(
       exchangeSymbols.map(async (exchangeSymbol: ExchangeSymbol) => {
         const description: string = `${exchangeSymbol.exchange} ${exchangeSymbol.symbol}`;
 
-        const bars: Bar[] = await this.initBars(exchangeSymbol, timeframe, fetchLatest).catch((err: any) => {
+        const bars: Bar[] = await this.getBars(exchangeSymbol, timeframe, fetchLatest).catch((err: any) => {
           throw new Error(`${description}: ${this.getErrorMessage(err)}`);
         });
 

@@ -1,5 +1,5 @@
 ﻿import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
-import { AlpacaBarPage, AlpacaSession, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
+import { AlpacaBarPage, AlpacaSession, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import clock from '@clock';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
@@ -40,11 +40,7 @@ class Alpaca extends BaseExchange {
     return this.sessionsByFeed.get(feed)!.some((session: AlpacaSession) => session.open <= now && now < session.close);
   }
 
-  public async fetchLatestPrices(
-    symbols: string[],
-    feed: AlpacaFeed | undefined,
-    timeoutMs: number,
-  ): Promise<Map<string, LiveLatestPrice>> {
+  public async fetchPriceTicks(symbols: string[], feed: AlpacaFeed | undefined, timeoutMs: number): Promise<Map<string, LivePriceTick>> {
     const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
       axios.get(`${this.baseUrls.marketDataV2}/stocks/trades/latest`, {
         ...this.getRequestOptions(),
@@ -62,12 +58,12 @@ class Alpaca extends BaseExchange {
    * initialize database with bars from predefined start date until now
    * allows to cache already requested bars and only request recent bars
    */
-  public async initBarsDatabase(symbol: string, timeframe: Timeframe, feed?: AlpacaFeed, fetchLatest?: boolean): Promise<Bar[]> {
+  public async getBars(symbol: string, timeframe: Timeframe, feed?: AlpacaFeed, fetchLatest?: boolean): Promise<Bar[]> {
     const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, feed);
 
     if (!storedBars.length) {
       const downloadStartTime: number = clock.now();
-      const missingBars: Bar[] = await this.getMissingBars(symbol, timeframe, storedBars, feed);
+      const missingBars: Bar[] = await this.fetchMissingBars(symbol, timeframe, storedBars, feed);
       await this.writeFinalBars(symbol, missingBars, downloadStartTime);
       return missingBars;
     }
@@ -83,7 +79,7 @@ class Alpaca extends BaseExchange {
       if (hasNewStockSplits) await database.deleteAllBarsWithSymbol(symbol, this.exchange);
       const remainingStoredBars: Bar[] = hasNewStockSplits ? [] : storedBars;
       const downloadStartTime: number = clock.now();
-      const missingBars: Bar[] = await this.getMissingBars(symbol, timeframe, remainingStoredBars, feed);
+      const missingBars: Bar[] = await this.fetchMissingBars(symbol, timeframe, remainingStoredBars, feed);
       await this.writeFinalBars(symbol, missingBars, downloadStartTime);
       this.lastFetchTimes.set(cacheKey, clock.now());
       await database.updateBarFetchTime(symbol, timeframe, this.exchange, feed);
@@ -125,9 +121,9 @@ class Alpaca extends BaseExchange {
   }
 
   /**
-   * get bars from startTime until now
+   * fetch bars from startTime until now
    */
-  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]> {
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]> {
     const bars: Bar[] = [];
     let pageToken: string | undefined;
 

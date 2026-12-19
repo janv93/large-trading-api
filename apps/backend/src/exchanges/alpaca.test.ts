@@ -29,7 +29,7 @@ describe('alpaca bars', () => {
 
     const alpaca: any = createAlpaca(get);
 
-    await expect(alpaca.getBarsFromStartUntilNow('AAPL', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow('bar download failed');
+    await expect(alpaca.fetchBarsFromStartUntilNow('AAPL', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow('bar download failed');
   });
 
   it('leaves out a bar that completes while its request is under way', async () => {
@@ -43,7 +43,7 @@ describe('alpaca bars', () => {
 
     const alpaca: any = createAlpaca(get);
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) - 500 });
-    const bars: Bar[] = await alpaca.getBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Hour);
+    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual([openTimes[0]]);
   });
@@ -66,7 +66,7 @@ describe('alpaca bars', () => {
 
     const alpaca: any = createAlpaca(get, database);
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) + 29_000 });
-    const bars: Bar[] = await alpaca.initBarsDatabase('AAPL', Timeframe._1Hour);
+    const bars: Bar[] = await alpaca.getBars('AAPL', Timeframe._1Hour);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(openTimes);
     expect(writtenBars.map((bar: Bar) => bar.times.open)).toEqual([openTimes[0]]);
@@ -86,7 +86,7 @@ describe('alpaca bars', () => {
     });
 
     const alpaca: any = createAlpaca(get);
-    const bars: Bar[] = await alpaca.getBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Minute);
+    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', openTimes[0], Timeframe._1Minute);
 
     expect(bars.map((bar: Bar) => bar.times.open)).toEqual(openTimes);
     expect(get).toHaveBeenCalledTimes(3);
@@ -108,9 +108,9 @@ describe('alpaca bars', () => {
       const alpaca: any = createAlpaca(get);
       const allOpenTimes: number[] = openTimes.map((openTime: string) => Date.parse(openTime));
       jest.useFakeTimers({ now: Date.parse(closeTime) - 1 });
-      const unfinishedBars: Bar[] = await alpaca.getBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe);
+      const unfinishedBars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe);
       jest.setSystemTime(Date.parse(closeTime));
-      const finishedBars: Bar[] = await alpaca.getBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe);
+      const finishedBars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe);
 
       expect(unfinishedBars.map((bar: Bar) => bar.times.open)).toEqual(allOpenTimes.slice(0, -1));
       expect(finishedBars.map((bar: Bar) => bar.times.open)).toEqual(allOpenTimes);

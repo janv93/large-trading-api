@@ -1,5 +1,5 @@
 ﻿import { Bar, Exchange, Timeframe } from '@shared';
-import { FundingPayment, LiveLatestPrice, RateLimitBudgetReport } from '@interfaces';
+import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import clock from '@clock';
 import { NS_PER_MS } from '@constants';
@@ -15,7 +15,7 @@ class Kucoin extends FuturesExchange {
     () => this.logWarn('Rate limit reached, waiting'),
   );
 
-  public async fetchLatestPrices(timeoutMs: number): Promise<Map<string, LiveLatestPrice>> {
+  public async fetchPriceTicks(timeoutMs: number): Promise<Map<string, LivePriceTick>> {
     const response: AxiosResponse = await this.rateLimiter.send(5, () =>
       axios.get('https://api-futures.kucoin.com/api/v1/allTickers', { signal: AbortSignal.timeout(timeoutMs) }),
     );
@@ -42,9 +42,9 @@ class Kucoin extends FuturesExchange {
   }
 
   /**
-   * get startTime to now timeframes
+   * fetch startTime to now timeframes
    */
-  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
     if (!(await this.isValidSymbol(symbol))) throw new Error('Invalid symbol');
     const bars: Bar[] = [];
     let nextStartTime: number = startTime;
@@ -59,7 +59,6 @@ class Kucoin extends FuturesExchange {
     if (!bars.length) return [];
     bars.sort((a, b) => a.times.open - b.times.open);
     this.logReceivedBars(symbol, bars);
-    await this.addFundingRates(bars);
     return bars;
   }
 

@@ -415,13 +415,13 @@ class InspectableLifecycle {
     return this.lifecycle.getChangedBars();
   }
 
-  public async processTick(price: number, time: number = this.getActiveBarTime()): Promise<Bar> {
-    await this.lifecycle.processTick({ price, time });
+  public async processPriceTick(price: number, time: number = this.getActiveBarTime()): Promise<Bar> {
+    await this.lifecycle.processPriceTick({ price, time });
     return this.bars.at(-1)!;
   }
 
   public finalizeBar(fundingRate: number = 0): Bar | undefined {
-    const completedBar: Bar | undefined = this.lifecycle.getCompletedBar();
+    const completedBar: Bar | undefined = this.lifecycle.getCompletedBarFundingTimeRange() ? this.bars.at(-1) : undefined;
     if (completedBar) this.lifecycle.finalizeBar(fundingRate);
     return completedBar;
   }
@@ -457,7 +457,7 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
 
-    const first: Bar = await lifecycle.processTick(11);
+    const first: Bar = await lifecycle.processPriceTick(11);
     expect(first.prices).toEqual({ open: 11, high: 11, low: 11, close: 11 });
 
     first.backtest.signals.push(
@@ -468,7 +468,7 @@ describe('live worker lifecycle', () => {
       }),
     );
 
-    const second: Bar = await lifecycle.processTick(12);
+    const second: Bar = await lifecycle.processPriceTick(12);
 
     expect(second).toBe(first);
     expect(second.prices).toEqual({ open: 12, high: 12, low: 12, close: 12 });
@@ -502,13 +502,13 @@ describe('live worker lifecycle', () => {
       }
 
       for (const price of initialTicks) {
-        const tick: Bar = await lifecycle.processTick(price);
-        expect(tick.indicators?.rsiDivergence).toBeUndefined();
-        expect(tick.backtest.signals).toEqual([]);
-        expect(tick.backtest.activePositionSize).toBe(0);
+        const activeBar: Bar = await lifecycle.processPriceTick(price);
+        expect(activeBar.indicators?.rsiDivergence).toBeUndefined();
+        expect(activeBar.backtest.signals).toEqual([]);
+        expect(activeBar.backtest.activePositionSize).toBe(0);
       }
 
-      const discovered: Bar = await lifecycle.processTick(99);
+      const discovered: Bar = await lifecycle.processPriceTick(99);
       const divergence = discovered.indicators?.rsiDivergence;
       expect(divergence?.regular).toBeGreaterThan(0);
       expect(divergence?.originTrendLines).toHaveLength(1);
@@ -520,17 +520,17 @@ describe('live worker lifecycle', () => {
       expect(discovered.backtest.activePositionSize).toBeCloseTo(strength);
 
       for (const price of [99, 102, 101]) {
-        const tick: Bar = await lifecycle.processTick(price);
-        expect(tick.indicators?.rsiDivergence).toBe(divergence);
-        expect(tick.indicators?.rsiDivergence?.regular).toBe(strength);
-        expect(tick.indicators?.rsiDivergence?.originTrendLines).toHaveLength(1);
+        const activeBar: Bar = await lifecycle.processPriceTick(price);
+        expect(activeBar.indicators?.rsiDivergence).toBe(divergence);
+        expect(activeBar.indicators?.rsiDivergence?.regular).toBe(strength);
+        expect(activeBar.indicators?.rsiDivergence?.originTrendLines).toHaveLength(1);
         expect(history[1].chart?.trendLines).toContain(divergence?.originTrendLines[0]);
-        expect(tick.backtest.signals).toHaveLength(1);
-        expect(tick.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: strength, price: 99 });
-        expect(tick.backtest.activePositionSize).toBeCloseTo((strength * price) / 99);
+        expect(activeBar.backtest.signals).toHaveLength(1);
+        expect(activeBar.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: strength, price: 99 });
+        expect(activeBar.backtest.activePositionSize).toBeCloseTo((strength * price) / 99);
       }
 
-      const stopped: Bar = await lifecycle.processTick(90);
+      const stopped: Bar = await lifecycle.processPriceTick(90);
       expect(stopped.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Buy, Signal.StopLoss]);
       expect(stopped.backtest.activePositionSize).toBe(0);
 
@@ -543,7 +543,7 @@ describe('live worker lifecycle', () => {
       expect(replacement?.function.getY(6)).toBeCloseTo(90);
       expect(divergence?.originTrendLines[0].function.getY(6)).toBeCloseTo(99);
 
-      const rebounded: Bar = await lifecycle.processTick(102);
+      const rebounded: Bar = await lifecycle.processPriceTick(102);
       expect(rebounded.indicators?.rsiDivergence).toBe(divergence);
       expect(rebounded.indicators?.rsiDivergence?.regular).toBe(strength);
       expect(rebounded.indicators?.rsiDivergence?.originTrendLines).toHaveLength(1);
@@ -576,7 +576,7 @@ describe('live worker lifecycle', () => {
       const now = jest.spyOn(clock, 'now');
 
       for (let barIndex = warmupBarCount; barIndex < tickPaths.length; barIndex++) {
-        for (const tick of tickPaths[barIndex]) await lifecycle.processTick(tick);
+        for (const tick of tickPaths[barIndex]) await lifecycle.processPriceTick(tick);
         now.mockReturnValue((barIndex + 1) * 60_000);
         liveBars.push(lifecycle.finalizeBar()!);
       }
@@ -609,8 +609,8 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new DuplicateBuyStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    await lifecycle.processTick(101);
-    const second: Bar = await lifecycle.processTick(102);
+    await lifecycle.processPriceTick(101);
+    const second: Bar = await lifecycle.processPriceTick(102);
 
     expect(second.backtest.signals).toHaveLength(1);
     expect(second.backtest.signals[0].price).toBe(101);
@@ -621,8 +621,8 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new CompletingDuplicateBuyStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    await lifecycle.processTick(101);
-    const completed: Bar = await lifecycle.processTick(102);
+    await lifecycle.processPriceTick(101);
+    const completed: Bar = await lifecycle.processPriceTick(102);
 
     expect(completed.backtest.signals).toHaveLength(1);
     expect(completed.backtest.signals[0].price).toBe(101);
@@ -633,8 +633,8 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new ReentryStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    await lifecycle.processTick(101);
-    const second: Bar = await lifecycle.processTick(102);
+    await lifecycle.processPriceTick(101);
+    const second: Bar = await lifecycle.processPriceTick(102);
 
     expect(second.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Exit, Signal.Buy]);
     expect(second.backtest.signals[0].entrySignalReferences).toEqual([]);
@@ -645,17 +645,17 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new TrailingEntryStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    const entryBar: Bar = await lifecycle.processTick(110);
+    const entryBar: Bar = await lifecycle.processPriceTick(110);
     expect(entryBar.backtest.activePositionSize).toBe(1);
 
-    const trailed: Bar = await lifecycle.processTick(130);
+    const trailed: Bar = await lifecycle.processPriceTick(130);
     expect(trailed.backtest.activePositionSize).toBeCloseTo(1.181818);
 
-    const stopped: Bar = await lifecycle.processTick(100);
+    const stopped: Bar = await lifecycle.processPriceTick(100);
     expect(stopped.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Buy, Signal.StopLoss]);
     expect(stopped.backtest.activePositionSize).toBe(0);
 
-    const rebounded: Bar = await lifecycle.processTick(120);
+    const rebounded: Bar = await lifecycle.processPriceTick(120);
     expect(rebounded.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Buy, Signal.StopLoss]);
     expect(rebounded.backtest.activePositionSize).toBe(0);
     expect(rebounded.backtest.profitWithCosts).toBeCloseTo(-0.090909);
@@ -673,14 +673,14 @@ describe('live worker lifecycle', () => {
 
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    const completed: Bar = await lifecycle.processTick(70);
+    const completed: Bar = await lifecycle.processPriceTick(70);
     const strategyCallsAtCompletion: number = stepSetSignals.mock.calls.length;
 
     expect(completed.backtest.signals.map((signal) => signal.signal)).toContain(Signal.Buy);
     expect(completed.backtest.signals.find((signal) => signal.signal === Signal.Buy)?.uniqueIdentifier).toBeUndefined();
     expect(completed.backtest.activePositionSize).toBe(1);
 
-    const continued: Bar = await lifecycle.processTick(95);
+    const continued: Bar = await lifecycle.processPriceTick(95);
 
     expect(continued).toBe(completed);
     expect(continued.prices.close).toBe(95);
@@ -739,13 +739,13 @@ describe('live worker lifecycle', () => {
       const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester, params);
       await lifecycle.addCompletedBars(prices.map((price, index) => createBar(index * 60_000, price)));
 
-      const completed: Bar = await lifecycle.processTick(signalPrice);
+      const completed: Bar = await lifecycle.processPriceTick(signalPrice);
       expect(completed.backtest.signals).toContainEqual(expect.objectContaining({ signal, price: signalPrice }));
       expect(stepSetSignals.mock.calls.at(-1)![1].barDone).toBe(true);
       const frozenIndicators = structuredClone(completed.indicators);
       const strategyCalls: number = stepSetSignals.mock.calls.length;
 
-      await lifecycle.processTick(close);
+      await lifecycle.processPriceTick(close);
       expect(stepSetSignals).toHaveBeenCalledTimes(strategyCalls);
       expect(completed.indicators).toEqual(frozenIndicators);
       const completedBacktest = structuredClone(completed.backtest);
@@ -758,7 +758,7 @@ describe('live worker lifecycle', () => {
       expect(stepSetSignals).toHaveBeenCalledTimes(strategyCalls);
       expect(stepBacktester).toHaveBeenCalledTimes(backtesterCalls);
 
-      const next: Bar = await lifecycle.processTick(nextPrice);
+      const next: Bar = await lifecycle.processPriceTick(nextPrice);
       expect(stepSetSignals).toHaveBeenCalledTimes(strategyCalls + 1);
       expect(stepBacktester).toHaveBeenCalledTimes(backtesterCalls + 1);
       expect(completed.backtest).toEqual(completedBacktest);
@@ -788,31 +788,31 @@ describe('live worker lifecycle', () => {
 
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    const bought: Bar = await lifecycle.processTick(70);
+    const bought: Bar = await lifecycle.processPriceTick(70);
     expect(bought.backtest.signals).toHaveLength(1);
     expect(bought.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: 1, price: 70 });
     expect(bought.backtest.activePositionSize).toBe(1);
 
     for (const price of [70, 65, 60]) {
-      const tick: Bar = await lifecycle.processTick(price);
-      expect(tick.backtest.signals).toHaveLength(1);
-      expect(tick.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: 1, price: 70 });
-      expect(tick.backtest.activePositionSize).toBeCloseTo(price / 70);
+      const activeBar: Bar = await lifecycle.processPriceTick(price);
+      expect(activeBar.backtest.signals).toHaveLength(1);
+      expect(activeBar.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: 1, price: 70 });
+      expect(activeBar.backtest.activePositionSize).toBeCloseTo(price / 70);
     }
 
     jest.spyOn(clock, 'now').mockReturnValue(120_000);
     expect(lifecycle.finalizeBar()).toBe(bought);
 
-    const nextBuy: Bar = await lifecycle.processTick(60);
+    const nextBuy: Bar = await lifecycle.processPriceTick(60);
     expect(nextBuy.backtest.signals).toHaveLength(1);
     expect(nextBuy.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: 2, price: 60 });
     expect(nextBuy.backtest.activePositionSize).toBeCloseTo(60 / 70 + 2);
 
     for (const price of [60, 55, 50]) {
-      const tick: Bar = await lifecycle.processTick(price);
-      expect(tick.backtest.signals).toHaveLength(1);
-      expect(tick.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: 2, price: 60 });
-      expect(tick.backtest.activePositionSize).toBeCloseTo(price / 70 + (2 * price) / 60);
+      const activeBar: Bar = await lifecycle.processPriceTick(price);
+      expect(activeBar.backtest.signals).toHaveLength(1);
+      expect(activeBar.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: 2, price: 60 });
+      expect(activeBar.backtest.activePositionSize).toBeCloseTo(price / 70 + (2 * price) / 60);
     }
   });
 
@@ -828,9 +828,9 @@ describe('live worker lifecycle', () => {
     await lifecycle.addCompletedBars([createBar(0, 100), createBar(60_000, 70)]);
 
     for (const price of [78, 82, 81, 100, 99, 86]) {
-      const tick: Bar = await lifecycle.processTick(price);
-      expect(tick.backtest.signals).toEqual([]);
-      expect(tick.backtest.activePositionSize).toBeCloseTo(price / 70);
+      const activeBar: Bar = await lifecycle.processPriceTick(price);
+      expect(activeBar.backtest.signals).toEqual([]);
+      expect(activeBar.backtest.activePositionSize).toBeCloseTo(price / 70);
     }
 
     if (newBarBeforeDrop) {
@@ -838,24 +838,24 @@ describe('live worker lifecycle', () => {
       expect(lifecycle.finalizeBar()?.prices).toEqual({ open: 78, high: 100, low: 78, close: 86 });
     }
 
-    const exitBar: Bar = await lifecycle.processTick(84);
+    const exitBar: Bar = await lifecycle.processPriceTick(84);
     expect(exitBar.backtest.signals).toHaveLength(1);
     expect(exitBar.backtest.signals[0]).toMatchObject({ signal: Signal.Exit, price: 84 });
     expect(exitBar.backtest.activePositionSize).toBe(0);
     expect(exitBar.backtest.profitWithCosts).toBeCloseTo(0.2);
 
     for (const price of [84, 60, 100]) {
-      const tick: Bar = await lifecycle.processTick(price);
-      expect(tick.backtest.signals).toHaveLength(1);
-      expect(tick.backtest.signals[0]).toMatchObject({ signal: Signal.Exit, price: 84 });
-      expect(tick.backtest.activePositionSize).toBe(0);
-      expect(tick.backtest.profitWithCosts).toBeCloseTo(0.2);
+      const activeBar: Bar = await lifecycle.processPriceTick(price);
+      expect(activeBar.backtest.signals).toHaveLength(1);
+      expect(activeBar.backtest.signals[0]).toMatchObject({ signal: Signal.Exit, price: 84 });
+      expect(activeBar.backtest.activePositionSize).toBe(0);
+      expect(activeBar.backtest.profitWithCosts).toBeCloseTo(0.2);
     }
 
     now.mockReturnValue(exitBar.times.open + 60_000);
     expect(lifecycle.finalizeBar()).toBe(exitBar);
 
-    const restarted: Bar = await lifecycle.processTick(60);
+    const restarted: Bar = await lifecycle.processPriceTick(60);
     expect(restarted.backtest.signals).toHaveLength(1);
     expect(restarted.backtest.signals[0]).toMatchObject({ signal: Signal.Buy, size: 1, price: 60 });
     expect(restarted.backtest.activePositionSize).toBe(1);
@@ -865,8 +865,8 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new StopLossStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    const triggered: Bar = await lifecycle.processTick(89);
-    const rebounded: Bar = await lifecycle.processTick(100);
+    const triggered: Bar = await lifecycle.processPriceTick(89);
+    const rebounded: Bar = await lifecycle.processPriceTick(100);
 
     expect(triggered.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.StopLoss]);
     expect(triggered.backtest.signals[0]).not.toHaveProperty('uniqueIdentifier');
@@ -880,12 +880,12 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new StopLossStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    await lifecycle.processTick(89);
-    await lifecycle.processTick(100);
+    await lifecycle.processPriceTick(89);
+    await lifecycle.processPriceTick(100);
     jest.spyOn(clock, 'now').mockReturnValue(120_000);
     const completedBar: Bar = lifecycle.finalizeBar(0.01)!;
-    await lifecycle.processTick(95);
-    const next: Bar = await lifecycle.processTick(96);
+    await lifecycle.processPriceTick(95);
+    const next: Bar = await lifecycle.processPriceTick(96);
 
     expect(completedBar.fundingRate).toBe(0.01);
     expect(completedBar.backtest.profitWithoutCosts! - completedBar.backtest.profitWithCosts!).toBe(0);
@@ -896,11 +896,11 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new VolatilityEntryStrategy(), new Backtester());
     await lifecycle.addCompletedBars([createBar(0, 100)]);
 
-    for (const price of [100, 120, 80, 100]) await lifecycle.processTick(price);
+    for (const price of [100, 120, 80, 100]) await lifecycle.processPriceTick(price);
     jest.spyOn(clock, 'now').mockReturnValue(120_000);
     lifecycle.finalizeBar();
-    await lifecycle.processTick(100);
-    const dipped: Bar = await lifecycle.processTick(70);
+    await lifecycle.processPriceTick(100);
+    const dipped: Bar = await lifecycle.processPriceTick(70);
 
     expect(dipped.backtest.signals.map((signal) => signal.signal)).toEqual([Signal.Buy]);
     expect(dipped.backtest.activePositionSize).toBeCloseTo(0.7);
@@ -912,11 +912,11 @@ describe('live worker lifecycle', () => {
     const initialBar: Bar = createBar(0, 10);
     await lifecycle.addCompletedBars([initialBar]);
 
-    const active: Bar = await lifecycle.processTick(11);
-    expect(await lifecycle.processTick(12)).toBe(active);
+    const active: Bar = await lifecycle.processPriceTick(11);
+    expect(await lifecycle.processPriceTick(12)).toBe(active);
     jest.spyOn(clock, 'now').mockReturnValue(120_000);
     const finalized: Bar | undefined = lifecycle.finalizeBar();
-    const next: Bar = await lifecycle.processTick(13);
+    const next: Bar = await lifecycle.processPriceTick(13);
 
     expect(strategy.referencesMatched).toBe(true);
     expect(strategy.bars).toHaveLength(3);
@@ -933,15 +933,15 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10)]);
 
-    const crossed: Bar = await lifecycle.processTick(11);
-    const rebounded: Bar = await lifecycle.processTick(9);
+    const crossed: Bar = await lifecycle.processPriceTick(11);
+    const rebounded: Bar = await lifecycle.processPriceTick(9);
 
     expect(crossed.chart?.trendLineBreakthroughs).toHaveLength(1);
     expect(rebounded.chart?.trendLineBreakthroughs).toHaveLength(1);
 
     jest.spyOn(clock, 'now').mockReturnValue(120_000);
     lifecycle.finalizeBar();
-    await lifecycle.processTick(9);
+    await lifecycle.processPriceTick(9);
 
     expect(strategy.incomingConfirmedCounts).toEqual([1, 1, 0]);
     expect(strategy.incomingOriginBreakThroughIndexes).toEqual([undefined, 1, 1]);
@@ -953,8 +953,8 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10)]);
 
-    await lifecycle.processTick(11);
-    await lifecycle.processTick(12);
+    await lifecycle.processPriceTick(11);
+    await lifecycle.processPriceTick(12);
 
     expect(strategy.incomingConfirmedCounts).toEqual([0, 1]);
     expect(strategy.incomingChartCounts).toEqual([0, 1]);
@@ -1008,7 +1008,7 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
     await lifecycle.addCompletedBars(Array.from({ length: 11 }, (_, index) => createBar(index * 60_000, 10)));
 
-    for (const price of prices) await lifecycle.processTick(price);
+    for (const price of prices) await lifecycle.processPriceTick(price);
 
     expect(pendingCounts.at(-1)).toBe(remaining);
     expect(confirmedCounts).toEqual(prices.map(() => 0));
@@ -1016,14 +1016,14 @@ describe('live worker lifecycle', () => {
 
     jest.spyOn(clock, 'now').mockReturnValue(720_000);
     lifecycle.finalizeBar();
-    await lifecycle.processTick(9);
+    await lifecycle.processPriceTick(9);
 
     expect(pendingCounts.at(-1)).toBe(remaining);
     expect(confirmedCounts.at(-1)).toBe(0);
 
     jest.spyOn(clock, 'now').mockReturnValue(780_000);
     lifecycle.finalizeBar();
-    await lifecycle.processTick(9);
+    await lifecycle.processPriceTick(9);
 
     expect(pendingCounts.at(-1)).toBe(0);
     expect(confirmedCounts.at(-1)).toBe(remaining);
@@ -1034,8 +1034,8 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10)]);
 
-    await lifecycle.processTick(10);
-    await lifecycle.processTick(11);
+    await lifecycle.processPriceTick(10);
+    await lifecycle.processPriceTick(11);
 
     expect(strategy.incomingConfirmedCounts).toEqual([1, 0]);
     expect(strategy.incomingChartCounts).toEqual([1, 0]);
@@ -1047,11 +1047,11 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
 
-    await lifecycle.processTick(12);
-    const frozen: Bar = await lifecycle.processTick(13);
+    await lifecycle.processPriceTick(12);
+    const frozen: Bar = await lifecycle.processPriceTick(13);
     const strategyCallsAtFreeze: number = strategy.calls;
     const backtesterCallsAtFreeze: number = backtester.calls.length;
-    const continued: Bar = await lifecycle.processTick(14);
+    const continued: Bar = await lifecycle.processPriceTick(14);
 
     expect(continued).toBe(frozen);
     expect(continued.prices.close).toBe(14);
@@ -1071,13 +1071,13 @@ describe('live worker lifecycle', () => {
     expect(continued.prices).toEqual({ open: 12, high: 14, low: 12, close: 14 });
     expect(continued.volume).toBe(0);
 
-    const next: Bar = await lifecycle.processTick(20);
+    const next: Bar = await lifecycle.processPriceTick(20);
     expect(next.times.open).toBe(120_000);
     expect(strategy.incomingBarDone.at(-1)).toBe(false);
     expect(strategy.incomingMarkers.at(-1)).toBe(13);
     expect(backtester.calls.at(-1)?.incomingProfit).toBe(49);
 
-    await lifecycle.processTick(21);
+    await lifecycle.processPriceTick(21);
     expect(strategy.incomingMarkers).toEqual([0, 12, 13, 20]);
   });
 
@@ -1087,31 +1087,31 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
     const observedPrices: number[] = [11, 16, 8, 12];
-    const tickBars: Bar[] = [];
+    const activeBars: Bar[] = [];
 
     for (const price of observedPrices) {
-      const tick: Bar = await lifecycle.processTick(price);
-      expect(tick.prices).toEqual({ open: price, high: price, low: price, close: price });
-      tickBars.push(tick);
+      const activeBar: Bar = await lifecycle.processPriceTick(price);
+      expect(activeBar.prices).toEqual({ open: price, high: price, low: price, close: price });
+      activeBars.push(activeBar);
     }
 
     const callsBeforeRefresh: number = backtester.calls.length;
     const strategyCalls: number = strategy.calls;
     const now = jest.spyOn(clock, 'now').mockReturnValue(119_999);
     expect(lifecycle.finalizeBar()).toBeUndefined();
-    expect(tickBars.at(-1)?.prices).toEqual({ open: 12, high: 12, low: 12, close: 12 });
+    expect(activeBars.at(-1)?.prices).toEqual({ open: 12, high: 12, low: 12, close: 12 });
     expect(backtester.calls).toHaveLength(callsBeforeRefresh);
 
     now.mockReturnValue(120_000);
     const finalized: Bar = lifecycle.finalizeBar()!;
-    expect(finalized).toBe(tickBars.at(-1));
+    expect(finalized).toBe(activeBars.at(-1));
     expect(finalized.prices).toEqual({ open: 11, high: 16, low: 8, close: 12 });
-    expect(tickBars.every((tick) => tick === finalized)).toBe(true);
+    expect(activeBars.every((activeBar) => activeBar === finalized)).toBe(true);
     expect(backtester.calls).toHaveLength(callsBeforeRefresh);
     expect(strategy.calls).toBe(strategyCalls);
     expect(lifecycle.finalizeBar()).toBeUndefined();
 
-    expect((await lifecycle.processTick(40)).times.open).toBe(120_000);
+    expect((await lifecycle.processPriceTick(40)).times.open).toBe(120_000);
     expect(strategy.incomingMarkers.at(-1)).toBe(12);
     expect(strategy.incomingBarDone.at(-1)).toBe(false);
     now.mockReturnValue(180_000);
@@ -1123,7 +1123,7 @@ describe('live worker lifecycle', () => {
     const backtester = new RecordingBacktester();
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
-    const active: Bar = await lifecycle.processTick(price);
+    const active: Bar = await lifecycle.processPriceTick(price);
     const strategyCalls: number = strategy.calls;
     const backtesterCalls: number = backtester.calls.length;
     const now = jest.spyOn(clock, 'now').mockReturnValue(120_000);
@@ -1146,7 +1146,7 @@ describe('live worker lifecycle', () => {
 
     now.mockReturnValue(120_000);
     expect(lifecycle.finalizeBar()).toBeUndefined();
-    await lifecycle.processTick(11);
+    await lifecycle.processPriceTick(11);
     now.mockReturnValue(119_999);
     expect(lifecycle.finalizeBar()).toBeUndefined();
     now.mockReturnValue(120_000);
@@ -1161,13 +1161,13 @@ describe('live worker lifecycle', () => {
     expect(openTimes(lifecycle.getChangedBars())).toEqual([0, 60_000]);
     expect(lifecycle.getChangedBars()).toEqual([]);
 
-    await lifecycle.processTick(12);
+    await lifecycle.processPriceTick(12);
     expect(openTimes(lifecycle.getChangedBars())).toEqual([120_000]);
 
-    await lifecycle.processTick(13);
+    await lifecycle.processPriceTick(13);
     expect(openTimes(lifecycle.getChangedBars())).toEqual([0, 120_000]);
 
-    await lifecycle.processTick(14);
+    await lifecycle.processPriceTick(14);
     expect(openTimes(lifecycle.getChangedBars())).toEqual([0, 120_000]);
     expect(lifecycle.getChangedBars()).toEqual([]);
   });
@@ -1178,14 +1178,14 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(strategy, backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
 
-    await lifecycle.processTick(12);
-    await lifecycle.processTick(12);
+    await lifecycle.processPriceTick(12);
+    await lifecycle.processPriceTick(12);
     expect(strategy.calls).toBe(1);
     expect(backtester.calls).toHaveLength(2);
 
     jest.spyOn(clock, 'now').mockReturnValue(120_000);
     lifecycle.finalizeBar();
-    await lifecycle.processTick(12);
+    await lifecycle.processPriceTick(12);
     expect(strategy.calls).toBe(2);
     expect(backtester.calls).toHaveLength(3);
   });
@@ -1194,16 +1194,16 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), new RecordingBacktester());
     await lifecycle.addCompletedBars([createBar(0, 10), createBar(60_000, 11)]);
 
-    await lifecycle.processTick(12, 30_000);
-    await lifecycle.processTick(12, 119_999);
+    await lifecycle.processPriceTick(12, 30_000);
+    await lifecycle.processPriceTick(12, 119_999);
     expect(lifecycle.bars).toHaveLength(2);
     expect(lifecycle.bars[1].prices.close).toBe(11);
 
-    const opened: Bar = await lifecycle.processTick(15, 300_500);
+    const opened: Bar = await lifecycle.processPriceTick(15, 300_500);
     expect(lifecycle.bars).toHaveLength(3);
     expect(opened.times.open).toBe(300_000);
 
-    await lifecycle.processTick(16, 240_000);
+    await lifecycle.processPriceTick(16, 240_000);
     expect(opened.prices.close).toBe(15);
   });
 
@@ -1212,14 +1212,14 @@ describe('live worker lifecycle', () => {
     await lifecycle.addCompletedBars([createBar(0, 10)]);
     const now = jest.spyOn(clock, 'now').mockReturnValue(119_000);
 
-    const active: Bar = await lifecycle.processTick(11, 60_000);
-    await lifecycle.processTick(12, 120_000);
+    const active: Bar = await lifecycle.processPriceTick(11, 60_000);
+    await lifecycle.processPriceTick(12, 120_000);
     expect(lifecycle.bars.at(-1)).toBe(active);
     expect(active.prices.close).toBe(11);
 
     now.mockReturnValue(120_000);
     lifecycle.finalizeBar();
-    expect((await lifecycle.processTick(12, 120_000)).times.open).toBe(120_000);
+    expect((await lifecycle.processPriceTick(12, 120_000)).times.open).toBe(120_000);
   });
 
   it('adds missing bars as completed bars after the completed active bar and before the next price', async () => {
@@ -1227,7 +1227,7 @@ describe('live worker lifecycle', () => {
     const lifecycle: InspectableLifecycle = createLifecycle(new FreezingStrategy(), backtester);
     await lifecycle.addCompletedBars([createBar(0, 10)]);
     const now = jest.spyOn(clock, 'now').mockReturnValue(119_000);
-    const active: Bar = await lifecycle.processTick(11, 60_000);
+    const active: Bar = await lifecycle.processPriceTick(11, 60_000);
 
     now.mockReturnValue(240_000);
     lifecycle.finalizeBar();
@@ -1235,7 +1235,7 @@ describe('live worker lifecycle', () => {
     expect(lifecycle.hasMissingBarsBefore(179_999)).toBe(false);
     expect(lifecycle.hasMissingBarsBefore(180_000)).toBe(true);
     await lifecycle.addCompletedBars([createBar(120_000, 12), createBar(180_000, 14)]);
-    await lifecycle.processTick(15, 240_000);
+    await lifecycle.processPriceTick(15, 240_000);
 
     expect(lifecycle.bars.map((bar) => bar.times.open)).toEqual([0, 60_000, 120_000, 180_000, 240_000]);
     expect(lifecycle.bars[1]).toBe(active);
@@ -1293,7 +1293,7 @@ describe('live worker lifecycle', () => {
       await lifecycle.addCompletedBars([{ ...createBar(completedOpenTime, 10), exchange, timeframe }]);
       const now = jest.spyOn(clock, 'now');
 
-      expect((await lifecycle.processTick(11, tickTime)).times.open).toBe(openTime);
+      expect((await lifecycle.processPriceTick(11, tickTime)).times.open).toBe(openTime);
 
       now.mockReturnValue(closeTime - 1);
       expect(lifecycle.finalizeBar()).toBeUndefined();
@@ -1337,7 +1337,7 @@ describe('live worker lifecycle', () => {
       now.mockReturnValue(barIndex * 60_000);
 
       for (let tickIndex = 0; tickIndex < ticks.length; tickIndex++) {
-        await lifecycle.processTick(ticks[tickIndex]);
+        await lifecycle.processPriceTick(ticks[tickIndex]);
         applyChangedBars(ticks.slice(0, tickIndex + 1));
       }
 
