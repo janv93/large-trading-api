@@ -90,7 +90,6 @@ class SignalMarkersPaneRenderer implements IPrimitivePaneRenderer {
   private drawMarker(context: CanvasRenderingContext2D, box: ChartSignalMarkerBox): void {
     const { marker, left, top, width, height } = box;
     const centerX: number = left + width / 2;
-    const labelTop: number = marker.isBelowBar ? top : top + height - this.LABEL_HEIGHT;
     context.beginPath();
     context.roundRect(left, top, width, height, this.CORNER_RADIUS);
     context.fillStyle = marker.color;
@@ -100,18 +99,17 @@ class SignalMarkersPaneRenderer implements IPrimitivePaneRenderer {
       this.drawSize(context, box, marker.sizeText);
     }
 
-    this.drawText(context, marker.label, centerX, labelTop + this.LABEL_HEIGHT / 2, this.BACKGROUND_COLOR);
+    this.drawText(context, marker.label, centerX, top + this.LABEL_HEIGHT / 2, this.BACKGROUND_COLOR);
   }
 
   private drawSize(context: CanvasRenderingContext2D, box: ChartSignalMarkerBox, text: string): void {
     const { marker, left, top, width, height } = box;
-    const sizeTop: number = marker.isBelowBar ? top + this.LABEL_HEIGHT : top + 1;
+    const sizeTop: number = top + this.LABEL_HEIGHT;
     const sizeHeight: number = height - this.LABEL_HEIGHT - 1;
     const radius: number = this.CORNER_RADIUS - 1;
-    const radii: number[] = marker.isBelowBar ? [0, 0, radius, radius] : [radius, radius, 0, 0];
     context.save();
     context.beginPath();
-    context.roundRect(left + 1, sizeTop, width - 2, sizeHeight, radii);
+    context.roundRect(left + 1, sizeTop, width - 2, sizeHeight, [0, 0, radius, radius]);
     context.fillStyle = this.BACKGROUND_COLOR;
     context.fill();
     context.translate(left + width / 2, sizeTop + sizeHeight / 2);
