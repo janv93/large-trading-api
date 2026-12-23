@@ -1,5 +1,5 @@
-import clientDisconnect from './client-disconnect';
-import logger from './logger';
+import executionContext from './execution-context';
+import { logger } from '@utils';
 
 export default class Base {
   public silent = false;
@@ -15,7 +15,7 @@ export default class Base {
   }
 
   protected logErr(...args: any[]): void {
-    if (!clientDisconnect.signal.aborted) logger.logErr(...args, this.constructor.name);
+    if (!executionContext.signal.aborted) logger.logErr(...args, this.constructor.name);
   }
 
   protected logProgress(percent: number): void {

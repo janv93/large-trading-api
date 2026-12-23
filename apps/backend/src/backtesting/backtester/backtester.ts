@@ -57,48 +57,48 @@ export default class Backtester extends Base {
   }
 
   private catchBadSignalSizes(bar: Bar): void {
-    bar.backtest.signals
-      .filter((s: BacktestSignal) => !isExitSignal(s.signal))
-      .forEach((signal: BacktestSignal) => {
-        const size: number | undefined = signal.size;
+    bar.backtest.signals.forEach((signal: BacktestSignal) => {
+      if (isExitSignal(signal.signal)) return;
 
-        if (size === undefined || !Number.isFinite(size) || size < 0) {
-          throw new Error(`${signal.signal} signal has size ${size}, but an entry needs a positive finite size, or 0 for no trade`);
-        }
-      });
+      const size: number | undefined = signal.size;
+
+      if (size === undefined || !Number.isFinite(size) || size < 0) {
+        throw new Error(`${signal.signal} signal has size ${size}, but an entry needs a positive finite size, or 0 for no trade`);
+      }
+    });
   }
 
   private exitPositionsBeforeBarClose(bar: Bar, commission: number, state: Required<BacktesterState>): void {
-    state.positions
-      .filter((p) => !p.exited)
-      .forEach((position: BacktesterPosition) => {
-        const exitSignal: BacktestSignal | undefined =
-          this.getExitSignalAtBarOpen(position, bar.prices.open) ?? this.getExitSignalWithinBar(position, bar);
+    state.positions.forEach((position: BacktesterPosition) => {
+      if (position.exited) return;
 
-        if (exitSignal) this.exitPosition(position, exitSignal, bar, commission, state);
-      });
+      const exitSignal: BacktestSignal | undefined =
+        this.getExitSignalAtBarOpen(position, bar.prices.open) ?? this.getExitSignalWithinBar(position, bar);
+
+      if (exitSignal) this.exitPosition(position, exitSignal, bar, commission, state);
+    });
   }
 
   private updateTrailingStopLosses(bar: Bar, bars: Bar[], state: Required<BacktesterState>): void {
-    state.positions
-      .filter((p) => !p.exited)
-      .forEach((position: BacktesterPosition) => this.updateExistingPosition(position, bar, bars));
+    state.positions.forEach((position: BacktesterPosition) => {
+      if (!position.exited) this.updateExistingPosition(position, bar, bars);
+    });
   }
 
   private exitPositionsAtBarClose(bar: Bar, commission: number, state: Required<BacktesterState>): void {
-    state.positions
-      .filter((p) => !p.exited)
-      .forEach((position: BacktesterPosition) => {
-        const exitSignal: BacktestSignal | undefined = this.getExitSignalAtBarClose(position, bar.prices.close);
+    state.positions.forEach((position: BacktesterPosition) => {
+      if (position.exited) return;
 
-        if (exitSignal) this.exitPosition(position, exitSignal, bar, commission, state);
-      });
+      const exitSignal: BacktestSignal | undefined = this.getExitSignalAtBarClose(position, bar.prices.close);
+
+      if (exitSignal) this.exitPosition(position, exitSignal, bar, commission, state);
+    });
   }
 
   private applyPriceChangeToActivePositions(bar: Bar, state: Required<BacktesterState>): void {
-    state.positions
-      .filter((p) => !p.exited)
-      .forEach((position: BacktesterPosition) => this.applyPriceChange(position, bar.prices.close, state));
+    state.positions.forEach((position: BacktesterPosition) => {
+      if (!position.exited) this.applyPriceChange(position, bar.prices.close, state);
+    });
   }
 
   private updateBarFromState(bar: Bar, state: Required<BacktesterState>): void {
@@ -315,12 +315,12 @@ export default class Backtester extends Base {
   private calcFundingCost(positions: BacktesterPosition[], bar: Bar, barIndex: number): number {
     if (!bar.fundingRate) return 0;
 
-    return positions
-      .filter((p: BacktesterPosition) => p.entrySignalReference.barIndex !== barIndex)
-      .reduce((fundingCost: number, position: BacktesterPosition) => {
-        const valueAtOpen: number = position.entrySize * (1 + calcPriceChange(position.entryPrice, bar.prices.open));
-        return fundingCost + bar.fundingRate * valueAtOpen;
-      }, 0);
+    return positions.reduce((fundingCost: number, position: BacktesterPosition) => {
+      if (position.entrySignalReference.barIndex === barIndex) return fundingCost;
+
+      const valueAtOpen: number = position.entrySize * (1 + calcPriceChange(position.entryPrice, bar.prices.open));
+      return fundingCost + bar.fundingRate * valueAtOpen;
+    }, 0);
   }
 
   private calcPositionSize(positions: BacktesterPosition[]): number {

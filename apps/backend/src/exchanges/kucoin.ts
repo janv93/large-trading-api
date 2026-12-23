@@ -1,11 +1,10 @@
 ﻿import { Bar, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
-import clock from '@clock';
 import { NS_PER_MS } from '@constants';
 import FuturesExchange from './futures-exchange';
 import RateLimiter from './rate-limiter';
-import { timeframeToMilliseconds, timeframeToMinutes } from '@utils';
+import { clock, timeframeToMilliseconds, timeframeToMinutes } from '@utils';
 
 class Kucoin extends FuturesExchange {
   readonly exchange = Exchange.Kucoin;

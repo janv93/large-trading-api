@@ -1,5 +1,5 @@
 <div class="config-bar">
-  <fieldset class="config-fields" [disabled]="disabled()" (keydown.enter)="runOnEnter($event)">
+  <fieldset class="config-fields" [disabled]="runStatus() !== RUN_STATUS.Idle" (keydown.enter)="runOnEnter($event)">
     <label>
       <span>strategy</span>
       <select [(ngModel)]="config.strategy">
@@ -175,7 +175,9 @@
     </div>
   </fieldset>
 
-  @if (disabled()) {
+  @if (runStatus() === RUN_STATUS.Stopping) {
+    <button class="run-button" type="button" disabled>Stopping…</button>
+  } @else if (runStatus() === RUN_STATUS.Running) {
     <button class="run-button" type="button" (click)="stopRequested.emit()">Stop</button>
   } @else {
     <button #runButton class="run-button" type="button" [disabled]="!canRun" (click)="run()">Run</button>

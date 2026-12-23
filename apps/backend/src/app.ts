@@ -6,40 +6,43 @@ import express, { NextFunction, Request, Response } from 'express';
 import { Server } from 'http';
 import { AddressInfo } from 'net';
 import Base from './base';
-import clientDisconnect from './client-disconnect';
-import clock from '@clock';
+import executionContext from './execution-context';
+import { clock } from '@utils';
 import database from './data/database';
 import alpaca from './exchanges/alpaca';
-import Routes from './routes';
+import Handlers from './routes/handlers';
+import { registerRoutes } from './routes/routes';
 
 class App extends Base {
   public app: express.Application;
-  private routes: Routes;
 
   constructor() {
     super();
     this.app = express();
-    this.routes = new Routes();
     this.config();
-    this.route();
+    this.app.use((req, res, next) => this.startRequest(req, res, next));
+    registerRoutes(this.app, new Handlers());
+    this.app.use((err: Error, req: Request, res: Response, next: NextFunction) => this.handleError(err, req, res, next));
   }
 
   public async start(): Promise<void> {
     this.log('Initializing App');
     await clock.syncWithInternetTime();
     await database.init();
-    await this.runMigrations();
-    const [serverStarted]: [Server, void] = await Promise.all([this.startServer(), database.deleteOutdatedBars()]);
+    await database.runMigrations();
 
-    const addressInfo: AddressInfo = serverStarted.address() as AddressInfo;
+    if (alpaca.hasCredentials()) {
+      await alpaca.init();
+      await alpaca.runMigrations();
+    }
+
+    await database.deleteOutdatedBars();
+    const server: Server = await this.startServer();
+
+    const addressInfo: AddressInfo = server.address() as AddressInfo;
     const address: string = addressInfo.address === '::' ? 'localhost' : addressInfo.address;
     this.log(`Server is listening on ${address}:${addressInfo.port}`);
     this.log('App initialized');
-  }
-
-  private async runMigrations(): Promise<void> {
-    await database.runMigrations();
-    await alpaca.runMigrations();
   }
 
   private config(): void {
@@ -57,49 +60,34 @@ class App extends Base {
       ...requestConfig,
       signal:
         requestConfig.signal instanceof AbortSignal
-          ? AbortSignal.any([requestConfig.signal, clientDisconnect.signal])
-          : clientDisconnect.signal,
+          ? AbortSignal.any([requestConfig.signal, executionContext.signal])
+          : executionContext.signal,
     }));
   }
 
-  private route(): void {
-    this.app.post(
-      '/backtest',
-      this.handle((req, res) => this.routes.backtest(req, res)),
-    );
-    this.app.post(
-      '/live',
-      this.handle((req, res) => this.routes.handleLive(req, res)),
-    );
-    this.app.get(
-      '/symbols',
-      this.handle((req, res) => this.routes.getSymbols(req, res)),
-    );
-    this.app.get(
-      '/strategies',
-      this.handle((_req, res) => this.routes.getStrategies(res)),
-    );
+  private startRequest(req: Request, res: Response, next: NextFunction): void {
+    if (req.method !== 'OPTIONS') this.log(req.originalUrl);
+    const abortController = new AbortController();
+    res.locals.abortController = abortController;
+
+    res.once('close', () => {
+      abortController.abort();
+      if (!res.writableEnded) this.log(`Client disconnected from ${req.originalUrl}`);
+    });
+
+    executionContext.run(abortController.signal, next);
   }
 
-  private handle(fn: (req: Request, res: Response) => void | Promise<void>) {
-    return async (req: Request, res: Response): Promise<void> => {
-      this.log(req.originalUrl);
-      const abortController = new AbortController();
-      res.once('close', () => abortController.abort());
+  private handleError(err: Error, req: Request, res: Response, next: NextFunction): void {
+    if (!res.locals.abortController) {
+      next(err);
+      return;
+    }
 
-      try {
-        await clientDisconnect.run(abortController.signal, () => fn(req, res));
-      } catch (err) {
-        if (!abortController.signal.aborted) {
-          const origin = err instanceof Error ? err.stack?.split('\n')[1]?.trim() : undefined;
-          this.log(`Error on ${req.originalUrl}: ${err}${origin ? ` (${origin})` : ''}`);
-          res.write(JSON.stringify({ error: this.getErrorMessage(err) }) + '\n');
-        }
-      } finally {
-        if (abortController.signal.aborted && !res.writableEnded) this.log(`Stopped ${req.originalUrl}`);
-        res.end();
-      }
-    };
+    if (res.closed) return;
+    const origin = err.stack?.split('\n')[1]?.trim();
+    this.log(`Error on ${req.originalUrl}: ${err}${origin ? ` (${origin})` : ''}`);
+    res.end(JSON.stringify({ error: this.getErrorMessage(err) }) + '\n');
   }
 
   private startServer(): Promise<Server> {
@@ -112,4 +100,8 @@ class App extends Base {
 }
 
 const myApp = new App();
-myApp.start();
+
+myApp.start().catch((err: Error) => {
+  console.error(err.stack ?? err.message);
+  process.exit(1);
+});

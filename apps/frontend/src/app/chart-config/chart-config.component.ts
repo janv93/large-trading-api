@@ -1,6 +1,6 @@
-import { Component, ElementRef, input, OnChanges, OnInit, output, signal, SimpleChanges, ViewChild } from '@angular/core';
+import { Component, effect, ElementRef, input, OnChanges, OnInit, output, signal, SimpleChanges, ViewChild } from '@angular/core';
 import { AlpacaFeed, Exchange, ExchangeSymbol, StrategyDefinition, StrategySettings, Timeframe } from '@shared';
-import { ChartConfig } from '@interfaces';
+import { ChartConfig, RunStatus } from '@interfaces';
 import { HttpService } from '../http.service';
 import {
   copyChartConfig,
@@ -20,7 +20,7 @@ import {
 })
 export class ChartConfigComponent implements OnChanges, OnInit {
   public readonly initialConfig = input.required<ChartConfig>();
-  public readonly disabled = input(false);
+  public readonly runStatus = input.required<RunStatus>();
   public readonly runRequested = output<ChartConfig>();
   public readonly stopRequested = output<void>();
   public readonly EXCHANGES = Object.values(Exchange).sort((a: Exchange, b: Exchange) => a.localeCompare(b));
@@ -30,6 +30,7 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   public highlightedSuggestionIndex = -1;
 
   protected readonly isFiniteNumber = isFiniteNumber;
+  protected readonly RUN_STATUS = RunStatus;
   protected readonly isValidParamRange = isValidParamRange;
 
   @ViewChild('symbolsPopover') private symbolsPopover?: ElementRef<HTMLElement>;
@@ -37,9 +38,15 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;
   private runOriginControl?: HTMLInputElement | HTMLSelectElement;
   private symbolsByExchange = new Map<Exchange, string[]>();
-  private readonly STRATEGIES_RETRY_DELAY_MS = 1000;
 
-  constructor(private httpService: HttpService) {}
+  constructor(private httpService: HttpService) {
+    effect(() => {
+      if (this.httpService.isBackendConnected()) {
+        this.loadStrategies();
+        this.EXCHANGES.forEach((exchange: Exchange) => this.loadExchangeSymbols(exchange));
+      }
+    });
+  }
 
   public get timeframes(): Timeframe[] {
     const exchanges: Exchange[] = this.config.autoSymbols
@@ -53,7 +60,14 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   public get canRun(): boolean {
     const hasSymbols: boolean = this.config.autoSymbols || (this.config.symbols.length > 0 && !this.hasInvalidSymbols);
-    return hasSymbols && this.timeframes.includes(this.config.timeframe) && this.strategyDefinition !== undefined && !this.hasInvalidParams;
+
+    return (
+      this.httpService.isBackendConnected() &&
+      hasSymbols &&
+      this.timeframes.includes(this.config.timeframe) &&
+      this.strategyDefinition !== undefined &&
+      !this.hasInvalidParams
+    );
   }
 
   public get strategyDefinition(): StrategyDefinition | undefined {
@@ -83,19 +97,17 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   public ngOnInit(): void {
     this.config = copyChartConfig(this.initialConfig());
-    this.loadStrategies();
-    this.EXCHANGES.forEach((exchange: Exchange) => this.loadExchangeSymbols(exchange));
   }
 
   public ngOnChanges(changes: SimpleChanges): void {
-    const hasRunFinished: boolean = changes['disabled']?.previousValue === true && !this.disabled();
+    const hasRunFinished: boolean = changes['runStatus']?.currentValue === RunStatus.Idle;
     if (hasRunFinished && this.runOriginControl) this.refocusRunOriginControl(this.runOriginControl);
   }
 
   public isValidSymbol(item: ExchangeSymbol): boolean {
     const symbol: string = item.symbol.trim();
     const exchangeSymbols: string[] | undefined = this.symbolsByExchange.get(item.exchange);
-    return symbol.length > 0 && (!exchangeSymbols || exchangeSymbols.includes(symbol));
+    return symbol.length > 0 && !this.isSelectedElsewhere(item, symbol) && (!exchangeSymbols || exchangeSymbols.includes(symbol));
   }
 
   public canChooseFeed(item: ExchangeSymbol): boolean {
@@ -110,7 +122,9 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     const query: string = item.symbol.trim();
     if (!query) return [];
     const exchangeSymbols: string[] = this.symbolsByExchange.get(item.exchange) ?? [];
-    const matchingSymbols: string[] = exchangeSymbols.filter((symbol: string) => symbol.includes(query));
+    const matchingSymbols: string[] = exchangeSymbols.filter(
+      (symbol: string) => symbol.includes(query) && !this.isSelectedElsewhere(item, symbol),
+    );
     const prefixSymbols: string[] = matchingSymbols.filter((symbol: string) => symbol.startsWith(query));
     const otherSymbols: string[] = matchingSymbols.filter((symbol: string) => !symbol.startsWith(query));
     return [...prefixSymbols, ...otherSymbols].slice(0, 10);
@@ -122,15 +136,16 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   public setExchange(item: ExchangeSymbol, exchange: Exchange): void {
     item.exchange = exchange;
-    if (exchange !== Exchange.Alpaca) delete item.feed;
-  }
 
-  public setIexFeed(item: ExchangeSymbol, enabled: boolean): void {
-    if (enabled) {
-      item.feed = AlpacaFeed.Iex;
+    if (exchange === Exchange.Alpaca) {
+      item.feed = AlpacaFeed.Sip;
     } else {
       delete item.feed;
     }
+  }
+
+  public setIexFeed(item: ExchangeSymbol, enabled: boolean): void {
+    item.feed = enabled ? AlpacaFeed.Iex : AlpacaFeed.Sip;
   }
 
   public deleteSymbolOnClick(index: number): void {
@@ -222,8 +237,14 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     this.runRequested.emit(config);
   }
 
+  private isSelectedElsewhere(item: ExchangeSymbol, symbol: string): boolean {
+    return this.config.symbols.some(
+      (other: ExchangeSymbol) => other !== item && other.exchange === item.exchange && other.symbol.trim() === symbol,
+    );
+  }
+
   private async loadStrategies(): Promise<void> {
-    const definitions: StrategyDefinition[] = await this.fetchStrategiesOnceBackendIsUp();
+    const definitions: StrategyDefinition[] = await this.httpService.fetchStrategies();
     this.config.strategy = getKnownStrategy(this.config.strategy, definitions);
 
     this.config.strategySettings = Object.fromEntries(
@@ -234,16 +255,6 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     );
 
     this.strategyDefinitions.set(definitions.sort((a: StrategyDefinition, b: StrategyDefinition) => a.name.localeCompare(b.name)));
-  }
-
-  private async fetchStrategiesOnceBackendIsUp(): Promise<StrategyDefinition[]> {
-    while (true) {
-      try {
-        return await this.httpService.fetchStrategies();
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, this.STRATEGIES_RETRY_DELAY_MS));
-      }
-    }
   }
 
   private async loadExchangeSymbols(exchange: Exchange): Promise<void> {

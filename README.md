@@ -19,11 +19,13 @@ Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides
 
 - Node.js (e.g. 26.15.1)
 - MongoDB (local or cloud)
-- API keys for at least one exchange: Binance, KuCoin, or Alpaca (Binance + Alpaca recommended for full ticker coverage)
 
 ### Setup
 
-1. Add credentials of at least 1 exchange and MongoDB connection string to `apps/backend/.env` (copy from `apps/backend/_.env`)
+1. Copy [`apps/backend/_.env`](apps/backend/_.env) to `apps/backend/.env` and set `mongo_connection_string`.
+   - **Binance and KuCoin** require no API key or secret.
+   - **Alpaca** requires both `alpaca_api_key` and `alpaca_api_secret`.
+   - **CoinMarketCap** is an optional data source for automatic symbol selection (`coinmarketcap_api_key`).
 2. Install dependencies from the monorepo root:
    ```bash
    npm install

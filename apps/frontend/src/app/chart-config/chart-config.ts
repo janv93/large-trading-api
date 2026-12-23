@@ -136,11 +136,11 @@ function getValidSymbols(symbols: ExchangeSymbol[] | undefined): ExchangeSymbol[
     (item: ExchangeSymbol) => EXCHANGES.includes(item?.exchange) && typeof item?.symbol === 'string' && item.symbol.trim(),
   );
 
-  return validSymbols.map((item: ExchangeSymbol) => ({
-    exchange: item.exchange,
-    symbol: item.symbol.trim().toUpperCase(),
-    ...(item.exchange === Exchange.Alpaca && item.feed === AlpacaFeed.Iex ? { feed: AlpacaFeed.Iex } : {}),
-  }));
+  return validSymbols.map((item: ExchangeSymbol) => {
+    const symbol: ExchangeSymbol = { exchange: item.exchange, symbol: item.symbol.trim().toUpperCase() };
+    if (item.exchange === Exchange.Alpaca) symbol.feed = getAllowedValue(item.feed, Object.values(AlpacaFeed), AlpacaFeed.Sip);
+    return symbol;
+  });
 }
 
 function getAllowedValue<T>(value: unknown, allowedValues: T[], fallback: T): T {

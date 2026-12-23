@@ -51,10 +51,7 @@
         "./src/interfaces/index.ts"
       ],
       "@utils": [
-        "./src/utils.ts"
-      ],
-      "@clock": [
-        "./src/clock.ts"
+        "./src/utils/index.ts"
       ],
       "@constants": [
         "./src/constants.ts"
@@ -80,6 +77,7 @@
     "forceConsistentCasingInFileNames": true, /* Disallow inconsistently-cased references to the same file. */
   },
   "include": [
-    "src/**/*"
+    "src/**/*",
+    "__tests__/**/*"
   ]
 }

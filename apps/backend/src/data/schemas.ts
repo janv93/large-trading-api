@@ -124,28 +124,42 @@ export const appConfigSchema = new mongoose.Schema({
   },
 });
 
-export const barFetchTimesSchema = new mongoose.Schema(
-  {
-    symbol: {
-      type: String,
-      required: true,
-      index: true,
-    },
-    exchange: {
-      type: String,
-      required: true,
-      index: true,
-    },
-    feed: {
-      type: String,
-      required: false,
-      index: true,
-    },
-    timeframe: {
-      type: String,
-      required: true,
-      index: true,
-    },
+export const handledStockSplitsSchema = new mongoose.Schema({
+  splitId: {
+    type: String,
+    required: true,
+    unique: true,
   },
-  { timestamps: true },
-);
+  symbol: {
+    type: String,
+    required: true,
+    index: true,
+  },
+});
+
+export const barFetchTimesSchema = new mongoose.Schema({
+  symbol: {
+    type: String,
+    required: true,
+    index: true,
+  },
+  exchange: {
+    type: String,
+    required: true,
+    index: true,
+  },
+  feed: {
+    type: String,
+    required: false,
+    index: true,
+  },
+  timeframe: {
+    type: String,
+    required: true,
+    index: true,
+  },
+  updatedAt: {
+    type: Date,
+    required: true,
+  },
+});

@@ -8,24 +8,6 @@ import { calcBarCloseTime } from '@utils';
 export default abstract class FuturesExchange extends BaseExchange {
   private fundingFetchedUntilTimes: Map<string, number> = new Map();
 
-  /**
-   * initialize database with bars from predefined start date until now
-   * allows to cache already requested bars and only request recent bars
-   */
-  public async getBars(symbol: string, timeframe: Timeframe, newestBarCount: number, fetchLatest?: boolean): Promise<Bar[]> {
-    const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, newestBarCount);
-    let bars: Bar[] = storedBars;
-
-    if (fetchLatest || !storedBars.length || this.isBarOutdated(timeframe, storedBars.at(-1)!.times.open)) {
-      bars = await this.addMissingBars(symbol, timeframe, storedBars, newestBarCount);
-    } else {
-      this.log(`${symbol} already up to date`);
-    }
-
-    await this.addFundingRates(bars);
-    return bars;
-  }
-
   public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
     const bars: Bar[] = await this.fetchBarsFromStartUntilNow(symbol, startTime, timeframe);
     await this.addFundingRates(bars, startTime);
@@ -37,13 +19,13 @@ export default abstract class FuturesExchange extends BaseExchange {
     return fundingPayments.reduce((fundingRate: number, fundingPayment: FundingPayment) => fundingRate + fundingPayment.rate, 0);
   }
 
-  protected abstract fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]>;
-
-  private async addFundingRates(bars: Bar[], startTime?: number): Promise<void> {
+  public async addFundingRates(bars: Bar[], startTime?: number): Promise<void> {
     if (!bars.length) return;
     const endTime: number = calcBarCloseTime(bars.at(-1)!.times.open, bars[0].timeframe, this.exchange) - 1;
     this.assignFundingPayments(bars, await this.getFundingPayments(bars[0].symbol, startTime ?? bars[0].times.open, endTime));
   }
+
+  protected abstract fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]>;
 
   private async getFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
     const latestPaymentTime: number = (await database.readLatestFundingPaymentTime(this.exchange, symbol)) ?? 0;

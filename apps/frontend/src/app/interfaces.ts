@@ -1,6 +1,12 @@
 import { ExchangeSymbol, StrategySettings, Timeframe } from '@shared';
 import { ISeriesApi } from 'lightweight-charts';
 
+export enum RunStatus {
+  Idle,
+  Running,
+  Stopping,
+}
+
 export interface ChartConfig {
   timeframe: Timeframe;
   times: number;

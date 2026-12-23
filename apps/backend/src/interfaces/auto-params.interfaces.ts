@@ -1,10 +1,5 @@
 import { StrategyParams } from '@shared';
 
-export interface AutoParamsParamRange {
-  key: string;
-  values: number[];
-}
-
 export interface AutoParamsBenchmark {
   score: number;
   params: StrategyParams;

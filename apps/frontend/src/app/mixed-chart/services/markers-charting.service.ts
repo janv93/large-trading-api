@@ -117,13 +117,13 @@ export class MarkersChartingService {
     this.pivotPointMarkers = [];
     this.compactPivotPointMarkers = [];
 
-    bars
-      .filter((b: Bar) => b.chart?.pivotPoint)
-      .forEach((bar: Bar) => {
-        const marker: SeriesMarker<Time> = this.getPivotPointMarker(bar.chart!.pivotPoint!, bar);
-        this.pivotPointMarkers.push(marker);
-        this.compactPivotPointMarkers.push(this.getCompactMarker(bar, marker.position === 'belowBar', marker.color));
-      });
+    bars.forEach((bar: Bar) => {
+      if (!bar.chart?.pivotPoint) return;
+
+      const marker: SeriesMarker<Time> = this.getPivotPointMarker(bar.chart.pivotPoint, bar);
+      this.pivotPointMarkers.push(marker);
+      this.compactPivotPointMarkers.push(this.getCompactMarker(bar, marker.position === 'belowBar', marker.color));
+    });
   }
 
   private setSignalMarkers(bars: Bar[]): void {

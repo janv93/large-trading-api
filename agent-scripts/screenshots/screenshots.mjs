@@ -239,9 +239,9 @@ async function cleanUp() {
     browserConnection.close();
   }
 
-  startedProcesses
-    .filter((startedProcess) => startedProcess.exitCode === null)
-    .forEach((startedProcess) => spawnSync('taskkill', ['/T', '/F', '/PID', String(startedProcess.pid)], { stdio: 'ignore' }));
+  startedProcesses.forEach((startedProcess) => {
+    if (startedProcess.exitCode === null) spawnSync('taskkill', ['/T', '/F', '/PID', String(startedProcess.pid)], { stdio: 'ignore' });
+  });
 
   if (profileDirectory) await waitUntil(() => hasRemovedDirectory(profileDirectory), 10_000, `Could not remove ${profileDirectory}`);
 }

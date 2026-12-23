@@ -13,7 +13,7 @@ const strategyEntries = [];
 const singletonEntries = [];
 
 for (const file of sourceFiles) {
-  if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file.endsWith('.d.ts')) continue;
+  if (!file.endsWith('.ts') || file.endsWith('.d.ts')) continue;
 
   const entry = join('src', file);
 
@@ -26,8 +26,8 @@ for (const file of sourceFiles) {
   }
 }
 
-// Keep singletons shared and controllers beside the worker files they launch.
-const sharedEntries = [...singletonEntries, 'src/backtesting/live/live.ts', 'src/backtesting/backtest-pool/backtest-pool.ts'];
+// Keep singletons shared. Controllers and the strategy registry find the files they load relative to their own path, so each keeps its path.
+const sharedEntries = [...singletonEntries, 'src/backtesting/live/live.ts', 'src/backtesting/backtest-pool/backtest-pool.ts', 'src/routes/strategy-registry.ts'];
 // Worker threads launch files directly, so each needs its own bundle.
 const WORKER_ENTRIES = ['src/backtesting/live/worker.ts', 'src/backtesting/backtest-pool/worker.ts'];
 const sharedModules = new Set(sharedEntries.map((entry) => resolve(projectDir, entry)));
@@ -81,5 +81,3 @@ await Promise.all(
     }),
   ),
 );
-
-console.log(`Built ${entryPoints.length} backend bundles.`);

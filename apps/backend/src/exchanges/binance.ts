@@ -1,7 +1,7 @@
 ﻿import { Bar, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
-import clock from '@clock';
+import { clock } from '@utils';
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
 import database from '../data/database';
 import FuturesExchange from './futures-exchange';

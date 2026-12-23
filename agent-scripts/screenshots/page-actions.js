@@ -8,7 +8,7 @@ async function runBacktest(chartConfig, timeoutMs) {
   const runButton = document.querySelector('.run-button');
   if (runButton.disabled) throw new Error('The Run button is disabled, so the chart config of the screenshot is invalid');
   runButton.click();
-  await waitUntil(() => !appComponent.isRunning(), timeoutMs, 'The backtest did not finish');
+  await waitUntil(() => appComponent.runStatus() === appComponent.RUN_STATUS.Idle, timeoutMs, 'The backtest did not finish');
   const loadingStatus = appComponent.loadingService.status();
   if (loadingStatus?.isError) throw new Error(`The backtest failed: ${loadingStatus.info}`);
   await waitForFrames(3);
@@ -35,8 +35,10 @@ function getTrendLineHoverPoint() {
 
   const hoverPoint = longestTrendLinesFirst
     .flatMap((trendLine) => [0.5, 0.4, 0.6, 0.3, 0.7].map((lineFraction) => getPointOnLine(trendLine, lineFraction)))
-    .filter((point) => trendLines.filter((trendLine) => getPointToLineDistance(point, trendLine) <= 15).length === 1)
-    .find((point) => !markersCharting.isOnSignalMarker(point));
+    .find((point) => {
+      const nearbyTrendLineCount = trendLines.filter((trendLine) => getPointToLineDistance(point, trendLine) <= 15).length;
+      return nearbyTrendLineCount === 1 && !markersCharting.isOnSignalMarker(point);
+    });
 
   if (!hoverPoint) throw new Error('No trend line can be hovered without other trend lines or signals nearby');
   return getPagePoint(chartComponent, hoverPoint.x, hoverPoint.y);
@@ -91,8 +93,11 @@ function getFittingTrades(chartComponent, visibleBarCount) {
 function getUncrowdedBiggestMoveTrade(trades) {
   const fewestVisibleMarkerCount = Math.min(...trades.map((trade) => trade.visibleMarkerCount));
   const maxVisibleMarkerCount = Math.max(fewestVisibleMarkerCount, 6);
-  const uncrowdedTrades = trades.filter((trade) => trade.visibleMarkerCount <= maxVisibleMarkerCount);
-  return uncrowdedTrades.reduce((biggestTrade, trade) => (trade.priceMove > biggestTrade.priceMove ? trade : biggestTrade));
+
+  return trades.reduce((biggestTrade, trade) => {
+    if (trade.visibleMarkerCount > maxVisibleMarkerCount) return biggestTrade;
+    return !biggestTrade || trade.priceMove > biggestTrade.priceMove ? trade : biggestTrade;
+  }, undefined);
 }
 
 function getTrade(entryMarker, bars, visibleBarCount, markerBarIndices) {

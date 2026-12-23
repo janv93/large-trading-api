@@ -1,7 +1,6 @@
 import { Component, computed, linkedSignal, signal } from '@angular/core';
 import { Bar } from '@shared';
-import { finalize, Subscription } from 'rxjs';
-import { ChartConfig } from '@interfaces';
+import { ChartConfig, RunStatus } from '@interfaces';
 import { getBarProfit } from '@utils';
 import { isMultiConfig, loadChartConfig, saveChartConfig } from '../chart-config/chart-config';
 import { HttpService } from '../http.service';
@@ -21,7 +20,7 @@ export class AppComponent {
   public readonly positionSizeChecked = signal(false);
   public readonly chartingChecked = signal(true);
   public readonly indicatorsChecked = linkedSignal(() => !this.isMulti());
-  public readonly isRunning = signal(false);
+  public readonly runStatus = signal(RunStatus.Idle);
   public readonly activeConfig = signal(loadChartConfig());
   public readonly isMulti = computed(() => isMultiConfig(this.activeConfig()));
   public readonly currentPage = signal(0);
@@ -33,7 +32,7 @@ export class AppComponent {
   });
 
   protected readonly getTickerKey = getTickerKey;
-  private runSubscription: Subscription;
+  protected readonly RUN_STATUS = RunStatus;
   private readonly newestSignalTimes = new WeakMap<Bar[], number>();
 
   constructor(
@@ -49,63 +48,56 @@ export class AppComponent {
     this.currentPage.update((page: number) => Math.min(this.totalPages() - 1, page + 1));
   }
 
-  public run(config: ChartConfig): void {
-    if (this.isRunning()) return;
-
-    this.isRunning.set(true);
+  public async run(config: ChartConfig): Promise<void> {
+    if (this.runStatus() !== RunStatus.Idle) return;
+    this.runStatus.set(RunStatus.Running);
     this.tickers.set([]);
     this.currentPage.set(0);
     this.activeConfig.set(config);
+    this.loadingService.showLoading(config.live ? 'Fetching live' : 'Fetching backtest', config.live ? '/live' : '/backtest');
 
-    if (config.live) {
-      this.runLive(config);
-    } else {
-      this.runBacktest(config);
+    try {
+      for await (const bars of this.httpService.fetchBars(config)) {
+        if (this.runStatus() === RunStatus.Stopping) continue;
+
+        if (config.live) {
+          this.addLiveBars(config, bars);
+        } else {
+          this.tickers.update((tickers: Bar[][]) => [...tickers, bars]);
+        }
+      }
+
+      if (this.runStatus() === RunStatus.Stopping) {
+        this.loadingService.hide();
+      } else if (!this.tickers().length) {
+        this.loadingService.showError('No data received');
+      } else if (!config.live) {
+        this.completeBacktest(config);
+      }
+    } catch (err) {
+      this.loadingService.showError(err instanceof Error ? err : String(err));
+    } finally {
+      this.runStatus.set(RunStatus.Idle);
     }
   }
 
-  public stop(): void {
-    this.runSubscription.unsubscribe();
-    this.loadingService.hide();
-  }
+  public async stop(): Promise<void> {
+    if (this.runStatus() !== RunStatus.Running) return;
+    this.runStatus.set(RunStatus.Stopping);
 
-  private runBacktest(config: ChartConfig): void {
-    this.loadingService.showLoading('Fetching backtest', '/backtest');
-
-    this.runSubscription = this.httpService
-      .fetchBacktestBars(config)
-      .pipe(finalize(() => this.isRunning.set(false)))
-      .subscribe({
-        next: (bars: Bar[]) => this.tickers.update((tickers: Bar[][]) => [...tickers, bars]),
-        error: (err: Error) => this.loadingService.showError(err),
-        complete: () => this.completeBacktest(config),
-      });
+    try {
+      await this.httpService.sendStop();
+    } catch (err) {
+      if (this.runStatus() !== RunStatus.Stopping) return;
+      this.runStatus.set(RunStatus.Running);
+      this.loadingService.showError(err instanceof Error ? err : String(err));
+    }
   }
 
   private completeBacktest(config: ChartConfig): void {
-    if (!this.tickers().length) {
-      this.loadingService.showError('No data received');
-      return;
-    }
-
     if (isMultiConfig(config)) this.tickers.update((tickers: Bar[][]) => this.getSortedByProfit(tickers));
     saveChartConfig(config);
     this.loadingService.hide();
-  }
-
-  private runLive(config: ChartConfig): void {
-    this.loadingService.showLoading('Fetching live', '/live');
-
-    this.runSubscription = this.httpService
-      .fetchLiveBars(config)
-      .pipe(finalize(() => this.isRunning.set(false)))
-      .subscribe({
-        next: (changedBars: Bar[]) => this.addLiveBars(config, changedBars),
-        error: (err: Error) => this.loadingService.showError(err),
-        complete: () => {
-          if (!this.tickers().length) this.loadingService.showError('No data received');
-        },
-      });
   }
 
   private addLiveBars(config: ChartConfig, changedBars: Bar[]): void {

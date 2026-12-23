@@ -1,0 +1,186 @@
+import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isExitSignal } from '@shared';
+import clock from './clock';
+import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND, MS_PER_WEEK } from '@constants';
+
+export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
+  return { ...signal, uniqueIdentifier: JSON.stringify(signal.uniqueIdentifier) };
+}
+
+const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
+
+const MS_PER_TIMEFRAME_UNIT: Record<string, number> = {
+  m: MS_PER_MINUTE,
+  h: MS_PER_HOUR,
+  d: MS_PER_DAY,
+  w: MS_PER_WEEK,
+  M: 30 * MS_PER_DAY,
+};
+
+export function timeframeToMilliseconds(timeframe: Timeframe): number {
+  const unit: string = timeframe.slice(-1);
+  const value: number = Number(timeframe.slice(0, -1));
+  return value * MS_PER_TIMEFRAME_UNIT[unit];
+}
+
+export function calcBarCloseTime(openTime: number, timeframe: Timeframe, exchange: Exchange): number {
+  const unit: string = timeframe.slice(-1);
+  if (unit === 'm' || unit === 'h') return openTime + timeframeToMilliseconds(timeframe);
+
+  const timeZone: string = getExchangeTimeZone(exchange);
+  const openOffset: number = getTimeZoneOffset(openTime, timeZone);
+  const localCloseTime: number = calcCalendarCloseTime(openTime + openOffset, timeframe);
+  return localCloseTime - getTimeZoneOffset(localCloseTime - openOffset, timeZone);
+}
+
+export function calcNextBarOpenTime(lastBar: Bar, time: number): number {
+  const { timeframe, exchange } = lastBar;
+  let openTime: number = calcBarCloseTime(lastBar.times.open, timeframe, exchange);
+  if (time <= openTime) return openTime;
+
+  if (timeframe.endsWith('m') || timeframe.endsWith('h')) {
+    const elapsedMs: number = time - openTime;
+    return time - (elapsedMs % timeframeToMilliseconds(timeframe));
+  }
+
+  let closeTime: number = calcBarCloseTime(openTime, timeframe, exchange);
+
+  while (closeTime <= time) {
+    openTime = closeTime;
+    closeTime = calcBarCloseTime(openTime, timeframe, exchange);
+  }
+
+  return openTime;
+}
+
+export function getExchangeTimeZone(exchange: Exchange): string {
+  switch (exchange) {
+    case Exchange.Alpaca:
+      return 'America/New_York';
+    case Exchange.Binance:
+    case Exchange.Kucoin:
+      return 'UTC';
+  }
+}
+
+export function getTimeZoneOffset(time: number, timeZone: string): number {
+  const parts: Intl.DateTimeFormatPart[] = getDateTimeFormat(timeZone).formatToParts(time);
+  const localDateParts: Record<string, number> = Object.fromEntries(
+    parts.map((part: Intl.DateTimeFormatPart) => [part.type, Number(part.value)]),
+  );
+  const localTime: number = Date.UTC(
+    localDateParts.year,
+    localDateParts.month - 1,
+    localDateParts.day,
+    localDateParts.hour,
+    localDateParts.minute,
+  );
+  return localTime - Math.floor(time / MS_PER_MINUTE) * MS_PER_MINUTE;
+}
+
+function getDateTimeFormat(timeZone: string): Intl.DateTimeFormat {
+  const cachedDateTimeFormat: Intl.DateTimeFormat | undefined = dateTimeFormats.get(timeZone);
+  if (cachedDateTimeFormat) return cachedDateTimeFormat;
+
+  const dateTimeFormat: Intl.DateTimeFormat = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+  });
+
+  dateTimeFormats.set(timeZone, dateTimeFormat);
+  return dateTimeFormat;
+}
+
+function calcCalendarCloseTime(openTime: number, timeframe: Timeframe): number {
+  if (!timeframe.endsWith('M')) return openTime + timeframeToMilliseconds(timeframe);
+  const closeDate = new Date(openTime);
+  closeDate.setUTCMonth(closeDate.getUTCMonth() + Number(timeframe.slice(0, -1)));
+  return closeDate.getTime();
+}
+
+export function timeframeToSeconds(timeframe: Timeframe): number {
+  return timeframeToMilliseconds(timeframe) / MS_PER_SECOND;
+}
+
+export function timeframeToMinutes(timeframe: Timeframe): number {
+  return timeframeToMilliseconds(timeframe) / MS_PER_MINUTE;
+}
+
+export function calcStartTime(timeframe: Timeframe): number {
+  const MAX_BAR_COUNT: number = 100_000;
+  const MIN_TIMESTAMP: number = 1_000_000_000_000; // Sept 2001 — minimum valid 13-digit ms timestamp, relevant for kucoin
+  return Math.max(clock.now() - MAX_BAR_COUNT * timeframeToMilliseconds(timeframe), MIN_TIMESTAMP);
+}
+
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+
+    if (signal?.aborted) {
+      onAbort();
+    } else {
+      signal?.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
+
+export function calcSharpe(changes: number[]): number {
+  const averageChange: number = calcAverage(changes);
+  const deviation: number = calcStandardDeviation(changes);
+  const isWithoutNoise: boolean = deviation <= Math.abs(averageChange) * 1e-9;
+  return isWithoutNoise ? 0 : averageChange / deviation;
+}
+
+export function formatDuration(ms: number): string {
+  const minutes = Math.floor(ms / MS_PER_MINUTE);
+  const seconds = Math.floor((ms % MS_PER_MINUTE) / MS_PER_SECOND);
+  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+}
+
+export function countBars(tickers: Bar[][]): number {
+  return tickers.reduce((sum, bars) => sum + bars.length, 0);
+}
+
+export function calcAverage(numbers: number[]): number {
+  return numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
+}
+
+export function calcStandardDeviation(numbers: number[]): number {
+  const average: number = calcAverage(numbers);
+  const variance: number = calcAverage(numbers.map((x: number) => (x - average) ** 2));
+  return Math.sqrt(variance);
+}
+
+export function calcAverageAbsoluteRelativeChange(numbers: number[]): number {
+  if (numbers.length < 2) return 0;
+  let totalChange = 0;
+
+  for (let i = 1; i < numbers.length; i++) {
+    const change = Math.abs(numbers[i] - numbers[i - 1]) / numbers[i - 1];
+    totalChange += change;
+  }
+
+  return totalChange / (numbers.length - 1);
+}
+
+// e.g. 10 -> 15 = 0.5
+export function calcPriceChange(startPrice: number, endPrice: number): number {
+  return (endPrice - startPrice) / startPrice;
+}
+
+export function isTriggeredExitSignal(signal: Signal): boolean {
+  const isExit: boolean = isExitSignal(signal);
+  return isExit && signal !== Signal.ExitAll && signal !== Signal.Exit;
+}

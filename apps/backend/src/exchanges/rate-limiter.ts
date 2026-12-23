@@ -1,9 +1,8 @@
 import { RateLimitBudgetReport } from '@interfaces';
 import { AxiosResponse } from 'axios';
 import { EventEmitter, once } from 'events';
-import clock from '@clock';
-import clientDisconnect from '../client-disconnect';
-import { sleep } from '@utils';
+import executionContext from '../execution-context';
+import { clock, sleep } from '@utils';
 
 export default class RateLimiter {
   private budgetReports: RateLimitBudgetReport[] = [];
@@ -63,11 +62,11 @@ export default class RateLimiter {
   }
 
   private async waitForBudgetReset(): Promise<void> {
-    await sleep(this.getNextResetTime() - clock.now(), clientDisconnect.signal);
+    await sleep(this.getNextResetTime() - clock.now(), executionContext.signal);
   }
 
   private async waitForBudgetReport(): Promise<void> {
-    await once(this.requestEvents, 'finished', { signal: clientDisconnect.signal });
+    await once(this.requestEvents, 'finished', { signal: executionContext.signal });
   }
 
   private canSend(weight: number): boolean {

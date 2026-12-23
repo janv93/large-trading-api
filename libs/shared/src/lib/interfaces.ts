@@ -38,6 +38,7 @@ export enum Signal {
 }
 
 export enum AlpacaFeed {
+  Sip = 'sip',
   Iex = 'iex',
 }
 

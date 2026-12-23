@@ -1,7 +1,6 @@
 import { BacktestSignal, Bar, BarPrices, StrategyParams } from '@shared';
 import { BacktesterState, LiveFundingTimeRange, LivePriceTick, StrategyState } from '@interfaces';
-import clock from '@clock';
-import { calcBarCloseTime } from '@utils';
+import { calcBarCloseTime, calcNextBarOpenTime, clock } from '@utils';
 
 export default class LiveWorkerLifecycle {
   private readonly bars: Bar[] = [];
@@ -54,7 +53,8 @@ export default class LiveWorkerLifecycle {
     const prices: BarPrices = { open: price, high: price, low: price, close: price };
 
     if (!this.observedPrices) {
-      this.bars.push(this.createBar(prices, this.calcNewBarOpenTime(time)));
+      const openTime: number = calcNextBarOpenTime(this.bars.at(-1)!, time);
+      this.bars.push(this.createBar(prices, openTime));
       this.observedPrices = prices;
     } else {
       this.bars.at(-1)!.prices = prices;
@@ -97,16 +97,6 @@ export default class LiveWorkerLifecycle {
   private isActiveOrNewBarTime(time: number): boolean {
     if (this.observedPrices) return time >= this.bars.at(-1)!.times.open && time < this.getNextOpenTime();
     return time >= this.getNextOpenTime();
-  }
-
-  private calcNewBarOpenTime(time: number): number {
-    let openTime: number = this.getNextOpenTime();
-
-    while (this.calcCloseTime(openTime) <= time) {
-      openTime = this.calcCloseTime(openTime);
-    }
-
-    return openTime;
   }
 
   private calcCloseTime(openTime: number): number {

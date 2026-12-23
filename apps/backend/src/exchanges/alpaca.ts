@@ -1,12 +1,11 @@
-﻿import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
-import { AlpacaBarPage, AlpacaSession, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
+import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
+import { AlpacaBarPage, AlpacaSession, AlpacaStockSplit, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
-import clock from '@clock';
-import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
+import { clock } from '@utils';
+import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
 import database from '../data/database';
 import BaseExchange from './base-exchange';
 import RateLimiter from './rate-limiter';
-import { getExchangeTimeZone, getTimeZoneOffset } from '@utils';
 
 class Alpaca extends BaseExchange {
   readonly exchange = Exchange.Alpaca;
@@ -15,6 +14,7 @@ class Alpaca extends BaseExchange {
     marketDataV1: 'https://data.alpaca.markets/v1beta1',
     marketDataV2: 'https://data.alpaca.markets/v2',
     tradingV2: 'https://api.alpaca.markets/v2',
+    tradingV3: 'https://api.alpaca.markets/v3',
   };
 
   private readonly marketDataRateLimiter = new RateLimiter(
@@ -27,24 +27,34 @@ class Alpaca extends BaseExchange {
     () => this.logWarn('Trading rate limit reached, waiting'),
   );
 
-  private lastFetchTimes: Map<string, number> = new Map();
-  private sessionsByFeed: Map<AlpacaFeed | undefined, AlpacaSession[]> = new Map();
+  private readonly LATE_STOCK_SPLIT_LOOKBACK_MS = 30 * MS_PER_DAY;
+  private readonly sessionsByFeed = new Map<AlpacaFeed, AlpacaSession[]>();
 
-  public async isInSession(feed?: AlpacaFeed): Promise<boolean> {
-    const now: number = clock.now();
-
-    if (!this.sessionsByFeed.get(feed)?.some((session: AlpacaSession) => session.close > now)) {
-      this.sessionsByFeed.set(feed, await this.fetchSessions(feed));
-    }
-
-    return this.sessionsByFeed.get(feed)!.some((session: AlpacaSession) => session.open <= now && now < session.close);
+  public hasCredentials(): boolean {
+    return Boolean(process.env.alpaca_api_key?.trim() && process.env.alpaca_api_secret?.trim());
   }
 
-  public async fetchPriceTicks(symbols: string[], feed: AlpacaFeed | undefined, timeoutMs: number): Promise<Map<string, LivePriceTick>> {
+  public async init(): Promise<void> {
+    this.sessionsByFeed.set(AlpacaFeed.Sip, await this.fetchSessions('NASDAQ'));
+    this.sessionsByFeed.set(AlpacaFeed.Iex, await this.fetchSessions('IEX'));
+  }
+
+  public isInSession(feed: AlpacaFeed): boolean {
+    const now: number = clock.now();
+    const sessions = this.sessionsByFeed.get(feed)!;
+    return sessions.some((session: AlpacaSession) => session.open <= now && now < session.close);
+  }
+
+  public wasMarketOpenDuring(startTime: number, endTime: number, feed: AlpacaFeed): boolean {
+    const sessions = this.sessionsByFeed.get(feed)!;
+    return sessions.some((session: AlpacaSession) => session.open < endTime && startTime < session.close);
+  }
+
+  public async fetchPriceTicks(symbols: string[], feed: AlpacaFeed, timeoutMs: number): Promise<Map<string, LivePriceTick>> {
     const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
       axios.get(`${this.BASE_URLS.marketDataV2}/stocks/trades/latest`, {
         ...this.getRequestOptions(),
-        params: { symbols: symbols.join(','), ...(feed ? { feed } : {}) },
+        params: { symbols: symbols.join(','), feed },
         signal: AbortSignal.timeout(timeoutMs),
       }),
     );
@@ -52,40 +62,6 @@ class Alpaca extends BaseExchange {
     return new Map(
       Object.entries(response.data.trades).map(([symbol, trade]: [string, any]) => [symbol, { price: trade.p, time: Date.parse(trade.t) }]),
     );
-  }
-
-  /**
-   * initialize database with bars from predefined start date until now
-   * allows to cache already requested bars and only request recent bars
-   */
-  public async getBars(
-    symbol: string,
-    timeframe: Timeframe,
-    newestBarCount: number,
-    feed?: AlpacaFeed,
-    fetchLatest?: boolean,
-  ): Promise<Bar[]> {
-    const storedBars: Bar[] = await database.readBars(symbol, timeframe, this.exchange, newestBarCount, feed);
-    if (!storedBars.length) return this.addMissingBars(symbol, timeframe, storedBars, newestBarCount, feed);
-
-    const lastStoredOpenTime: number = storedBars.at(-1)!.times.open;
-
-    const cacheKey = `${symbol}_${timeframe}_${feed ?? 'sip'}`;
-    const lastFetchTime: number | undefined =
-      this.lastFetchTimes.get(cacheKey) ?? (await database.readBarFetchTime(symbol, timeframe, this.exchange, feed));
-
-    if (fetchLatest || this.isBarOutdated(timeframe, lastStoredOpenTime, lastFetchTime)) {
-      const hasNewStockSplits: boolean = (await this.fetchStockSplitSymbols([symbol], lastStoredOpenTime)).length > 0;
-      if (hasNewStockSplits) await database.deleteAllBarsWithSymbol(symbol, this.exchange);
-      const remainingStoredBars: Bar[] = hasNewStockSplits ? [] : storedBars;
-      const bars: Bar[] = await this.addMissingBars(symbol, timeframe, remainingStoredBars, newestBarCount, feed);
-      this.lastFetchTimes.set(cacheKey, clock.now());
-      await database.updateBarFetchTime(symbol, timeframe, this.exchange, feed);
-      return bars;
-    } else {
-      this.log(`${symbol} already up to date`);
-      return storedBars;
-    }
   }
 
   public async fetchSymbols(): Promise<string[]> {
@@ -109,13 +85,13 @@ class Alpaca extends BaseExchange {
   }
 
   public async runMigrations(): Promise<void> {
-    await this.deleteStockSplitSymbols();
+    await this.removeBarsWithPastStockSplits();
   }
 
   /**
    * fetch bars from startTime until now
    */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]> {
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed: AlpacaFeed): Promise<Bar[]> {
     const bars: Bar[] = [];
     let pageToken: string | undefined;
 
@@ -136,11 +112,18 @@ class Alpaca extends BaseExchange {
     return 0;
   }
 
+  public async getUnhandledStockSplitIds(symbol: string, lastCheckTime: number): Promise<string[]> {
+    const stockSplits: AlpacaStockSplit[] = await this.fetchStockSplits([symbol], lastCheckTime - this.LATE_STOCK_SPLIT_LOOKBACK_MS);
+    if (!stockSplits.length) return [];
+    const handledStockSplitIds: string[] = await database.readHandledStockSplitIds(symbol);
+    return stockSplits.map((stockSplit: AlpacaStockSplit) => stockSplit.id).filter((id: string) => !handledStockSplitIds.includes(id));
+  }
+
   private async fetchBars(
     symbol: string,
     timeframe: Timeframe,
     startTime: number,
-    feed?: AlpacaFeed,
+    feed: AlpacaFeed,
     pageToken?: string,
   ): Promise<AlpacaBarPage> {
     const url = `${this.BASE_URLS.marketDataV2}/stocks/${symbol}/bars`;
@@ -149,7 +132,7 @@ class Alpaca extends BaseExchange {
       timeframe: this.mapTimeframe(timeframe),
       limit: 10000,
       adjustment: 'split',
-      ...(feed ? { feed } : {}),
+      feed,
       start: new Date(startTime).toISOString(),
       ...(pageToken ? { page_token: pageToken } : {}),
     };
@@ -174,50 +157,55 @@ class Alpaca extends BaseExchange {
     return response.data.most_actives.map((stock: any) => stock.symbol);
   }
 
-  // return all of the {symbols} that had a stock split
   // 1-time cleanup of database, deletes all bars of symbols that had stock splits so that future bars use the same price multiplier as past bars
-  private async deleteStockSplitSymbols(): Promise<void> {
+  private async removeBarsWithPastStockSplits(): Promise<void> {
     const hadStockSplitCleanup: boolean = await database.readHadStockSplitCleanup();
     if (hadStockSplitCleanup) return;
     this.log(`Delete all database symbols with stock splits`);
     const stockSymbols: string[] = await database.readSymbolsWithBars(this.exchange);
 
     if (stockSymbols.length) {
-      const stockSplitSymbols: string[] = await this.fetchStockSplitSymbols(stockSymbols);
-      await Promise.all(stockSplitSymbols.map((symbol: string) => database.deleteAllBarsWithSymbol(symbol, this.exchange)));
+      const stockSplits: AlpacaStockSplit[] = await this.fetchStockSplits(stockSymbols);
+      const stockSplitSymbols: string[] = Array.from(new Set(stockSplits.map((stockSplit: AlpacaStockSplit) => stockSplit.symbol)));
+      await Promise.all(stockSplitSymbols.map((symbol: string) => database.deleteBarHistory(symbol, this.exchange)));
     }
 
     await database.updateHadStockSplitCleanup();
   }
 
-  private async fetchStockSplitSymbols(symbols: string[], startTime?: number): Promise<string[]> {
+  private async fetchStockSplits(symbols: string[], startTime?: number): Promise<AlpacaStockSplit[]> {
     this.log(`Get stock splits for ${symbols}`);
     const URL = `${this.BASE_URLS.marketDataV1}/corporate-actions`;
     const startDate: string = startTime ? new Date(startTime).toISOString().split('T')[0] : '2000-01-01';
 
-    const queryParams = {
-      symbols: symbols.join(','),
-      start: startDate,
-      types: 'forward_split,reverse_split',
-      limit: 1000,
-    };
+    const stockSplits: AlpacaStockSplit[] = [];
+    let pageToken: string | undefined;
 
-    this.log('GET ' + this.createUrl(URL, queryParams));
-    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
-      axios.get(URL, { ...this.getRequestOptions(), params: queryParams }),
-    );
-    const corporateActions: any = response.data.corporate_actions;
-    const allSplits: any[] = [...(corporateActions.forward_splits || []), ...(corporateActions.reverse_splits || [])];
-    const symbolsWithSplits: string[] = allSplits.map((split: any) => split.symbol);
-    const uniqueSymbolsWithSplits: string[] = Array.from(new Set(symbolsWithSplits));
+    do {
+      const queryParams = {
+        symbols: symbols.join(','),
+        start: startDate,
+        types: 'forward_split,reverse_split',
+        limit: 1000,
+        ...(pageToken ? { page_token: pageToken } : {}),
+      };
 
-    if (uniqueSymbolsWithSplits.length) {
-      this.log(`Found stock splits for ${uniqueSymbolsWithSplits}`);
+      this.log('GET ' + this.createUrl(URL, queryParams));
+      const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
+        axios.get(URL, { ...this.getRequestOptions(), params: queryParams }),
+      );
+      const actions = response.data.corporate_actions;
+      stockSplits.push(...(actions.forward_splits ?? []), ...(actions.reverse_splits ?? []));
+      pageToken = response.data.next_page_token;
+    } while (pageToken);
+
+    if (stockSplits.length) {
+      this.log(`Found stock splits for ${stockSplits.map((stockSplit: AlpacaStockSplit) => stockSplit.symbol)}`);
     } else {
       this.log(`No stock splits for ${symbols}`);
     }
 
-    return uniqueSymbolsWithSplits;
+    return stockSplits;
   }
 
   private getRequestOptions(): AxiosRequestConfig {
@@ -229,53 +217,36 @@ class Alpaca extends BaseExchange {
     };
   }
 
-  private async fetchSessions(feed?: AlpacaFeed): Promise<AlpacaSession[]> {
-    const queryParams = {
-      start: this.getNewYorkDate(clock.now()),
-      end: this.getNewYorkDate(clock.now() + 14 * MS_PER_DAY),
-    };
-
-    const URL = `${this.BASE_URLS.tradingV2}/calendar`;
+  private async fetchSessions(market: string): Promise<AlpacaSession[]> {
+    const queryParams = { start: '2001-01-01', end: '2100-12-31' };
+    const URL = `${this.BASE_URLS.tradingV3}/calendar/${market}`;
     this.log('GET ' + this.createUrl(URL, queryParams));
-    const response: AxiosResponse = await this.tradingRateLimiter.send(1, () =>
-      axios.get(URL, { ...this.getRequestOptions(), params: queryParams }),
-    );
+    let response: AxiosResponse;
 
-    return response.data.map((tradingDay: any) => (feed === AlpacaFeed.Iex ? this.getIexSession(tradingDay) : this.getSession(tradingDay)));
+    try {
+      response = await this.tradingRateLimiter.send(1, () => axios.get(URL, { ...this.getRequestOptions(), params: queryParams }));
+    } catch (err) {
+      throw new Error(`Failed to fetch the ${market} calendar: ${this.getErrorMessage(err)}`, { cause: err });
+    }
+
+    const sessions: AlpacaSession[] = response.data.calendar.map((calendarDay: any) => ({
+      open: Date.parse(calendarDay.overnight_start ?? calendarDay.pre_start ?? calendarDay.core_start),
+      close: Date.parse(calendarDay.post_end ?? calendarDay.core_end),
+    }));
+
+    if (!sessions.length || !sessions.every((session: AlpacaSession) => session.open < session.close)) {
+      throw new Error(`Invalid Alpaca calendar for ${market} from ${queryParams.start} to ${queryParams.end}`);
+    }
+
+    return sessions;
   }
 
-  private getSession(tradingDay: any): AlpacaSession {
-    return {
-      open: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.session_open),
-      close: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.session_close),
-    };
-  }
-
-  private getIexSession(tradingDay: any): AlpacaSession {
-    const PRE_MARKET_OPEN = '08:00';
-    const POST_MARKET_DURATION: number = MS_PER_HOUR;
-
-    return {
-      open: this.getNewYorkTimeAsUtc(tradingDay.date, PRE_MARKET_OPEN),
-      close: this.getNewYorkTimeAsUtc(tradingDay.date, tradingDay.close) + POST_MARKET_DURATION,
-    };
-  }
-
-  private getNewYorkDate(time: number): string {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: getExchangeTimeZone(this.exchange) }).format(time);
-  }
-
-  private getNewYorkTimeAsUtc(date: string, time: string): number {
-    const localTime: number = Date.parse(`${date}T${time.slice(0, 2)}:${time.slice(-2)}:00Z`);
-    return localTime - getTimeZoneOffset(Date.parse(`${date}T12:00:00Z`), getExchangeTimeZone(this.exchange));
-  }
-
-  private mapBars(symbol: string, timeframe: Timeframe, alpacaBars: any[], feed?: AlpacaFeed): Bar[] {
+  private mapBars(symbol: string, timeframe: Timeframe, alpacaBars: any[], feed: AlpacaFeed): Bar[] {
     return alpacaBars.map((alpacaBar: any) => {
       return {
         symbol,
         exchange: this.exchange,
-        ...(feed ? { feed } : {}),
+        feed,
         timeframe,
         times: {
           open: new Date(alpacaBar.t).getTime(),

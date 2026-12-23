@@ -1,6 +1,6 @@
 <chart-config
   [initialConfig]="activeConfig()"
-  [disabled]="isRunning()"
+  [runStatus]="runStatus()"
   (runRequested)="run($event)"
   (stopRequested)="stop()"
 ></chart-config>
@@ -15,7 +15,7 @@
         <code class="d-inline-block ms-5 fs-3" [class.error-text]="status.isError">{{ status.info }}</code>
       </div>
     </div>
-  } @else if (!isRunning() && !tickers().length) {
+  } @else if (runStatus() === RUN_STATUS.Idle && !tickers().length) {
     <div class="empty-hint">Choose settings and press Run</div>
   }
   @if (tickers().length) {

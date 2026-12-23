@@ -2,6 +2,7 @@
 
 ## Design Principles
 
+- Most important rule: code must generally fit the rest of the project, especially the code in its nearest scope, such as the same function, file or folder. It should not add complexity, and it should avoid nesting. Code must be readable to any developers, not only seniors.
 - Structure code clearly and reasonably from first principles. Do not preserve complexity or technical debt merely because it already exists; retain it only when intentional, and document what is retained and why in the relevant feature's `AGENTS.md`.
 - Do not repeat yourself (DRY): keep every piece of information and every piece of logic in exactly one place. Extract logic that is needed in several places into one function.
 - Write scalable code: structure it so that it still works well when the codebase grows.
@@ -55,6 +56,17 @@
 
 ## Control Flow
 
+- An inner function is allowed only if it is short, synchronous, does one simple task and is used in at least two places within the same enclosing function or method. For example, `isActive` can be reused in `items.filter(isActive)` and `archivedItems.filter(isActive)`.
+- In the backend, use callbacks only for progress updates or when an API requires one.
+- Never use `for await` or `yield` in the backend. Use a regular loop and await any step that must finish before the next item.
+
+  ```typescript
+  for (const item of items) {
+    const result = await processItem(item);
+    await writeResult(result);
+  }
+  ```
+
 - Never add fallbacks for values that cannot occur, such as a `default` case for an enum value no caller can pass.
 - Write an `if` without braces only when it has no `else`. Once there is an `else`, put every branch in braces.
 
@@ -70,6 +82,7 @@
     wait();
   }
   ```
+
 - Use an early `return` or `continue` only to save nesting for code that follows it. When the guarded code is already the last thing in its function or loop body, write a plain `if` with the positive condition instead.
 
   ```typescript
@@ -85,21 +98,22 @@
   }
   ```
 
-- Filter out unwanted elements before calling an array method such as `forEach` or `reduce` when doing so preserves behavior. If the callback needs the original indices, keep the full array and skip elements inside the callback. This rule does not apply to `for` loops.
+- For performance reasons, skip unwanted elements with an early `return` inside the callback of an array method such as `forEach` or `reduce` instead of filtering them out beforehand, when doing so preserves behavior.
 
   ```typescript
   // Avoid
-  items.forEach((item) => {
-    if (item.isDone) return;
-    process(item);
-  });
+  items
+    .filter((item) => !item.isDone)
+    .forEach((item) => {
+      const result = process(item);
+      save(result);
+    });
 
   // Prefer
-  items.filter((item) => !item.isDone).forEach((item) => process(item));
-
-  // Keep the original indices
-  items.forEach((item, i) => {
-    if (!item.isDone) processAt(i, item);
+  items.forEach((item) => {
+    if (item.isDone) return;
+    const result = process(item);
+    save(result);
   });
   ```
 
@@ -118,12 +132,6 @@
 
   return item;
   ```
-
-## Testing
-
-- Never define interfaces solely for tests.
-- Never adapt production code to tests. Adapt tests to the intended production behavior, not production behavior to test implementation details.
-  For example, avoid `run(now = clock())` added only so tests can pass a time; keep `run()` and mock `clock()` in the tests.
 
 ## Updating This Guide
 

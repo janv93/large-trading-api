@@ -1,12 +1,12 @@
-﻿import clock from '@clock';
 import { MS_PER_DAY } from '@constants';
 import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
 import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
-import { calcStartTime } from '@utils';
-import { DeleteResult, UpdateResult } from 'mongodb';
+import { calcStartTime, clock } from '@utils';
+import { BulkWriteResult, DeleteResult } from 'mongodb';
 import mongoose from 'mongoose';
 import Base from '../base';
-import clientDisconnect from '../client-disconnect';
+import executionContext from '../execution-context';
+import DatabaseMigrations from './database-migrations';
 import {
   alpacaSymbolsSchema,
   appConfigSchema,
@@ -16,13 +16,14 @@ import {
   binanceSymbolsSchema,
   cmcSymbolsSchema,
   fundingPaymentSchema,
+  handledStockSplitsSchema,
 } from './schemas';
 
 mongoose.set('strictQuery', true);
 
 mongoose.plugin((schema: mongoose.Schema) =>
   schema.pre('find', function () {
-    this.setOptions({ signal: clientDisconnect.signal });
+    this.setOptions({ signal: executionContext.signal });
   }),
 );
 
@@ -35,6 +36,7 @@ class Database extends Base {
   private cmcSymbols: mongoose.Model<any>;
   private appConfig: mongoose.Model<any>;
   private barFetchTimes: mongoose.Model<any>;
+  private handledStockSplits: mongoose.Model<any>;
 
   constructor() {
     super();
@@ -46,6 +48,7 @@ class Database extends Base {
     this.cmcSymbols = mongoose.model('CmcSymbols', cmcSymbolsSchema);
     this.appConfig = mongoose.model('AppConfig', appConfigSchema);
     this.barFetchTimes = mongoose.model('BarFetchTimes', barFetchTimesSchema);
+    this.handledStockSplits = mongoose.model('HandledStockSplits', handledStockSplitsSchema);
   }
 
   public async init(): Promise<void> {
@@ -59,41 +62,32 @@ class Database extends Base {
   }
 
   public async writeBars(bars: Bar[]): Promise<void> {
-    if (bars.length === 0) {
-      this.log('0 bars to write. Exiting...');
-    } else {
-      // check if doc with "filter" props exists. if not, adds doc with "filter" and "$setOnInsert" properties combined
-      const bulkWriteOperations = bars.map((bar) => ({
-        updateOne: {
-          filter: {
-            symbol: bar.symbol,
-            exchange: bar.exchange,
-            ...(bar.feed ? { feed: bar.feed } : { feed: { $exists: false } }),
-            timeframe: bar.timeframe,
-            openTime: bar.times.open,
-          },
-          update: {
-            $setOnInsert: {
-              ...(bar.feed ? { feed: bar.feed } : {}),
-              openPrice: bar.prices.open,
-              closePrice: bar.prices.close,
-              highPrice: bar.prices.high,
-              lowPrice: bar.prices.low,
-              volume: bar.volume,
-              numberOfTrades: bar.numberOfTrades,
-            },
-          },
-          upsert: true,
-        },
-      }));
+    if (!bars.length) return;
 
-      try {
-        await this.bar.bulkWrite(bulkWriteOperations, { ordered: false, writeConcern: { w: 0 } });
-        this.log(`Wrote <= ${bars.length} bars`);
-      } catch (err) {
-        this.logErr('Failed to write bars: ', err);
-        throw err;
-      }
+    // Prevent duplicate key errors when restarting during a write.
+    const bulkWriteOperations = bars.map((bar: Bar) => ({
+      updateOne: {
+        filter: { ...this.getBarFilter(bar.symbol, bar.timeframe, bar.exchange, bar.feed), openTime: bar.times.open },
+        update: {
+          $setOnInsert: {
+            openPrice: bar.prices.open,
+            closePrice: bar.prices.close,
+            highPrice: bar.prices.high,
+            lowPrice: bar.prices.low,
+            volume: bar.volume,
+            numberOfTrades: bar.numberOfTrades,
+          },
+        },
+        upsert: true,
+      },
+    }));
+
+    try {
+      const result: BulkWriteResult = await this.bar.bulkWrite(bulkWriteOperations, { ordered: true });
+      this.log(`Wrote ${result.upsertedCount} bars for ${bars[0].symbol}`);
+    } catch (err) {
+      this.logErr('Failed to write bars: ', err);
+      throw err;
     }
   }
 
@@ -106,7 +100,7 @@ class Database extends Base {
   ): Promise<Bar[]> {
     try {
       const bars = await this.bar
-        .find({ symbol, timeframe, exchange, ...(feed ? { feed } : { feed: { $exists: false } }) })
+        .find(this.getBarFilter(symbol, timeframe, exchange, feed))
         .sort({ openTime: -1 })
         .limit(newestBarCount)
         .lean();
@@ -181,12 +175,13 @@ class Database extends Base {
     }
   }
 
-  public async deleteAllBarsWithSymbol(symbol: string, exchange: Exchange): Promise<void> {
+  public async deleteBarHistory(symbol: string, exchange: Exchange): Promise<void> {
     try {
+      await this.barFetchTimes.deleteMany({ symbol, exchange }).exec();
       await this.bar.deleteMany({ symbol, exchange }).exec();
-      this.log(`Delete all bars of symbol ${symbol}`);
+      this.log(`Deleted the bar history of ${symbol}`);
     } catch (err) {
-      this.logErr(`Failed deleting all bars of symbol ${symbol}`, err);
+      this.logErr(`Failed to delete the bar history of ${symbol}`, err);
       throw err;
     }
   }
@@ -250,29 +245,62 @@ class Database extends Base {
     await this.updateSymbolList(this.cmcSymbols, symbols);
   }
 
-  public async readBarFetchTime(symbol: string, timeframe: string, exchange: Exchange, feed?: AlpacaFeed): Promise<number | undefined> {
+  public async readLastBarFetchTime(
+    symbol: string,
+    timeframe: Timeframe,
+    exchange: Exchange,
+    feed?: AlpacaFeed,
+  ): Promise<number | undefined> {
     try {
-      const document = await this.barFetchTimes.findOne({
-        symbol,
-        timeframe,
-        exchange,
-        ...(feed ? { feed } : { feed: { $exists: false } }),
-      });
-
-      return document ? new Date(document.updatedAt).getTime() : undefined;
+      const document = await this.barFetchTimes.findOne(this.getBarFilter(symbol, timeframe, exchange, feed));
+      return document?.updatedAt.getTime();
     } catch (err) {
       this.logErr(`Failed to get bar fetch time for ${symbol}`, err);
       throw err;
     }
   }
 
-  public async updateBarFetchTime(symbol: string, timeframe: string, exchange: Exchange, feed?: AlpacaFeed): Promise<void> {
+  public async updateLastBarFetchTime(
+    symbol: string,
+    timeframe: Timeframe,
+    exchange: Exchange,
+    fetchTime: number,
+    feed?: AlpacaFeed,
+  ): Promise<void> {
     try {
-      const filter = { symbol, timeframe, exchange, ...(feed ? { feed } : { feed: { $exists: false } }) };
-      const update = { $set: { updatedAt: new Date(clock.now()), ...(feed ? { feed } : {}) } };
+      const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
+      const update = { $set: { updatedAt: new Date(fetchTime) } };
       await this.barFetchTimes.findOneAndUpdate(filter, update, { upsert: true });
     } catch (err) {
       this.logErr(`Failed to update bar fetch time for ${symbol}`, err);
+      throw err;
+    }
+  }
+
+  public async readHandledStockSplitIds(symbol: string): Promise<string[]> {
+    try {
+      const documents = await this.handledStockSplits.find({ symbol });
+      return documents.map((document) => document.splitId);
+    } catch (err) {
+      this.logErr(`Failed to read handled stock splits of ${symbol}`, err);
+      throw err;
+    }
+  }
+
+  public async writeHandledStockSplitIds(symbol: string, splitIds: string[]): Promise<void> {
+    const bulkWriteOperations = splitIds.map((splitId: string) => ({
+      updateOne: {
+        filter: { splitId },
+        update: { $setOnInsert: { symbol } },
+        upsert: true,
+      },
+    }));
+
+    try {
+      await this.handledStockSplits.bulkWrite(bulkWriteOperations, { ordered: false });
+      this.log(`Stored ${splitIds.length} handled ${symbol} stock splits`);
+    } catch (err) {
+      this.logErr(`Failed to store handled stock splits of ${symbol}`, err);
       throw err;
     }
   }
@@ -292,16 +320,13 @@ class Database extends Base {
     }
   }
 
-  public async runMigrations(): Promise<void> {
-    await this.bar.createIndexes().catch(async (err: any) => {
-      const isDuplicateKeyError: boolean = err.code === 11000;
-      if (!isDuplicateKeyError) throw err;
-      await this.deleteDuplicateBars();
-      await this.bar.createIndexes();
-    });
+  public runMigrations(): Promise<void> {
+    const migrations = new DatabaseMigrations(this.bar, this.cmcSymbols, this.barFetchTimes);
+    return migrations.run();
+  }
 
-    await this.renameCmcTickersCollectionToCmcSymbols();
-    await this.updateCmcTickersFieldToSymbols();
+  private getBarFilter(symbol: string, timeframe: Timeframe, exchange: Exchange, feed?: AlpacaFeed) {
+    return { exchange, symbol, feed: feed ?? null, timeframe };
   }
 
   private async readSymbolListIfUpToDate(model: mongoose.Model<any>): Promise<string[] | null> {
@@ -352,45 +377,6 @@ class Database extends Base {
       this.logErr(`Failed to retrieve app config`, err);
       throw err;
     }
-  }
-
-  private async deleteDuplicateBars(): Promise<void> {
-    this.log('Deleting duplicate bars');
-
-    const duplicateGroups = await this.bar
-      .aggregate([
-        {
-          $group: {
-            _id: { exchange: '$exchange', symbol: '$symbol', feed: '$feed', timeframe: '$timeframe', openTime: '$openTime' },
-            ids: { $push: '$_id' },
-          },
-        },
-        { $match: { 'ids.1': { $exists: true } } },
-      ])
-      .allowDiskUse(true);
-
-    const deleteOperations = duplicateGroups.map((group) => ({ deleteMany: { filter: { _id: { $in: group.ids.slice(1) } } } }));
-    await this.bar.bulkWrite(deleteOperations);
-    this.log(`Deleted duplicates of ${duplicateGroups.length} bars`);
-  }
-
-  private async renameCmcTickersCollectionToCmcSymbols(): Promise<void> {
-    const TICKERS_COLLECTION_NAME = 'cmctickers';
-    await this.cmcSymbols.init();
-    const collectionNames: string[] = (await mongoose.connection.listCollections()).map((collection) => collection.name);
-    if (!collectionNames.includes(TICKERS_COLLECTION_NAME)) return;
-
-    await mongoose.connection.collection(TICKERS_COLLECTION_NAME).rename(this.cmcSymbols.collection.collectionName, { dropTarget: true });
-    this.log('Renamed CMC tickers collection to CMC symbols');
-  }
-
-  private async updateCmcTickersFieldToSymbols(): Promise<void> {
-    const result: UpdateResult = await this.cmcSymbols.collection.updateMany(
-      { tickers: { $exists: true } },
-      { $rename: { tickers: 'symbols' } },
-    );
-
-    if (result.modifiedCount > 0) this.log('Renamed CMC tickers field to symbols');
   }
 }
 

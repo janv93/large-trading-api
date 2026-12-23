@@ -1,10 +1,10 @@
 import { Bar } from '@shared';
-import { BacktestPoolTask, BacktestPoolWorkerData } from '@interfaces';
+import { BacktestPoolResultType, BacktestPoolTask, BacktestPoolWorkerData } from '@interfaces';
 import { MessagePort, parentPort, workerData } from 'worker_threads';
+import AutoParams from '../auto-params/auto-params';
 import Backtester from '../backtester/backtester';
 import Strategy from '../../strategy';
 import { createBars } from './shared-ticker';
-import { calcTickerMetrics } from '@utils';
 
 if (!parentPort) {
   throw new Error('This file must run as a worker thread.');
@@ -15,13 +15,15 @@ const mainThreadPort: MessagePort = parentPort;
 const { tickers, strategyModulePath, commission }: BacktestPoolWorkerData = workerData;
 const strategyClass = require(strategyModulePath).default;
 
-mainThreadPort.on('message', async (task: BacktestPoolTask) => {
+mainThreadPort.on('message', handleTask);
+
+async function handleTask(task: BacktestPoolTask): Promise<void> {
   try {
     await runTask(task);
   } catch (err) {
     mainThreadPort.postMessage({ error: err });
   }
-});
+}
 
 async function runTask(task: BacktestPoolTask): Promise<void> {
   let steps = 0;
@@ -40,10 +42,14 @@ async function runTask(task: BacktestPoolTask): Promise<void> {
   await backtester.calcBacktestPerformanceForAllBars(bars, commission, reportProgress);
   const unreportedSteps: number = steps % PROGRESS_BATCH_STEPS;
 
-  if (task.serializesBars) {
-    const barsLine: Uint8Array = new TextEncoder().encode(JSON.stringify(bars) + '\n');
-    mainThreadPort.postMessage({ steps: unreportedSteps, barsLine }, [barsLine.buffer as ArrayBuffer]);
-  } else {
-    mainThreadPort.postMessage({ steps: unreportedSteps, metrics: calcTickerMetrics(bars) });
+  switch (task.resultType) {
+    case BacktestPoolResultType.Metrics:
+      mainThreadPort.postMessage({ steps: unreportedSteps, metrics: AutoParams.calcTickerMetrics(bars) });
+      break;
+    case BacktestPoolResultType.BarsLine: {
+      const barsLine: Uint8Array = new TextEncoder().encode(JSON.stringify(bars) + '\n');
+      mainThreadPort.postMessage({ steps: unreportedSteps, barsLine }, [barsLine.buffer as ArrayBuffer]);
+      break;
+    }
   }
 }
