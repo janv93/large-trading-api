@@ -15,15 +15,16 @@ export default abstract class BaseExchange extends Base {
     this.log(`${symbol} already up to date`);
   }
 
-  protected cutOngoingBar(bars: Bar[], timeframe: Timeframe, requestTime: number): Bar[] {
+  protected getCompletedBars(bars: Bar[], timeframe: Timeframe, requestTime: number): Bar[] {
     if (!bars.length) return bars;
-    const lastBar: Bar = bars[bars.length - 1];
+    const sortedBars: Bar[] = [...bars].sort((a, b) => a.openTime - b.openTime);
+    const { openTime: newestOpenTime }: Bar = sortedBars[sortedBars.length - 1];
 
-    if (calcBarCloseTime(lastBar.openTime, timeframe, this.exchange) > requestTime) {
-      return bars.slice(0, -1);
+    if (calcBarCloseTime(newestOpenTime, timeframe, this.exchange) > requestTime) {
+      return sortedBars.filter((bar) => bar.openTime < newestOpenTime);
     }
 
-    return bars;
+    return sortedBars;
   }
 
   protected createUrl(baseUrl: string, queryParams: any): string {
@@ -35,6 +36,7 @@ export default abstract class BaseExchange extends Base {
   }
 
   protected logReceivedBars(bars: Bars): void {
+    if (!bars.count) return;
     const firstDate: string = this.timestampToDate(bars.openTimes.at(0));
     const lastDate: string = this.timestampToDate(bars.openTimes.at(bars.count - 1));
     this.log(`${bars.count} ${bars.symbol} bars received - From ${firstDate} to ${lastDate}`);

@@ -24,6 +24,7 @@ let fundingPublishDelayMs = 0;
 let isFundingUnavailable = false;
 let isBarsUnavailable = false;
 let barRequestDurationMs = 0;
+let arrangePage = (openTimes: number[]): number[] => openTimes;
 let storedBars: Bar[] = [];
 let writtenOpenTimes: number[] = [];
 
@@ -44,7 +45,7 @@ const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; 
   const openedBars: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= Date.now());
   const page: number[] = openedBars.slice(0, Number(config.params.limit));
   if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
-  return { data: page.map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]), headers: {} };
+  return { data: arrangePage(page).map((openTime: number) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]), headers: {} };
 });
 
 function getFundingRequestRanges(): number[][] {
@@ -93,6 +94,7 @@ describe('binance bars', () => {
     isFundingUnavailable = false;
     isBarsUnavailable = false;
     barRequestDurationMs = 0;
+    arrangePage = (openTimes) => openTimes;
     storedBars = [];
     writtenOpenTimes = [];
     get.mockClear();
@@ -320,6 +322,19 @@ describe('binance bars', () => {
     const bars: Bars = await binance.fetchBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Minute);
 
     expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
+  });
+
+  it.each([
+    { arrangement: 'in reverse', arrange: (openTimes: number[]) => [...openTimes].reverse() },
+    { arrangement: 'with its last bar repeated', arrange: (openTimes: number[]) => [...openTimes, ...openTimes.slice(-1)] },
+  ])('keeps every completed bar once and in order when a page arrives $arrangement', async ({ arrange }) => {
+    klineOpenTimes = Array.from({ length: 2501 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60_000);
+    jest.useFakeTimers({ now: Date.UTC(2026, 0, 1) + 2500 * 60_000 });
+    arrangePage = arrange;
+
+    const bars: Bars = await binance.fetchBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Minute);
+
+    expect(getOpenTimes(bars)).toEqual(klineOpenTimes.slice(0, 2500));
   });
 });
 

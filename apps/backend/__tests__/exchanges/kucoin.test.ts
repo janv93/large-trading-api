@@ -23,13 +23,14 @@ let barsAnswer: unknown;
 let fundingAnswer: unknown;
 let klineOpenTimes: number[];
 let barRequestDurationMs: number;
+let arrangePage: (openTimes: number[]) => number[];
 
 function getBarsAnswer(params: any): unknown {
   const startTime = Number(params.from);
   const endTime: number = Math.min(Number(params.to ?? Infinity), Date.now());
   const page: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= endTime).slice(0, 200);
   if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
-  return { code: '200000', data: page.map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
+  return { code: '200000', data: arrangePage(page).map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
 }
 
 function getAnswer(url: string, config?: any): unknown {
@@ -60,6 +61,7 @@ describe('kucoin', () => {
     barsAnswer = undefined;
     klineOpenTimes = [];
     barRequestDurationMs = 0;
+    arrangePage = (openTimes) => openTimes;
     writtenOpenTimes = [];
     fundingAnswer = { code: '200000', data: null };
     get.mockClear();
@@ -103,6 +105,17 @@ describe('kucoin', () => {
 
     expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
     expect(barRequests).toHaveLength(3);
+  });
+
+  it('keeps every bar once and in order when a page starts with its newest bar and repeats it', async () => {
+    klineOpenTimes = Array.from({ length: 450 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60 * 60_000);
+    jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
+    arrangePage = (openTimes) => [...openTimes.slice(-1), ...[...openTimes].reverse()];
+
+    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
+
+    expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
+    expect(get.mock.calls.filter(([url]) => url.includes('/kline/'))).toHaveLength(3);
   });
 
   it('treats only a contract that does not exist as an invalid symbol', async () => {

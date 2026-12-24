@@ -101,8 +101,9 @@ class Alpaca extends BaseExchange {
       pageToken = page.nextPageToken;
     } while (pageToken);
 
-    if (bars.count) this.logReceivedBars(bars);
-    return bars;
+    const sortedBars: Bars = bars.getSortedBars();
+    this.logReceivedBars(sortedBars);
+    return sortedBars;
   }
 
   // Alpaca has no funding rates yet
@@ -141,7 +142,7 @@ class Alpaca extends BaseExchange {
       axios.get(url, { ...this.getRequestOptions(), params: queryParams }),
     );
     if (!response.data?.bars) return { nextPageToken: '', bars: [] };
-    const bars: Bar[] = this.cutOngoingBar(this.mapBars(response.data.bars), timeframe, requestTime);
+    const bars: Bar[] = this.getCompletedBars(this.mapBars(response.data.bars), timeframe, requestTime);
     return { nextPageToken: response.data.next_page_token, bars };
   }
 

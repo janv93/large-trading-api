@@ -55,8 +55,9 @@ class Kucoin extends FuturesExchange {
       nextStartTime = pageBars.at(-1)!.openTime + timeframeToMilliseconds(timeframe);
     }
 
-    if (bars.count) this.logReceivedBars(bars);
-    return bars;
+    const sortedBars: Bars = bars.getSortedBars();
+    this.logReceivedBars(sortedBars);
+    return sortedBars;
   }
 
   protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
@@ -84,7 +85,7 @@ class Kucoin extends FuturesExchange {
 
     const requestTime: number = clock.now();
     const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(URL, { params: queryParams }));
-    return this.cutOngoingBar(this.mapBars(this.getCheckedData(response)), timeframe, requestTime);
+    return this.getCompletedBars(this.mapBars(this.getCheckedData(response)), timeframe, requestTime);
   }
 
   private mapBars(klines: any[]): Bar[] {

@@ -202,8 +202,6 @@ export class Bars implements ExchangeSymbol {
   }
 
   public add({ openTime, prices, volume, tradeCount, fundingRate }: Bar): void {
-    const isNewestBar: boolean = this.totalCount === 0 || openTime > this.openTimes.at(this.totalCount - 1);
-    if (!isNewestBar) throw new Error(`${this.symbol}: the bar at ${openTime} is not newer than the last bar`);
     this.index = this.totalCount++;
     this.openTimes.set(this.index, openTime);
     this.setPrices(this.index, prices);
@@ -252,6 +250,12 @@ export class Bars implements ExchangeSymbol {
 
   public getNewestBars(newestBarCount: number): Bars {
     return this.count > newestBarCount ? this.select(this.getIndices().slice(-newestBarCount)) : this;
+  }
+
+  public getSortedBars(): Bars {
+    const openTimes: Float64Array = this.openTimes.getValues();
+    const sortedIndices: number[] = this.getIndices().sort((a, b) => openTimes[a] - openTimes[b]);
+    return this.select(sortedIndices.filter((index, i) => i === 0 || openTimes[index] !== openTimes[sortedIndices[i - 1]]));
   }
 
   public select(indices: number[]): Bars {

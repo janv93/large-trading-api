@@ -130,6 +130,22 @@ describe('alpaca bars', () => {
     expect(get).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps every bar once and in order when a page repeats a bar or continues with older ones', async () => {
+    const [FIRST, SECOND, THIRD, FOURTH]: number[] = [15, 16, 17, 18].map((hour) => Date.UTC(2026, 2, 2, hour));
+    const PAGES: number[][] = [[FIRST, THIRD], [THIRD, FOURTH], [SECOND]];
+
+    const get = jest.fn(async (_url: string, config: any) => {
+      const pageIndex = Number(config.params.page_token ?? 0);
+      const bars = PAGES[pageIndex].map((openTime) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+      return { data: { bars, next_page_token: pageIndex + 1 < PAGES.length ? String(pageIndex + 1) : null }, headers: {} };
+    });
+
+    const { alpaca } = loadAlpaca(get);
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', FIRST, Timeframe._1Hour, AlpacaFeed.Sip);
+
+    expect(getOpenTimes(bars)).toEqual([FIRST, SECOND, THIRD, FOURTH]);
+  });
+
   it.each([
     [Timeframe._1Month, '1Month', ['2025-12-01T05:00:00Z', '2026-01-01T05:00:00Z'], '2026-02-01T05:00:00Z'],
     [Timeframe._3Months, '3Month', ['2025-07-01T04:00:00Z', '2025-10-01T04:00:00Z'], '2026-01-01T05:00:00Z'],

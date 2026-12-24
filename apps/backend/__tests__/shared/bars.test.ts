@@ -55,12 +55,20 @@ describe('bars', () => {
     expect(() => bars.signals.set(1, [])).toThrow(new RangeError('signals cannot be set for bar 1 at bar 0'));
   });
 
-  it('does not accept a bar that is not newer than the last one', () => {
-    const bars: Bars = createBars([createBar(60_000, 10)]);
+  it('sorts its bars by time and keeps the first of repeated bars', () => {
+    const bars: Bars = createBars([
+      createBar(120_000, 12),
+      createBar(0, 10),
+      createBar(60_000, 11),
+      createBar(0, 99),
+      createBar(120_000, 99),
+    ]);
 
-    expect(() => bars.add(createBar(60_000, 11))).toThrow('BTCUSDT: the bar at 60000 is not newer than the last bar');
-    expect(() => bars.add(createBar(0, 11))).toThrow('BTCUSDT: the bar at 0 is not newer than the last bar');
-    expect(getRows(bars)).toEqual([createBar(60_000, 10)]);
+    const sortedBars: Bars = bars.getSortedBars();
+
+    expect(getRows(sortedBars)).toEqual([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    expect([sortedBars.exchange, sortedBars.symbol, sortedBars.timeframe]).toEqual([bars.exchange, bars.symbol, bars.timeframe]);
+    expect(createBars().getSortedBars().count).toBe(0);
   });
 
   it('does not allow reading a missing value', () => {
