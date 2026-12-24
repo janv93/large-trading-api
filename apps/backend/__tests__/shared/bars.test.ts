@@ -175,6 +175,14 @@ describe('bars', () => {
     expect(bars.getChangedIndices(previousBars)).toEqual([1, 3, 4, 5]);
   });
 
+  it('keeps an indicator without values empty when it looks for changes', () => {
+    const bars: Bars = createBars([createBar(0, 10)]);
+    const ema = bars.getIndicator(Indicator.Ema, 80);
+
+    expect(bars.getChangedIndices(createBars([createBar(0, 10)]))).toEqual([]);
+    expect(ema.isEmpty).toBe(true);
+  });
+
   it('finds no change in objects that are only copies', () => {
     const createBarsWithSignal = (): Bars => createBars([{ ...createBar(0, 10), signals: [{ signal: Signal.Buy, price: 10, size: 1 }] }]);
 

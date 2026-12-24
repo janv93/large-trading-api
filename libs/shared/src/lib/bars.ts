@@ -58,6 +58,7 @@ export class NumberColumn {
   }
 
   public getChangedIndices(previousColumn: NumberColumn): number[] {
+    if (this.isEmpty) return [];
     const values: Float64Array = this.getValues();
     const previousValues: Float64Array = previousColumn.getValues();
     const changedIndices: number[] = [];
