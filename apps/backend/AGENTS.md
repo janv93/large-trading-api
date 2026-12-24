@@ -2,15 +2,18 @@
 
 ## Memory Limit
 
-Node limits the memory for normal objects, but it does not count the number lists that hold the bars. Almost all memory of the main app is bars, so a higher limit would not help, and the backend keeps Node's default.
+Node limits the memory for normal objects, separately for the main app and for each worker. It does not count the number lists that hold the bars. The backend therefore keeps Node's default limit, which was 2 GB on the test computer.
 
-Measured in the main app with a backtest of 100 symbols with 100,000 bars each:
+This only works because bars become number lists as soon as they arrive. When a first download still kept every bar as a normal object until its symbol was complete, 100 symbols with 100,000 bars each crashed the app.
 
-| Memory         | Size   | Counts towards the limit |
-| -------------- | ------ | ------------------------ |
-| Bars           | 1.5 GB | No                       |
-| Normal objects | 5 MB   | Yes                      |
+Highest measured memory of normal objects:
 
-The default limit was 2 GB on the test computer, so 5 MB is far below it. Each worker has its own limit of the same size, and the same backtest even ran with 256 MB for the main app and each worker.
+| Step                                                  | Memory |
+| ----------------------------------------------------- | ------ |
+| First download of 100 symbols with 100,000 bars each  | 0.4 GB |
+| First download of 300 symbols with 20,000 bars each   | 0.7 GB |
+| Backtest of 100 stored symbols with 100,000 bars each | 0.3 GB |
+| Conversion of a database that still has single bars   | 0.5 GB |
+| One worker                                            | 0.1 GB |
 
-This only holds as long as the main app does not keep many normal objects, for example one per bar. If that changes, measure again.
+If the main app ever has to keep many normal objects, for example one per bar, measure again.
