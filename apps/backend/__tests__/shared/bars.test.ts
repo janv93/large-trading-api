@@ -135,6 +135,16 @@ describe('bars', () => {
     expect(bars.getNewestBars(3)).toBe(bars);
   });
 
+  it('returns the bars since a start time and copies them only when older bars exist', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+
+    expect(getRows(bars.getBarsSince(60_000))).toEqual(getRows(bars).slice(1));
+    expect(getRows(bars.getBarsSince(60_001))).toEqual(getRows(bars).slice(2));
+    expect(bars.getBarsSince(120_001).count).toBe(0);
+    expect(bars.getBarsSince(0)).toBe(bars);
+    expect(createBars().getBarsSince(0).count).toBe(0);
+  });
+
   it('merges changed and new bars without changing the previous bars', () => {
     const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(180_000, 13)]);
     const changedBars: Bars = createBars([createBar(60_000, 20), createBar(240_000, 30), createBar(300_000, 31)]);

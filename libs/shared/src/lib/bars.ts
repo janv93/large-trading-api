@@ -266,6 +266,12 @@ export class Bars implements ExchangeSymbol {
     return this.count > newestBarCount ? this.select(this.getIndices().slice(-newestBarCount)) : this;
   }
 
+  public getBarsSince(startTime: number): Bars {
+    let firstIndex = 0;
+    while (firstIndex < this.count && this.openTimes.at(firstIndex) < startTime) firstIndex++;
+    return firstIndex > 0 ? this.select(this.getIndices().slice(firstIndex)) : this;
+  }
+
   public getSortedUniqueBars(): Bars {
     const indicesByOpenTime = new Map<number, number>();
     this.getIndices().forEach((i) => indicesByOpenTime.set(this.openTimes.at(i), i));
