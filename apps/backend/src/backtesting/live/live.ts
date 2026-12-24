@@ -199,6 +199,6 @@ function getBarsSince(bars: Bars, startTime: number): Promise<Bars> {
     case Exchange.Kucoin:
       return kucoin.getBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe);
     case Exchange.Alpaca:
-      return alpaca.getBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe, bars.feed);
+      return alpaca.fetchBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe, bars.feed!);
   }
 }

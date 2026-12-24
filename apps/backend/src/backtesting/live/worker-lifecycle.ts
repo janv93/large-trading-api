@@ -3,7 +3,7 @@ import { BacktesterState, LiveFundingTimeRange, LivePriceTick, StrategyState } f
 import { calcBarCloseTime, calcNextBarOpenTime, clock } from '@utils';
 
 export default class LiveWorkerLifecycle {
-  private sentBars: Bars;
+  private readonly sentBars: Bars;
   private readonly strategyState: StrategyState = {};
   private observedPrices?: BarPrices;
   private readonly backtesterState: BacktesterState = {};

@@ -1,4 +1,4 @@
-﻿import { Bars, NumberColumn, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bars, Indicator, NumberColumn, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 import { stepEma } from '../patterns/indicators/ema';
 
@@ -11,9 +11,12 @@ export default class Ema extends Strategy {
   };
 
   public stepSetSignals(bars: Bars, state: any, params: StrategyParams): void {
+    stepEma(bars, params.periodEntry);
+    stepEma(bars, params.periodExit);
+
     const i: number = bars.index;
-    const entryEmas: NumberColumn = stepEma(bars, params.periodEntry);
-    const exitEmas: NumberColumn = stepEma(bars, params.periodExit);
+    const entryEmas: NumberColumn = bars.getIndicator(Indicator.Ema, params.periodEntry);
+    const exitEmas: NumberColumn = bars.getIndicator(Indicator.Ema, params.periodExit);
     if (!entryEmas.has(i - 2) || !exitEmas.has(i - 2)) return;
 
     const closePrice: number = bars.closePrices.at(i);

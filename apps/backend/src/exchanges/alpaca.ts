@@ -101,7 +101,7 @@ class Alpaca extends BaseExchange {
       pageToken = page.nextPageToken;
     } while (pageToken);
 
-    const sortedBars: Bars = bars.getSortedBars();
+    const sortedBars: Bars = bars.getSortedUniqueBars();
     this.logReceivedBars(sortedBars);
     return sortedBars;
   }
@@ -142,7 +142,7 @@ class Alpaca extends BaseExchange {
       axios.get(url, { ...this.getRequestOptions(), params: queryParams }),
     );
     if (!response.data?.bars) return { nextPageToken: '', bars: [] };
-    const bars: Bar[] = this.getCompletedBars(this.mapBars(response.data.bars), timeframe, requestTime);
+    const bars: Bar[] = this.getSortedCompletedBars(this.mapBars(response.data.bars), timeframe, requestTime);
     return { nextPageToken: response.data.next_page_token, bars };
   }
 

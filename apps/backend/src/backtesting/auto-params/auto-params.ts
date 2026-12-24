@@ -18,7 +18,8 @@ export default class AutoParams extends Base {
       signalCount += bars.getSignals(i).filter((s: BacktestSignal) => isExitSignal(s.signal) || opensPosition(s)).length;
     }
 
-    const sqrtProfit = Math.sign(previousProfit) * Math.sqrt(Math.abs(previousProfit));
+    const rawProfit: number = bars.profitsWithCosts.at(bars.index);
+    const sqrtProfit = Math.sign(rawProfit) * Math.sqrt(Math.abs(rawProfit));
     const sharpe: number = calcSharpe(profitChanges);
     return { sqrtProfit, sharpe, signalCount };
   }

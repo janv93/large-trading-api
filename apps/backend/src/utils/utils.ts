@@ -153,7 +153,7 @@ export function countBars(tickers: Bars[]): number {
   return tickers.reduce((sum, bars) => sum + bars.count, 0);
 }
 
-export function writeFrame(output: Writable, type: FrameType, content: Uint8Array = new Uint8Array()): boolean {
+export function writeFrame(output: Writable, type: FrameType, content: Uint8Array): boolean {
   output.write(encodeFrameHeader(type, content.length));
   return output.write(content);
 }

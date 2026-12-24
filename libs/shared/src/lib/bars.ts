@@ -44,28 +44,35 @@ export class NumberColumn {
 
   public set(i: number, value: number): void {
     if (i > this.bars.index) throw new RangeError(`${this.name} cannot be set for bar ${i} at bar ${this.bars.index}`);
-    if (i >= this.values.length) this.extend(Math.max(this.bars.totalCount, 2 * this.values.length));
+    if (i >= this.values.length) this.values = this.getExtendedValues(Math.max(this.bars.totalCount, 2 * this.values.length));
     this.values[i] = value;
   }
 
   public getValues(): Float64Array {
-    if (this.values.length < this.bars.count) this.extend(this.bars.totalCount);
-    return this.values.subarray(0, this.bars.count);
+    const values: Float64Array = this.values.length < this.bars.count ? this.getExtendedValues(this.bars.count) : this.values;
+    return values.subarray(0, this.bars.count);
   }
 
   public setValues(values: Float64Array): void {
     this.values = values;
   }
 
+  public copyFrom(sourceColumn: NumberColumn, sourceIndices: number[], targetIndices: number[]): void {
+    const sourceValues: Float64Array = sourceColumn.getValues();
+    this.values = this.getValues();
+
+    sourceIndices.forEach((sourceIndex, i) => {
+      this.values[targetIndices[i]] = sourceValues[sourceIndex];
+    });
+  }
+
   public getChangedIndices(previousColumn: NumberColumn): number[] {
-    if (this.isEmpty && previousColumn.isEmpty) return [];
     const values: Float64Array = this.getValues();
     const previousValues: Float64Array = previousColumn.getValues();
     const changedIndices: number[] = [];
 
     for (let i = 0; i < values.length; i++) {
-      const isSame: boolean = values[i] === previousValues[i] || (Number.isNaN(values[i]) && Number.isNaN(previousValues[i]));
-      if (!isSame) changedIndices.push(i);
+      if (!Object.is(values[i], previousValues[i])) changedIndices.push(i);
     }
 
     return changedIndices;
@@ -75,11 +82,11 @@ export class NumberColumn {
     return new RangeError(`${this.name} cannot be read for bar ${i} at bar ${this.bars.index}`);
   }
 
-  private extend(length: number): void {
+  private getExtendedValues(length: number): Float64Array {
     const extendedValues = new Float64Array(length);
     extendedValues.set(this.values);
     extendedValues.fill(NaN, this.values.length);
-    this.values = extendedValues;
+    return extendedValues;
   }
 }
 
@@ -103,6 +110,13 @@ export class ObjectColumn<T> {
 
   public getEntries(): [number, T][] {
     return [...this.objects];
+  }
+
+  public copyFrom(sourceColumn: ObjectColumn<T>, sourceIndices: number[], targetIndices: number[]): void {
+    sourceIndices.forEach((sourceIndex, i) => {
+      const object: T | undefined = sourceColumn.get(sourceIndex);
+      if (object !== undefined) this.set(targetIndices[i], object);
+    });
   }
 
   public getChangedIndices(previousColumn: ObjectColumn<T>): number[] {
@@ -252,10 +266,11 @@ export class Bars implements ExchangeSymbol {
     return this.count > newestBarCount ? this.select(this.getIndices().slice(-newestBarCount)) : this;
   }
 
-  public getSortedBars(): Bars {
-    const openTimes: Float64Array = this.openTimes.getValues();
-    const sortedIndices: number[] = this.getIndices().sort((a, b) => openTimes[a] - openTimes[b]);
-    return this.select(sortedIndices.filter((index, i) => i === 0 || openTimes[index] !== openTimes[sortedIndices[i - 1]]));
+  public getSortedUniqueBars(): Bars {
+    const indicesByOpenTime = new Map<number, number>();
+    this.getIndices().forEach((i) => indicesByOpenTime.set(this.openTimes.at(i), i));
+    const sortedEntries: [number, number][] = [...indicesByOpenTime].sort(([a], [b]) => a - b);
+    return this.select(sortedEntries.map(([_openTime, i]) => i));
   }
 
   public select(indices: number[]): Bars {
@@ -308,22 +323,11 @@ export class Bars implements ExchangeSymbol {
   }
 
   private copyBars(sourceBars: Bars, sourceIndices: number[], targetIndices: number[]): void {
-    sourceBars.numberColumns.forEach((sourceColumn) => {
-      if (sourceColumn.isEmpty) return;
-      const sourceValues: Float64Array = sourceColumn.getValues();
-      const targetValues: Float64Array = this.getNumberColumn(sourceColumn.name, sourceColumn.period).getValues();
-
-      sourceIndices.forEach((sourceIndex, i) => {
-        targetValues[targetIndices[i]] = sourceValues[sourceIndex];
-      });
+    sourceBars.numberColumns.forEach((column) => {
+      if (!column.isEmpty) this.getNumberColumn(column.name, column.period).copyFrom(column, sourceIndices, targetIndices);
     });
 
-    sourceBars.objectColumns.forEach((sourceColumn, columnIndex) => {
-      sourceIndices.forEach((sourceIndex, i) => {
-        const object: unknown = sourceColumn.get(sourceIndex);
-        if (object !== undefined) this.objectColumns[columnIndex].set(targetIndices[i], object);
-      });
-    });
+    sourceBars.objectColumns.forEach((column, i) => this.objectColumns[i].copyFrom(column, sourceIndices, targetIndices));
   }
 
   private addIndicator(name: string, period?: number): NumberColumn {

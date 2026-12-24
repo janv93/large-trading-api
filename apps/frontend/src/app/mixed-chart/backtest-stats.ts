@@ -27,7 +27,7 @@ export function calculateBacktestStats(bars: Bars, includeTradingCosts: boolean)
       bucketTrades++;
     });
 
-    if ((index + 1) % bucketSize === 0 || index === bars.count - 1) {
+    if ((index + 1) % bucketSize === 0 || index === bars.index) {
       profitHistory.push(profit);
       drawdownHistory.push(bucketDrawdown);
       tradesHistory.push(bucketTrades);
@@ -37,7 +37,7 @@ export function calculateBacktestStats(bars: Bars, includeTradingCosts: boolean)
     }
   });
 
-  const finalProfit: number = getBarProfit(bars, bars.count - 1, includeTradingCosts);
+  const finalProfit: number = getBarProfit(bars, bars.index, includeTradingCosts);
 
   return {
     profit: Number(finalProfit.toFixed(2)),

@@ -43,13 +43,13 @@ export function createBarsFromBlocks(exchangeSymbol: ExchangeSymbol, timeframe: 
   let startIndex = 0;
 
   blocks.forEach((block) => {
-    setValues(bars.openTimes, block.openTimes, startIndex);
-    setValues(bars.openPrices, block.openPrices, startIndex);
-    setValues(bars.highPrices, block.highPrices, startIndex);
-    setValues(bars.lowPrices, block.lowPrices, startIndex);
-    setValues(bars.closePrices, block.closePrices, startIndex);
-    setValues(bars.volumes, block.volumes, startIndex);
-    if (block.tradeCounts) setValues(bars.tradeCounts, block.tradeCounts, startIndex);
+    setBlockValues(bars.openTimes, block.openTimes, startIndex);
+    setBlockValues(bars.openPrices, block.openPrices, startIndex);
+    setBlockValues(bars.highPrices, block.highPrices, startIndex);
+    setBlockValues(bars.lowPrices, block.lowPrices, startIndex);
+    setBlockValues(bars.closePrices, block.closePrices, startIndex);
+    setBlockValues(bars.volumes, block.volumes, startIndex);
+    if (block.tradeCounts) setBlockValues(bars.tradeCounts, block.tradeCounts, startIndex);
     startIndex += countBlockBars(block);
   });
 
@@ -64,11 +64,11 @@ function createBinary(values: ArrayLike<number>): mongoose.mongo.Binary {
   return new mongoose.mongo.Binary(new Uint8Array(new Float64Array(values).buffer));
 }
 
-function setValues(column: NumberColumn, binary: mongoose.mongo.Binary, startIndex: number): void {
-  getValues(binary).forEach((value, i) => column.set(startIndex + i, value));
+function setBlockValues(column: NumberColumn, binary: mongoose.mongo.Binary, startIndex: number): void {
+  getBinaryValues(binary).forEach((value, i) => column.set(startIndex + i, value));
 }
 
-function getValues(binary: mongoose.mongo.Binary): Float64Array {
+function getBinaryValues(binary: mongoose.mongo.Binary): Float64Array {
   const alignedBytes = new Uint8Array(binary.value());
   return new Float64Array(alignedBytes.buffer);
 }

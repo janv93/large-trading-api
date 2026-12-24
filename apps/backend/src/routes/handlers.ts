@@ -68,7 +68,7 @@ export default class Handlers extends Base {
     this.activeRun = new Run(isLive, res.locals.abortController);
 
     // Keep the connection alive during long processing to prevent idle timeouts (~60s in Chrome/OS)
-    const heartbeat: NodeJS.Timeout = setInterval(() => writeFrame(res, FrameType.Heartbeat), 20_000);
+    const heartbeat: NodeJS.Timeout = setInterval(() => writeFrame(res, FrameType.Heartbeat, new Uint8Array()), 20_000);
 
     try {
       res.setHeader('X-Run-Id', this.activeRun.id);

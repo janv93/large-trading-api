@@ -9,7 +9,7 @@ export default abstract class FuturesExchange extends BaseExchange {
   private fundingFetchedUntilTimes: Map<string, number> = new Map();
 
   public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bars> {
-    const bars: Bars = await super.getBarsFromStartUntilNow(symbol, startTime, timeframe);
+    const bars: Bars = await this.fetchBarsFromStartUntilNow(symbol, startTime, timeframe);
     await this.addFundingRates(bars, startTime);
     return bars;
   }
@@ -21,7 +21,7 @@ export default abstract class FuturesExchange extends BaseExchange {
 
   public async addFundingRates(bars: Bars, startTime?: number): Promise<void> {
     if (!bars.count) return;
-    const endTime: number = calcBarCloseTime(bars.openTimes.at(bars.count - 1), bars.timeframe, this.exchange) - 1;
+    const endTime: number = calcBarCloseTime(bars.openTimes.at(bars.index), bars.timeframe, this.exchange) - 1;
     this.assignFundingPayments(bars, await this.getFundingPayments(bars.symbol, startTime ?? bars.openTimes.at(0), endTime));
   }
 

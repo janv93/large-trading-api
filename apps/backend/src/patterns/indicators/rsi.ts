@@ -2,12 +2,10 @@ import { Bars, Indicator, NumberColumn } from '@shared';
 import { RsiAverages } from '@interfaces';
 import { calcWilderAverage } from './wilder-average';
 
-export function stepRsi(bars: Bars, period: number): NumberColumn {
-  const rsis: NumberColumn = bars.getIndicator(Indicator.Rsi);
+export function stepRsi(bars: Bars, period: number): void {
   // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
-  if (!rsis.has(bars.index)) calcRsi(bars, period, bars.index - 1);
+  if (!bars.getIndicator(Indicator.Rsi).has(bars.index)) calcRsi(bars, period, bars.index - 1);
   calcRsi(bars, period, bars.index);
-  return rsis;
 }
 
 export function calcCloseChange(bars: Bars, index: number): number {

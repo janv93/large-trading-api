@@ -136,6 +136,7 @@ describe('database migrations', () => {
     jest.spyOn(cmcSymbols.collection, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
     jest.spyOn(barFetchTimes.collection, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
     jest.spyOn(barFetchTimes.collection, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
+    jest.spyOn(oldBars, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
   }
 
   it('migrates CMC symbols and legacy SIP feeds, and deletes only old download timestamps', async () => {
@@ -148,6 +149,7 @@ describe('database migrations', () => {
     const legacyStocks = { exchange: Exchange.Alpaca, feed: null };
     const setSip = { $set: { feed: AlpacaFeed.Sip } };
     expect(barFetchTimes.collection.updateMany).toHaveBeenCalledWith(legacyStocks, setSip, expect.anything());
+    expect(oldBars.updateMany).toHaveBeenCalledWith(legacyStocks, setSip);
   });
 
   describe('conversion of single bars to blocks', () => {
@@ -175,8 +177,7 @@ describe('database migrations', () => {
 
     function mockDocuments(documents: any[]): void {
       jest.spyOn(oldBars, 'find').mockImplementation(({ symbol, feed }: any) => {
-        const feeds: (string | null)[] = feed?.$in ?? [feed];
-        const matches: any[] = documents.filter((document) => document.symbol === symbol && feeds.includes(document.feed));
+        const matches: any[] = documents.filter((document) => document.symbol === symbol && document.feed === feed);
         return { sort: ({ openTime }: any) => createCursor(matches.sort((a, b) => openTime * (a.openTime - b.openTime))) };
       });
     }
@@ -273,11 +274,13 @@ describe('database migrations', () => {
       mockDocuments([...newerDocuments, ...olderDocuments, ...createDocuments(TICKERS[0]).slice(0, 1)]);
       jest.spyOn(oldBars, 'aggregate').mockReturnValue({ toArray: async () => [{ _id: sipTicker }] });
 
+      jest.spyOn(oldBars, 'updateMany').mockImplementation(async (_filter: any, { $set }: any) => {
+        olderDocuments.forEach((document) => Object.assign(document, $set));
+        return { modifiedCount: olderDocuments.length };
+      });
+
       await database.runMigrations();
 
-      const feed = { $cond: [{ $eq: ['$exchange', Exchange.Alpaca] }, { $ifNull: ['$feed', AlpacaFeed.Sip] }, null] };
-      const ticker = { exchange: '$exchange', symbol: '$symbol', feed, timeframe: '$timeframe' };
-      expect(oldBars.aggregate).toHaveBeenCalledWith([{ $group: { _id: ticker } }], expect.anything());
       expect(storedBlocks.map((block) => block.feed)).toEqual([AlpacaFeed.Sip, AlpacaFeed.Sip]);
       const bars: Bars = createBarsFromBlocks(sipTicker, Timeframe._1Minute, storedBlocks);
       expect([...bars.openTimes.getValues()]).toEqual(DOCUMENTS.map((document) => document.openTime));

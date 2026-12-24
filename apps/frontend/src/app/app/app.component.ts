@@ -116,7 +116,7 @@ export class AppComponent {
   }
 
   private getSortedByProfit(tickers: Bars[]): Bars[] {
-    return [...tickers].sort((a: Bars, b: Bars) => getBarProfit(a, a.count - 1, false) - getBarProfit(b, b.count - 1, false));
+    return [...tickers].sort((a: Bars, b: Bars) => getBarProfit(a, a.index, false) - getBarProfit(b, b.index, false));
   }
 
   private getSortedByNewestSignal(tickers: Bars[]): Bars[] {
@@ -129,7 +129,7 @@ export class AppComponent {
   }
 
   private findNewestSignalTime(bars: Bars): number {
-    for (let i = bars.count - 1; i >= 0; i--) {
+    for (let i = bars.index; i >= 0; i--) {
       if (bars.getSignals(i).length) return bars.openTimes.at(i);
     }
 

@@ -91,7 +91,7 @@ export default class BacktestPool extends Base {
 
       for (let taskIndex = 0; taskIndex < batch.tasks.length; taskIndex++) {
         const result: BacktestPoolTaskResult = await this.waitForResult(batch, taskIndex);
-        const canWriteMore: boolean = writeFrame(output, FrameType.Bars, result.encodedBars);
+        const canWriteMore: boolean = writeFrame(output, FrameType.Bars, result.encodedBars!);
         if (!canWriteMore) await this.waitForEvent(batch, output, 'drain');
       }
     } finally {

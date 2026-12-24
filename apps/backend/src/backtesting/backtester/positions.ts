@@ -17,23 +17,6 @@ export default class Positions {
   public readonly exitBarIndices: number[] = [];
   public readonly exitSignalIndices: number[] = [];
 
-  private readonly columns: number[][] = [
-    this.entrySizes,
-    this.entryPrices,
-    this.currentPrices,
-    this.highestPrices,
-    this.lowestPrices,
-    this.liquidationPrices,
-    this.takeProfitPrices,
-    this.stopLossPrices,
-    this.trailingStopLosses,
-    this.percentsOfProfit,
-    this.entryBarIndices,
-    this.entrySignalIndices,
-    this.exitBarIndices,
-    this.exitSignalIndices,
-  ];
-
   public isExited(i: number): boolean {
     return !Number.isNaN(this.exitBarIndices[i]);
   }
@@ -111,7 +94,24 @@ export default class Positions {
   }
 
   private move(from: number, to: number): void {
-    for (const column of this.columns) column[to] = column[from];
+    const columns: number[][] = [
+      this.entrySizes,
+      this.entryPrices,
+      this.currentPrices,
+      this.highestPrices,
+      this.lowestPrices,
+      this.liquidationPrices,
+      this.takeProfitPrices,
+      this.stopLossPrices,
+      this.trailingStopLosses,
+      this.percentsOfProfit,
+      this.entryBarIndices,
+      this.entrySignalIndices,
+      this.exitBarIndices,
+      this.exitSignalIndices,
+    ];
+
+    for (const column of columns) column[to] = column[from];
   }
 
   private hasEntrySignal(i: number, { barIndex, signalIndex }: SignalReference): boolean {

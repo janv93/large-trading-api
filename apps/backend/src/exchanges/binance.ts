@@ -45,7 +45,7 @@ class Binance extends FuturesExchange {
       nextStartTime = pageBars.at(-1)!.openTime + 1;
     }
 
-    const sortedBars: Bars = bars.getSortedBars();
+    const sortedBars: Bars = bars.getSortedUniqueBars();
     this.logReceivedBars(sortedBars);
     return sortedBars;
   }
@@ -95,7 +95,7 @@ class Binance extends FuturesExchange {
     const rateLimiter: RateLimiter = await this.getRateLimiter();
     const requestTime: number = clock.now();
     const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(URL, { params: queryParams }));
-    return this.getCompletedBars(this.mapBars(response.data), timeframe, requestTime);
+    return this.getSortedCompletedBars(this.mapBars(response.data), timeframe, requestTime);
   }
 
   private async fetchPairs(): Promise<string[]> {

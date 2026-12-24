@@ -21,7 +21,7 @@ export default class DatabaseMigrations extends Base {
     await this.renameCmcTickersCollectionToCmcSymbols();
     await this.updateCmcTickersFieldToSymbols();
     await this.deleteBarFetchTimesTakenAtDownloadEnd();
-    await this.setMissingAlpacaFeedsOfBarFetchTimes();
+    await this.setMissingAlpacaFeeds();
     await this.convertBarsToBlocks();
   }
 
@@ -49,8 +49,12 @@ export default class DatabaseMigrations extends Base {
     if (result.deletedCount > 0) this.log(`Deleted ${result.deletedCount} bar fetch times taken at the end of their download`);
   }
 
-  private async setMissingAlpacaFeedsOfBarFetchTimes(): Promise<void> {
-    await this.barFetchTimes.updateMany({ exchange: Exchange.Alpaca, feed: null }, { $set: { feed: AlpacaFeed.Sip } });
+  private async setMissingAlpacaFeeds(): Promise<void> {
+    const filter = { exchange: Exchange.Alpaca, feed: null };
+    const update = { $set: { feed: AlpacaFeed.Sip } };
+    const result: UpdateResult = await this.bars.updateMany(filter, update);
+    if (result.modifiedCount > 0) this.log(`Set the feed of ${result.modifiedCount} Alpaca bars`);
+    await this.barFetchTimes.updateMany(filter, update);
   }
 
   private async convertBarsToBlocks(): Promise<void> {
@@ -59,16 +63,13 @@ export default class DatabaseMigrations extends Base {
     await this.barBlock.init();
     await this.createBarIndex();
 
-    const feed = { $cond: [{ $eq: ['$exchange', Exchange.Alpaca] }, { $ifNull: ['$feed', AlpacaFeed.Sip] }, null] };
-
-    const tickers = await this.bars
-      .aggregate([{ $group: { _id: { exchange: '$exchange', symbol: '$symbol', feed, timeframe: '$timeframe' } } }], { allowDiskUse: true })
-      .toArray();
+    const ticker = { exchange: '$exchange', symbol: '$symbol', feed: { $ifNull: ['$feed', null] }, timeframe: '$timeframe' };
+    const tickers = await this.bars.aggregate([{ $group: { _id: ticker } }], { allowDiskUse: true }).toArray();
 
     this.startProgress(tickers.length);
 
-    for (const ticker of tickers) {
-      await this.convertTickerToBlocks(ticker._id);
+    for (const { _id } of tickers) {
+      await this.convertTickerToBlocks(_id);
       this.addProgress(1);
     }
 
@@ -99,9 +100,7 @@ export default class DatabaseMigrations extends Base {
 
   private async readBars({ exchange, symbol, feed, timeframe }: any): Promise<Bars> {
     const bars = new Bars({ exchange, symbol, feed: feed ?? undefined }, timeframe);
-    const sipOrMissing = { $in: [AlpacaFeed.Sip, null] };
-    const storedFeed = feed === AlpacaFeed.Sip ? sipOrMissing : feed;
-    const documents = this.bars.find({ exchange, symbol, feed: storedFeed, timeframe }).sort({ openTime: 1 });
+    const documents = this.bars.find({ exchange, symbol, feed, timeframe }).sort({ openTime: 1 });
 
     while (await documents.hasNext()) {
       const bar: Bar = this.createBar(await documents.next());

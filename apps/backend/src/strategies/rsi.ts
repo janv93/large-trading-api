@@ -1,4 +1,4 @@
-﻿import { Bars, NumberColumn, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bars, Indicator, NumberColumn, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 import { stepRsi } from '../patterns/indicators/rsi';
 
@@ -7,7 +7,9 @@ export default class Rsi extends Strategy {
   public readonly defaultAutoParamsRanges: StrategyParamRanges = { length: { min: 5, max: 15, step: 5 } };
 
   public stepSetSignals(bars: Bars, state: any, params: StrategyParams): void {
-    const rsis: NumberColumn = stepRsi(bars, params.length);
+    stepRsi(bars, params.length);
+
+    const rsis: NumberColumn = bars.getIndicator(Indicator.Rsi);
     if (!rsis.has(bars.index)) return;
 
     const rsiValue: number = rsis.at(bars.index);

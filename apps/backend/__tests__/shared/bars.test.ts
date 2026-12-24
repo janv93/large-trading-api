@@ -55,20 +55,20 @@ describe('bars', () => {
     expect(() => bars.signals.set(1, [])).toThrow(new RangeError('signals cannot be set for bar 1 at bar 0'));
   });
 
-  it('sorts its bars by time and keeps the first of repeated bars', () => {
+  it('sorts its bars by time and keeps the last of repeated bars', () => {
     const bars: Bars = createBars([
       createBar(120_000, 12),
       createBar(0, 10),
       createBar(60_000, 11),
-      createBar(0, 99),
-      createBar(120_000, 99),
+      createBar(0, 20),
+      createBar(120_000, 22),
     ]);
 
-    const sortedBars: Bars = bars.getSortedBars();
+    const sortedBars: Bars = bars.getSortedUniqueBars();
 
-    expect(getRows(sortedBars)).toEqual([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    expect(getRows(sortedBars)).toEqual([createBar(0, 20), createBar(60_000, 11), createBar(120_000, 22)]);
     expect([sortedBars.exchange, sortedBars.symbol, sortedBars.timeframe]).toEqual([bars.exchange, bars.symbol, bars.timeframe]);
-    expect(createBars().getSortedBars().count).toBe(0);
+    expect(createBars().getSortedUniqueBars().count).toBe(0);
   });
 
   it('does not allow reading a missing value', () => {

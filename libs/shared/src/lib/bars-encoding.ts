@@ -1,10 +1,10 @@
-import { Bars } from './bars';
+import { Bars, NumberColumn } from './bars';
 import { BarsHeader } from './interfaces';
 
 const HEADER_LENGTH_BYTES = Uint32Array.BYTES_PER_ELEMENT;
 
 export function encodeBars(bars: Bars): Uint8Array {
-  const columns = bars.numberColumns.filter((column) => !column.isEmpty);
+  const columns: NumberColumn[] = bars.numberColumns.filter((column) => !column.isEmpty);
 
   const header: BarsHeader = {
     exchange: bars.exchange,

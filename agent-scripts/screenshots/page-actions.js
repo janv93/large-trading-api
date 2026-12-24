@@ -87,7 +87,7 @@ function getFittingTrades(chartComponent, visibleBarCount) {
     .map((entryMarker) => getTrade(entryMarker, bars, visibleBarCount, markerBarIndices))
     .filter((trade) => trade.exitBarIndex - trade.entryBarIndex >= visibleBarCount * 0.15)
     .filter((trade) => trade.exitBarIndex - trade.entryBarIndex <= visibleBarCount * 0.6)
-    .filter((trade) => trade.visibleRange.from > 0 && trade.visibleRange.to < bars.count - 1);
+    .filter((trade) => trade.visibleRange.from > 0 && trade.visibleRange.to < bars.index);
 }
 
 function getUncrowdedBiggestMoveTrade(trades) {

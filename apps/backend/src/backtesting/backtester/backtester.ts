@@ -135,14 +135,13 @@ export default class Backtester extends Base {
   }
 
   private getExitSignalAtBarOpen(positions: Positions, i: number, openPrice: number): BacktestSignal | undefined {
-    const triggeredExitSignal: BacktestSignal | undefined = this.getTriggeredExitSignal(positions, i, openPrice, openPrice);
-    if (!triggeredExitSignal) return undefined;
-
     if (this.isLiquidation(positions, i, openPrice, openPrice)) {
       return this.createTriggeredExitSignal(positions, i, Signal.Liquidation, positions.liquidationPrices[i]);
     }
 
-    return { ...triggeredExitSignal, price: openPrice };
+    const triggeredExitSignal: BacktestSignal | undefined = this.getTriggeredExitSignal(positions, i, openPrice, openPrice);
+
+    return triggeredExitSignal && { ...triggeredExitSignal, price: openPrice };
   }
 
   private getExitSignalWithinBar(
@@ -203,9 +202,7 @@ export default class Backtester extends Base {
   }
 
   private findExitSignal(positions: Positions, i: number, exitSignals: BacktestSignal[]): BacktestSignal | undefined {
-    for (const exitSignal of exitSignals) {
-      if (positions.isReferencedBy(i, exitSignal)) return exitSignal;
-    }
+    return exitSignals.find((exitSignal) => positions.isReferencedBy(i, exitSignal));
   }
 
   private replaceExitAllSignals(positions: Positions, signals: readonly BacktestSignal[]): void {

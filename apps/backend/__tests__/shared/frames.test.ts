@@ -5,7 +5,7 @@ import { PassThrough } from 'stream';
 
 describe('frames', () => {
   it.each([
-    [FrameType.Heartbeat, undefined],
+    [FrameType.Heartbeat, new Uint8Array()],
     [FrameType.Bars, Uint8Array.from({ length: 70_000 }, (_, i) => i)],
     [FrameType.Error, new TextEncoder().encode('Größe fehlt')],
   ])('states the type and length of its content (%s)', (type, content) => {
@@ -15,8 +15,8 @@ describe('frames', () => {
     const header: Buffer = frame.subarray(0, FRAME_HEADER_BYTES);
 
     expect(getFrameType(header)).toBe(type);
-    expect(getFrameContentLength(header)).toBe(content?.length ?? 0);
-    expect(new Uint8Array(frame.subarray(FRAME_HEADER_BYTES))).toEqual(content ?? new Uint8Array());
+    expect(getFrameContentLength(header)).toBe(content.length);
+    expect(new Uint8Array(frame.subarray(FRAME_HEADER_BYTES))).toEqual(content);
   });
 
   it('tells whether the output can take more', () => {

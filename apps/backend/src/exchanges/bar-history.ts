@@ -64,7 +64,7 @@ class BarHistory {
   }
 
   private getLastOpenTime(bars: Bars): number | undefined {
-    return bars.count ? bars.openTimes.at(bars.count - 1) : undefined;
+    return bars.count ? bars.openTimes.at(bars.index) : undefined;
   }
 
   private isDownloadDue(bars: Bars, lastStoredOpenTime: number, lastBarFetchTime: number | undefined, barDelayMs: number): boolean {
