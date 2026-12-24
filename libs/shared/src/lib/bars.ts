@@ -195,6 +195,8 @@ export class Bars implements ExchangeSymbol {
   }
 
   public add({ openTime, prices, volume, tradeCount, fundingRate }: Bar): void {
+    const isNewestBar: boolean = this.count === 0 || openTime > this.openTimes.at(this.count - 1);
+    if (!isNewestBar) throw new Error(`${this.symbol}: the bar at ${openTime} is not newer than the last bar`);
     this.index = this.count++;
     this.openTimes.set(this.index, openTime);
     this.setPrices(this.index, prices);

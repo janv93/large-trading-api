@@ -65,9 +65,9 @@ describe('alpaca bars', () => {
 
     const { alpaca } = loadAlpaca(get);
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) - 500 });
-    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Hour, AlpacaFeed.Sip);
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Hour, AlpacaFeed.Sip);
 
-    expect(bars.map((b: Bar) => b.openTime)).toEqual([OPEN_TIMES[0]]);
+    expect(getOpenTimes(bars)).toEqual([OPEN_TIMES[0]]);
   });
 
   it.each([
@@ -77,8 +77,8 @@ describe('alpaca bars', () => {
     'stores a bar of the %s feed and returns it to backtests only once it is final at the start of the download, but returns it to live trading before',
     async (_feedName, feed, timeSinceNewestClose) => {
       const OPEN_TIMES: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
-      const writtenBars: Bar[] = [];
-      const writtenFeeds: AlpacaFeed[] = [];
+      const writtenOpenTimes: number[] = [];
+      const writtenFeeds: (AlpacaFeed | undefined)[] = [];
 
       const get = jest.fn(async (url: string, config: any) => {
         if (url.endsWith('/corporate-actions')) return { data: { corporate_actions: {} }, headers: {} };
@@ -92,9 +92,9 @@ describe('alpaca bars', () => {
         readHandledStockSplitIds: async () => [],
         readLastBarFetchTime: async () => undefined,
         updateLastBarFetchTime: async () => undefined,
-        writeBars: async (_symbol: string, _timeframe: Timeframe, _exchange: Exchange, bars: Bar[], writtenFeed: AlpacaFeed) => {
-          writtenBars.push(...bars);
-          writtenFeeds.push(writtenFeed);
+        writeBars: async (bars: Bars) => {
+          writtenOpenTimes.push(...getOpenTimes(bars));
+          writtenFeeds.push(bars.feed);
         },
       };
 
@@ -105,7 +105,7 @@ describe('alpaca bars', () => {
 
       expect(getOpenTimes(backtestBars)).toEqual([OPEN_TIMES[0]]);
       expect(getOpenTimes(liveBars)).toEqual(OPEN_TIMES);
-      expect(writtenBars.map((b: Bar) => b.openTime)).toEqual([OPEN_TIMES[0], OPEN_TIMES[0]]);
+      expect(writtenOpenTimes).toEqual([OPEN_TIMES[0], OPEN_TIMES[0]]);
       expect(writtenFeeds).toEqual([feed, feed]);
     },
   );
@@ -124,9 +124,9 @@ describe('alpaca bars', () => {
     });
 
     const { alpaca } = loadAlpaca(get);
-    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Minute, AlpacaFeed.Sip);
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Minute, AlpacaFeed.Sip);
 
-    expect(bars.map((b: Bar) => b.openTime)).toEqual(OPEN_TIMES);
+    expect(getOpenTimes(bars)).toEqual(OPEN_TIMES);
     expect(get).toHaveBeenCalledTimes(3);
   });
 
@@ -146,12 +146,12 @@ describe('alpaca bars', () => {
       const { alpaca } = loadAlpaca(get);
       const allOpenTimes: number[] = openTimes.map((openTime: string) => Date.parse(openTime));
       jest.useFakeTimers({ now: Date.parse(closeTime) - 1 });
-      const unfinishedBars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
+      const unfinishedBars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
       jest.setSystemTime(Date.parse(closeTime));
-      const finishedBars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
+      const finishedBars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
 
-      expect(unfinishedBars.map((b: Bar) => b.openTime)).toEqual(allOpenTimes.slice(0, -1));
-      expect(finishedBars.map((b: Bar) => b.openTime)).toEqual(allOpenTimes);
+      expect(getOpenTimes(unfinishedBars)).toEqual(allOpenTimes.slice(0, -1));
+      expect(getOpenTimes(finishedBars)).toEqual(allOpenTimes);
     },
   );
 });
@@ -439,8 +439,8 @@ describe('alpaca stored bars', () => {
 
     const database = {
       readBars: createBarReader(storedBars),
-      writeBars: async (_symbol: string, _timeframe: Timeframe, _exchange: Exchange, bars: Bar[]) => {
-        storedBars.push(...bars);
+      writeBars: async (bars: Bars) => {
+        storedBars.push(...getRows(bars));
       },
       readHandledStockSplitIds: async () => [],
       readLastBarFetchTime: async () => lastBarFetchTime,

@@ -1,5 +1,5 @@
 ﻿import { beforeEach, describe, expect, it } from '@jest/globals';
-import { Bars, Signal } from '@shared';
+import { BacktestSignal, Bar, Bars, Signal } from '@shared';
 import { BacktesterState } from '@interfaces';
 import Backtester from '../../../src/backtesting/backtester/backtester';
 import { createBars, createPrices } from '../../bar-helpers';
@@ -22,10 +22,13 @@ describe('Backtester', () => {
 
   const BASE_BAR = { openTime: 0, volume: 0, fundingRate: 0 };
 
+  const createBacktestBars = (rows: (Bar & { signals?: BacktestSignal[] })[]): Bars =>
+    createBars(rows.map((row, i) => ({ ...row, openTime: i })));
+
   const createProfitTestBars = (): Bars => {
     const BASE_PRICES = { open: 1, high: 0, low: 1 };
 
-    return createBars([
+    return createBacktestBars([
       {
         ...BASE_BAR,
         prices: { ...BASE_PRICES, close: 100 },
@@ -169,7 +172,7 @@ describe('Backtester', () => {
   it('should calculate profit correctly in case of liquidation', () => {
     const BASE_PRICES = { open: 0 };
 
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
         prices: { ...BASE_PRICES, close: 100, high: 120, low: 80 },
@@ -209,7 +212,7 @@ describe('Backtester', () => {
   it('should calculate profit correctly in case of shrinking short position', () => {
     const BASE_PRICES = { open: 0, high: 0, low: 0 };
 
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
         prices: { ...BASE_PRICES, close: 100 },
@@ -236,7 +239,7 @@ describe('Backtester', () => {
 
   describe('should calculate profit correctly in case of tp/sl', () => {
     it('long sl', () => {
-      const barsBuySl: Bars = createBars([
+      const barsBuySl: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, close: 100, high: 0, low: 0 },
@@ -269,7 +272,7 @@ describe('Backtester', () => {
     });
 
     it('long tp', () => {
-      const barsBuyTp: Bars = createBars([
+      const barsBuyTp: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, close: 100, high: 0, low: 0 },
@@ -302,7 +305,7 @@ describe('Backtester', () => {
     });
 
     it('short sl', () => {
-      const barsSellSl: Bars = createBars([
+      const barsSellSl: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, close: 100, high: 0, low: 0 },
@@ -335,7 +338,7 @@ describe('Backtester', () => {
     });
 
     it('short tp', () => {
-      const barsSellTp: Bars = createBars([
+      const barsSellTp: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, close: 100, high: 0, low: 0 },
@@ -370,7 +373,7 @@ describe('Backtester', () => {
 
   describe('should calculate profit correctly with trailing stop loss', () => {
     it('long', () => {
-      const barsLongTsl: Bars = createBars([
+      const barsLongTsl: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -403,7 +406,7 @@ describe('Backtester', () => {
     });
 
     it('short', () => {
-      const barsShortTsl: Bars = createBars([
+      const barsShortTsl: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -439,7 +442,7 @@ describe('Backtester', () => {
   describe('should calculate profit correctly with trailing stop loss and percentOfProfit', () => {
     it('long triggered by percentOfProfit', () => {
       // long triggered by percentOfProfit
-      const barsLongTslWithPercentOfProfit: Bars = createBars([
+      const barsLongTslWithPercentOfProfit: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -473,7 +476,7 @@ describe('Backtester', () => {
 
     it('short triggered by percentOfProfit', () => {
       // short triggered by percentOfProfit
-      const barsShortTslWithPercentOfProfit: Bars = createBars([
+      const barsShortTslWithPercentOfProfit: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -512,7 +515,7 @@ describe('Backtester', () => {
     });
 
     it('short triggered by percentOfProfit other than 0.5', () => {
-      const barsShortTslWithPercentOfProfit: Bars = createBars([
+      const barsShortTslWithPercentOfProfit: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -539,7 +542,7 @@ describe('Backtester', () => {
 
     it('long triggered by stop loss', () => {
       // long triggered by stopLoss
-      const barsLongTslStopLossTriggersFirst: Bars = createBars([
+      const barsLongTslStopLossTriggersFirst: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -572,7 +575,7 @@ describe('Backtester', () => {
     // giving tpPrice=120 and slPrice=80.
 
     it('long tp triggered', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, close: 100, high: 100, low: 90 },
@@ -613,7 +616,7 @@ describe('Backtester', () => {
     });
 
     it('long sl triggered', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, close: 100, high: 100, low: 90 },
@@ -683,7 +686,7 @@ describe('Backtester', () => {
         profit: 0.3,
       },
     ])('$name exits at the open', ({ signal, prices, exitSignal, profit }) => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -701,7 +704,7 @@ describe('Backtester', () => {
     });
 
     it('long sl exits at the open after the previous bar closed exactly at the stop loss price', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -719,7 +722,7 @@ describe('Backtester', () => {
     });
 
     it('long sl exits at the open instead of an exit signal above the open', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -744,7 +747,7 @@ describe('Backtester', () => {
     });
 
     it('long tp exits at the open although the bar reaches the stop loss afterwards', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -762,7 +765,7 @@ describe('Backtester', () => {
     });
 
     it('short sl is a liquidation without exit fee when the bar opens beyond the liquidation price', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -782,7 +785,7 @@ describe('Backtester', () => {
 
   describe('should calculate profit correctly when a bar closes beyond the stop loss or liquidation price', () => {
     it('long trailing sl raised beyond the close exits in the same bar at the stop loss price', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -800,7 +803,7 @@ describe('Backtester', () => {
     });
 
     it('long sl of a position whose entry bar closes beyond it exits in that bar at the stop loss price', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, high: 100, low: 80, close: 85 },
@@ -821,7 +824,7 @@ describe('Backtester', () => {
     });
 
     it('short whose entry bar closes beyond the liquidation price is liquidated in that bar', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, high: 260, low: 100, close: 250 },
@@ -842,7 +845,7 @@ describe('Backtester', () => {
     });
 
     it('long whose entry bar reaches the stop loss but closes before it stays active and is valued at the close', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, high: 105, low: 85, close: 95 },
@@ -863,7 +866,7 @@ describe('Backtester', () => {
       { name: 'beyond the liquidation price is never reached', stopLoss: 1.2, exitSignal: Signal.Liquidation, price: 200, profit: -3 },
       { name: 'before the liquidation price exits first', stopLoss: 0.1, exitSignal: Signal.StopLoss, price: 110, profit: -0.3 },
     ])('a stop loss $name within a bar that reaches both', ({ stopLoss, exitSignal, price, profit }) => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -881,7 +884,7 @@ describe('Backtester', () => {
     });
 
     it('a stop loss beyond the liquidation price is never reached when the entry bar closes beyond both', () => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: { open: 100, high: 240, low: 100, close: 230 },
@@ -936,7 +939,7 @@ describe('Backtester', () => {
         profit: 0.2,
       },
     ])('$name', ({ signal, positionExitTrigger, prices, exitSignalPrice, exit, profit }) => {
-      const bars: Bars = createBars([
+      const bars: Bars = createBacktestBars([
         {
           ...BASE_BAR,
           prices: createPrices(100),
@@ -957,7 +960,7 @@ describe('Backtester', () => {
   });
 
   it('enters no position for entry signals with size 0 and keeps them in place', () => {
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
         prices: createPrices(100),
@@ -975,7 +978,7 @@ describe('Backtester', () => {
   });
 
   it('exits the referenced position when an entry signal with size 0 comes before it in the same bar', () => {
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
         prices: createPrices(100),
@@ -1004,7 +1007,7 @@ describe('Backtester', () => {
   it.each(
     [Signal.Buy, Signal.Sell].flatMap((signal: Signal) => [-10, NaN, Infinity, undefined].map((size?: number) => ({ signal, size }))),
   )('throws for a $signal signal with size $size', ({ signal, size }) => {
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
         prices: createPrices(100),
@@ -1020,7 +1023,7 @@ describe('Backtester', () => {
   it('should exit only the targeted position when using Signal.Exit', () => {
     const BASE_PRICES = { open: 1, high: 0, low: 1 };
 
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         // 0: enter position A
         ...BASE_BAR,
@@ -1061,7 +1064,7 @@ describe('Backtester', () => {
   });
 
   it('keeps one position per entry reference while repeatedly evaluating the same bar', () => {
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
         prices: createPrices(100),
@@ -1099,7 +1102,7 @@ describe('Backtester', () => {
   });
 
   it('replaces ExitAll with one exit of all active positions before entering replacement positions', () => {
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
         prices: createPrices(100),
@@ -1131,10 +1134,9 @@ describe('Backtester', () => {
   });
 
   it('charges the funding of a bar in the next bar to the positions active at its start on their value at its open', () => {
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
-        openTime: 0,
         prices: createPrices(100),
         signals: [
           { signal: Signal.Buy, price: 100, size: 2 },
@@ -1143,7 +1145,6 @@ describe('Backtester', () => {
       },
       {
         ...BASE_BAR,
-        openTime: 1,
         fundingRate: 0.01,
         prices: createPrices(110),
         signals: [
@@ -1153,14 +1154,12 @@ describe('Backtester', () => {
       },
       {
         ...BASE_BAR,
-        openTime: 2,
         fundingRate: 0.001,
         prices: createPrices(120),
         signals: [],
       },
       {
         ...BASE_BAR,
-        openTime: 3,
         fundingRate: 0.1,
         prices: createPrices(130),
         signals: [],
@@ -1178,10 +1177,9 @@ describe('Backtester', () => {
   });
 
   it('charges the funding of a bar that ran tick by tick once in the next bar to the positions active at its start', () => {
-    const bars: Bars = createBars([
+    const bars: Bars = createBacktestBars([
       {
         ...BASE_BAR,
-        openTime: 0,
         prices: createPrices(100),
         signals: [
           { signal: Signal.Buy, price: 100, size: 1 },

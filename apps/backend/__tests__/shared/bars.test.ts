@@ -31,6 +31,14 @@ describe('bars', () => {
     expect(() => bars.getSignals(2)).toThrow(new RangeError('signals cannot be read for bar 2 at bar 1'));
   });
 
+  it('does not accept a bar that is not newer than the last one', () => {
+    const bars: Bars = createBars([createBar(60_000, 10)]);
+
+    expect(() => bars.add(createBar(60_000, 11))).toThrow('BTCUSDT: the bar at 60000 is not newer than the last bar');
+    expect(() => bars.add(createBar(0, 11))).toThrow('BTCUSDT: the bar at 0 is not newer than the last bar');
+    expect(getRows(bars)).toEqual([createBar(60_000, 10)]);
+  });
+
   it('does not allow reading a missing value', () => {
     const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
     const ema = bars.getIndicator(Indicator.Ema, 2);

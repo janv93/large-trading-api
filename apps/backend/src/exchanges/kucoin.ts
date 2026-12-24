@@ -1,4 +1,4 @@
-﻿import { Bar, Exchange, Timeframe } from '@shared';
+﻿import { Bar, Bars, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import { NS_PER_MS } from '@constants';
@@ -43,21 +43,19 @@ class Kucoin extends FuturesExchange {
   /**
    * fetch startTime to now timeframes
    */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bars> {
     if (!(await this.isValidSymbol(symbol))) throw new Error('Invalid symbol');
-    const bars: Bar[] = [];
+    const bars = new Bars({ exchange: this.exchange, symbol }, timeframe);
     let nextStartTime: number = startTime;
 
     while (true) {
       const pageBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStartTime);
-      bars.push(...pageBars);
+      pageBars.forEach((bar: Bar) => bars.add(bar));
       if (pageBars.length < 200) break;
       nextStartTime = pageBars.at(-1)!.openTime + timeframeToMilliseconds(timeframe);
     }
 
-    if (!bars.length) return [];
-    bars.sort((a, b) => a.openTime - b.openTime);
-    this.logReceivedBars(symbol, bars);
+    if (bars.count) this.logReceivedBars(bars);
     return bars;
   }
 

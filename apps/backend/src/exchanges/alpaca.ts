@@ -1,4 +1,4 @@
-import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
+import { AlpacaFeed, Bar, Bars, Exchange, Timeframe } from '@shared';
 import { AlpacaBarPage, AlpacaSession, AlpacaStockSplit, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import { clock } from '@utils';
@@ -91,19 +91,17 @@ class Alpaca extends BaseExchange {
   /**
    * fetch bars from startTime until now
    */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed: AlpacaFeed): Promise<Bar[]> {
-    const bars: Bar[] = [];
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed: AlpacaFeed): Promise<Bars> {
+    const bars = new Bars({ exchange: this.exchange, symbol, feed }, timeframe);
     let pageToken: string | undefined;
 
     do {
       const page: AlpacaBarPage = await this.fetchBars(symbol, timeframe, startTime, feed, pageToken);
-      bars.push(...page.bars);
+      page.bars.forEach((bar: Bar) => bars.add(bar));
       pageToken = page.nextPageToken;
     } while (pageToken);
 
-    if (!bars.length) return [];
-    bars.sort((a, b) => a.openTime - b.openTime);
-    this.logReceivedBars(symbol, bars);
+    if (bars.count) this.logReceivedBars(bars);
     return bars;
   }
 

@@ -1,5 +1,5 @@
 import { MS_PER_MINUTE } from '@constants';
-import { AlpacaFeed, Bar, Bars, Exchange, ExchangeSymbol, Timeframe } from '@shared';
+import { AlpacaFeed, Bars, Exchange, ExchangeSymbol, Timeframe } from '@shared';
 import { calcBarCloseTime, calcNextBarOpenTime, calcStartTime, clock, timeframeToMilliseconds } from '@utils';
 import database from '../data/database';
 import alpaca from './alpaca';
@@ -45,18 +45,17 @@ class BarHistory {
       }
 
       const downloadStartTime: number = clock.now();
-      const missingBars: Bar[] = await this.getMissingBars(exchangeSymbol, timeframe, this.getLastOpenTime(bars));
+      const missingBars: Bars = await this.getMissingBars(exchangeSymbol, timeframe, this.getLastOpenTime(bars));
       const latestFinalBarCloseTime: number = downloadStartTime - barDelayMs;
-      const finalBars: Bar[] = missingBars.filter(
-        (bar: Bar) => calcBarCloseTime(bar.openTime, timeframe, exchange) <= latestFinalBarCloseTime,
-      );
+      const finalBarIndices: number[] = missingBars
+        .getIndices()
+        .filter((i) => calcBarCloseTime(missingBars.openTimes.at(i), timeframe, exchange) <= latestFinalBarCloseTime);
+      const finalBars: Bars = missingBars.select(finalBarIndices);
 
-      await database.writeBars(symbol, timeframe, exchange, finalBars, feed);
+      await database.writeBars(finalBars);
       await database.updateLastBarFetchTime(symbol, timeframe, exchange, downloadStartTime, feed);
       this.lastBarFetchTimes.set(barFetchTimeKey, downloadStartTime);
-      const newBars: Bar[] = fetchLatest ? missingBars : finalBars;
-      newBars.forEach((bar: Bar) => bars.add(bar));
-      bars = bars.getNewestBars(newestBarCount);
+      bars = bars.merge(fetchLatest ? missingBars : finalBars).getNewestBars(newestBarCount);
     }
 
     if (exchange !== Exchange.Alpaca) await this.exchanges[exchange].addFundingRates(bars);
@@ -88,13 +87,14 @@ class BarHistory {
     return false;
   }
 
-  private async getMissingBars(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, lastStoredOpenTime?: number): Promise<Bar[]> {
+  private async getMissingBars(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, lastStoredOpenTime?: number): Promise<Bars> {
     const { exchange, symbol, feed } = exchangeSymbol;
     const startTime: number = lastStoredOpenTime ?? calcStartTime(timeframe);
     const exchangeClient: BaseExchange = this.exchanges[exchange];
-    const downloadedBars: Bar[] = await exchangeClient.fetchBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
+    const downloadedBars: Bars = await exchangeClient.fetchBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
     // The exchange can repeat the last stored bar at the start of the download.
-    return lastStoredOpenTime !== undefined && downloadedBars[0]?.openTime === startTime ? downloadedBars.slice(1) : downloadedBars;
+    const newBarIndices: number[] = downloadedBars.getIndices().filter((i) => downloadedBars.openTimes.at(i) !== lastStoredOpenTime);
+    return downloadedBars.select(newBarIndices);
   }
 }
 

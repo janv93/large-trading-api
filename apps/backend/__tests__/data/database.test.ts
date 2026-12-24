@@ -29,7 +29,7 @@ describe('bar storage', () => {
     const bulkWrite = jest.spyOn(barBlock.collection, 'bulkWrite').mockResolvedValue({ upsertedCount: 2 });
     const rows: Bar[] = createRows(0, 1500);
 
-    await database.writeBars('AAPL', Timeframe._1Minute, Exchange.Alpaca, rows, feed);
+    await database.writeBars(createBars(rows, { exchange: Exchange.Alpaca, symbol: 'AAPL', feed }));
 
     const [operations, options]: any[] = bulkWrite.mock.calls[0];
     expect(options.ordered).toBe(true);
@@ -54,7 +54,7 @@ describe('bar storage', () => {
     const findOne = jest.spyOn(barBlock.collection, 'findOne').mockResolvedValue(newestBlock);
     const bulkWrite = jest.spyOn(barBlock.collection, 'bulkWrite').mockResolvedValue({ modifiedCount: 1, upsertedCount: 1 });
 
-    await database.writeBars('BTCUSDT', Timeframe._1Minute, Exchange.Binance, rows.slice(998));
+    await database.writeBars(createBars(rows.slice(998)));
 
     const filter = { exchange: Exchange.Binance, symbol: 'BTCUSDT', feed: null, timeframe: Timeframe._1Minute };
     expect(findOne).toHaveBeenCalledWith(filter, expect.objectContaining({ sort: { firstOpenTime: -1 } }));
@@ -76,7 +76,7 @@ describe('bar storage', () => {
     jest.spyOn(barBlock.collection, 'findOne').mockResolvedValue(newestBlock);
     const bulkWrite = jest.spyOn(barBlock.collection, 'bulkWrite').mockResolvedValue({ modifiedCount: 1 });
 
-    await database.writeBars('BTCUSDT', Timeframe._1Minute, Exchange.Binance, rows.slice(2));
+    await database.writeBars(createBars(rows.slice(2)));
 
     const [operations]: any[] = bulkWrite.mock.calls[0];
     const blocks: BarBlock[] = operations.map(({ replaceOne }: any) => replaceOne.replacement);
@@ -88,7 +88,7 @@ describe('bar storage', () => {
     const findOne = jest.spyOn(barBlock.collection, 'findOne');
     const bulkWrite = jest.spyOn(barBlock.collection, 'bulkWrite');
 
-    await database.writeBars('BTCUSDT', Timeframe._1Minute, Exchange.Binance, []);
+    await database.writeBars(createBars());
 
     expect(findOne).not.toHaveBeenCalled();
     expect(bulkWrite).not.toHaveBeenCalled();

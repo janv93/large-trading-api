@@ -5,13 +5,10 @@ import Base from '../base';
 export default abstract class BaseExchange extends Base {
   abstract readonly exchange: Exchange;
 
-  public abstract fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]>;
+  public abstract fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bars>;
 
-  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bars> {
-    const bars = new Bars({ exchange: this.exchange, symbol, feed }, timeframe);
-    const fetchedBars: Bar[] = await this.fetchBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
-    fetchedBars.forEach((bar: Bar) => bars.add(bar));
-    return bars;
+  public getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bars> {
+    return this.fetchBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
   }
 
   public logBarsUpToDate(symbol: string): void {
@@ -37,10 +34,10 @@ export default abstract class BaseExchange extends Base {
     return queryString ? `${baseUrl}?${queryString}` : baseUrl;
   }
 
-  protected logReceivedBars(symbol: string, bars: Bar[]): void {
-    const firstDate: string = this.timestampToDate(bars[0].openTime);
-    const lastDate: string = this.timestampToDate(bars.at(-1)!.openTime);
-    this.log(`${bars.length} ${symbol} bars received - From ${firstDate} to ${lastDate}`);
+  protected logReceivedBars(bars: Bars): void {
+    const firstDate: string = this.timestampToDate(bars.openTimes.at(0));
+    const lastDate: string = this.timestampToDate(bars.openTimes.at(bars.count - 1));
+    this.log(`${bars.count} ${bars.symbol} bars received - From ${firstDate} to ${lastDate}`);
   }
 
   private timestampToDate(timestamp: number): string {

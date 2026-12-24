@@ -1,6 +1,6 @@
 import { MS_PER_DAY } from '@constants';
 import { BarBlock, DatabaseMaintenanceState, FundingPayment } from '@interfaces';
-import { AlpacaFeed, Bar, Bars, Exchange, Timeframe } from '@shared';
+import { AlpacaFeed, Bars, Exchange, Timeframe } from '@shared';
 import { calcStartTime, clock } from '@utils';
 import { DeleteResult } from 'mongodb';
 import mongoose from 'mongoose';
@@ -62,21 +62,18 @@ class Database extends Base {
     }
   }
 
-  public async writeBars(symbol: string, timeframe: Timeframe, exchange: Exchange, newBars: Bar[], feed?: AlpacaFeed): Promise<void> {
-    if (!newBars.length) return;
+  public async writeBars(bars: Bars): Promise<void> {
+    if (!bars.count) return;
+    const { exchange, symbol, feed, timeframe } = bars;
     const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
 
     try {
       const newestBlock: BarBlock | null = await this.barBlock.findOne(filter).sort({ firstOpenTime: -1 }).lean<BarBlock>();
-      const bars: Bars = createBarsFromBlocks({ exchange, symbol, feed }, timeframe, newestBlock ? [newestBlock] : []);
-      const storedBarCount: number = bars.count;
+      const newestBlockBars: Bars = createBarsFromBlocks(bars, timeframe, newestBlock ? [newestBlock] : []);
+      const newBarIndices: number[] = bars.getIndices().filter((i) => !newestBlock || bars.openTimes.at(i) > newestBlock.lastOpenTime);
+      const newBars: Bars = bars.select(newBarIndices);
 
-      newBars.forEach((bar: Bar) => {
-        const isStored: boolean = newestBlock !== null && bar.openTime <= newestBlock.lastOpenTime;
-        if (!isStored) bars.add(bar);
-      });
-
-      const bulkWriteOperations = createBarBlocks(bars).map((block: BarBlock) => ({
+      const bulkWriteOperations = createBarBlocks(newestBlockBars.merge(newBars)).map((block: BarBlock) => ({
         replaceOne: {
           filter: { ...filter, firstOpenTime: block.firstOpenTime },
           replacement: block,
@@ -85,7 +82,7 @@ class Database extends Base {
       }));
 
       await this.barBlock.bulkWrite(bulkWriteOperations, { ordered: true });
-      this.log(`Wrote ${bars.count - storedBarCount} bars for ${symbol}`);
+      this.log(`Wrote ${newBars.count} bars for ${symbol}`);
     } catch (err) {
       this.logErr('Failed to write bars: ', err);
       throw err;
