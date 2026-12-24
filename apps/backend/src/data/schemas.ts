@@ -1,59 +1,61 @@
 ﻿import mongoose from 'mongoose';
 
-export const barSchema = new mongoose.Schema({
-  symbol: {
-    type: String,
-    required: true,
-    index: true,
-  },
+export const barBlockSchema = new mongoose.Schema({
   exchange: {
     type: String,
     required: true,
-    index: true,
+  },
+  symbol: {
+    type: String,
+    required: true,
   },
   feed: {
     type: String,
     required: false,
-    index: true,
   },
   timeframe: {
     type: String,
     required: true,
-    index: true,
   },
-  openPrice: {
+  firstOpenTime: {
     type: Number,
     required: true,
   },
-  closePrice: {
+  lastOpenTime: {
     type: Number,
     required: true,
   },
-  highPrice: {
-    type: Number,
+  openTimes: {
+    type: Buffer,
     required: true,
   },
-  lowPrice: {
-    type: Number,
+  openPrices: {
+    type: Buffer,
     required: true,
   },
-  openTime: {
-    type: Number,
-    required: true,
-    index: true,
-  },
-  volume: {
-    type: Number,
+  highPrices: {
+    type: Buffer,
     required: true,
   },
-  numberOfTrades: {
-    type: Number,
+  lowPrices: {
+    type: Buffer,
+    required: true,
+  },
+  closePrices: {
+    type: Buffer,
+    required: true,
+  },
+  volumes: {
+    type: Buffer,
+    required: true,
+  },
+  tradeCounts: {
+    type: Buffer,
     required: false,
   },
 });
 
-barSchema.set('autoIndex', false);
-barSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, openTime: 1 }, { unique: true });
+barBlockSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, firstOpenTime: 1 }, { unique: true });
 
 export const fundingPaymentSchema = new mongoose.Schema({
   exchange: {

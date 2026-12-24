@@ -1,4 +1,4 @@
-﻿import { Bar, RsiDivergenceData, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bars, RsiDivergenceData, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import { createSignal } from '@utils';
 import Strategy from '../strategy';
 import RsiDivergenceController from '../patterns/trend-line/rsi-divergence';
@@ -8,7 +8,7 @@ export default class RsiDivergence extends Strategy {
   public readonly defaultAutoParamsRanges: StrategyParamRanges = {};
   private rsiDivergenceController = new RsiDivergenceController();
 
-  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
+  public stepSetSignals(bars: Bars, state: any, params: StrategyParams): void {
     state.trendLines ??= {};
 
     this.rsiDivergenceController.stepTrendLines(bars, state.trendLines, params.minLength, params.maxLength, false, false);
@@ -20,17 +20,16 @@ export default class RsiDivergence extends Strategy {
 
     if (!rsiDivergence) return;
 
-    const bar: Bar = bars[bars.length - 1];
     const { regular, hidden } = rsiDivergence;
     const strength: number = (regular ?? 0) + (hidden ?? 0);
 
     if (strength !== 0) {
-      bar.backtest.signals.push(
+      bars.addSignal(
         createSignal({
           uniqueIdentifier: rsiDivergence.originTrendLines,
           signal: strength > 0 ? Signal.Buy : Signal.Sell,
           size: Math.abs(strength),
-          price: bar.prices.close,
+          price: bars.closePrices.at(bars.index),
           positionExitTrigger: { tSl: { stopLoss: params.stopLoss } },
         }),
       );

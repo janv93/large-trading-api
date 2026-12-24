@@ -1,4 +1,4 @@
-import { Bar, PeriodValue, getPeriodValue } from '@shared';
+import { Bars, Indicator, NumberColumn } from '@shared';
 import {
   BaselineSeries,
   IChartApi,
@@ -31,26 +31,26 @@ export class IndicatorSeriesService {
     private readonly priceDecimals: number,
   ) {}
 
-  public draw(bars: Bar[]): void {
+  public draw(bars: Bars): void {
     // create series only if not yet present, then always update data
     this.createMissingSeries(this.getIndicatorPresence(bars));
 
-    this.forEachSeries((series, getValue) => {
-      const data: LineData[] = bars.map((b: Bar) => this.getLineData(b, getValue(b))).filter((point) => point !== undefined);
-      series.setData(data);
+    this.forEachSeries((series, indicator, period) => {
+      const points: (LineData | undefined)[] = bars.getIndices().map((i: number) => this.getLineData(bars, i, indicator, period));
+      series.setData(points.filter((point) => point !== undefined));
     });
 
     this.applyVisibility();
   }
 
-  public drawChangedBars(drawnBars: Bar[], bars: Bar[], changedIndices: number[]): void {
-    const changedBars: Bar[] = changedIndices.map((i: number) => bars[i]);
-
-    if (this.hasMissingSeries(this.getIndicatorPresence(changedBars))) {
+  public drawChangedBars(drawnBars: Bars, bars: Bars, changedIndices: number[]): void {
+    if (this.hasMissingSeries(this.getIndicatorPresence(bars))) {
       this.draw(bars);
     } else {
-      this.forEachSeries((series, getValue) =>
-        drawChangedPoints(series, drawnBars, bars, changedIndices, (bar: Bar) => this.getLineData(bar, getValue(bar))),
+      this.forEachSeries((series, indicator, period) =>
+        drawChangedPoints(series, drawnBars, bars, changedIndices, (pointBars: Bars, i: number) =>
+          this.getLineData(pointBars, i, indicator, period),
+        ),
       );
     }
   }
@@ -180,29 +180,23 @@ export class IndicatorSeriesService {
   }
 
   private applyVisibility(): void {
-    this.forEachSeries((series, _getValue) => series.applyOptions({ visible: this.isVisible }));
+    this.forEachSeries((series, _indicator, _period) => series.applyOptions({ visible: this.isVisible }));
   }
 
-  private getIndicatorPresence(bars: Bar[]): ChartIndicatorPresence {
-    const presence: ChartIndicatorPresence = {
-      emaPeriods: new Set<number>(),
-      smaPeriods: new Set<number>(),
-      hasRsi: false,
-      hasAtr: false,
-      hasMacd: false,
-      hasBb: false,
+  private getIndicatorPresence(bars: Bars): ChartIndicatorPresence {
+    return {
+      emaPeriods: this.getPeriods(bars, Indicator.Ema),
+      smaPeriods: this.getPeriods(bars, Indicator.Sma),
+      hasRsi: !bars.getIndicator(Indicator.Rsi).isEmpty,
+      hasAtr: !bars.getIndicator(Indicator.Atr).isEmpty,
+      hasMacd: !bars.getIndicator(Indicator.MacdHistogram).isEmpty,
+      hasBb: !bars.getIndicator(Indicator.MiddleBollingerBand).isEmpty,
     };
+  }
 
-    for (const bar of bars) {
-      bar.indicators?.ema?.forEach((ema: PeriodValue) => presence.emaPeriods.add(ema.period));
-      bar.indicators?.sma?.forEach((sma: PeriodValue) => presence.smaPeriods.add(sma.period));
-      if (bar.indicators?.rsi !== undefined) presence.hasRsi = true;
-      if (bar.indicators?.atr !== undefined) presence.hasAtr = true;
-      if (bar.indicators?.macd) presence.hasMacd = true;
-      if (bar.indicators?.bb) presence.hasBb = true;
-    }
-
-    return presence;
+  private getPeriods(bars: Bars, indicator: Indicator): Set<number> {
+    const columns: NumberColumn[] = bars.numberColumns.filter((column) => column.name === indicator && !column.isEmpty);
+    return new Set(columns.map((column) => column.period!));
   }
 
   private hasMissingSeries(presence: ChartIndicatorPresence): boolean {
@@ -217,23 +211,24 @@ export class IndicatorSeriesService {
   }
 
   private forEachSeries(
-    callback: (series: ISeriesApi<'Line'> | ISeriesApi<'Baseline'>, getValue: (bar: Bar) => number | undefined) => void,
+    callback: (series: ISeriesApi<'Line'> | ISeriesApi<'Baseline'>, indicator: Indicator, period?: number) => void,
   ): void {
-    this.emaSeries.forEach((series, period) => callback(series, (bar: Bar) => getPeriodValue(bar.indicators?.ema, period)));
-    this.smaSeries.forEach((series, period) => callback(series, (bar: Bar) => getPeriodValue(bar.indicators?.sma, period)));
+    this.emaSeries.forEach((series, period) => callback(series, Indicator.Ema, period));
+    this.smaSeries.forEach((series, period) => callback(series, Indicator.Sma, period));
 
     if (this.bbSeries) {
-      callback(this.bbSeries.upper, (bar: Bar) => bar.indicators?.bb?.upper);
-      callback(this.bbSeries.middle, (bar: Bar) => bar.indicators?.bb?.middle);
-      callback(this.bbSeries.lower, (bar: Bar) => bar.indicators?.bb?.lower);
+      callback(this.bbSeries.upper, Indicator.UpperBollingerBand);
+      callback(this.bbSeries.middle, Indicator.MiddleBollingerBand);
+      callback(this.bbSeries.lower, Indicator.LowerBollingerBand);
     }
 
-    if (this.rsiSeries) callback(this.rsiSeries, (bar: Bar) => bar.indicators?.rsi?.value);
-    if (this.atrSeries) callback(this.atrSeries, (bar: Bar) => bar.indicators?.atr);
-    if (this.macdHistogramSeries) callback(this.macdHistogramSeries, (bar: Bar) => bar.indicators?.macd?.histogram);
+    if (this.rsiSeries) callback(this.rsiSeries, Indicator.Rsi);
+    if (this.atrSeries) callback(this.atrSeries, Indicator.Atr);
+    if (this.macdHistogramSeries) callback(this.macdHistogramSeries, Indicator.MacdHistogram);
   }
 
-  private getLineData(bar: Bar, value: number | undefined): LineData | undefined {
-    return value === undefined ? undefined : { time: getBarTime(bar), value };
+  private getLineData(bars: Bars, i: number, indicator: Indicator, period?: number): LineData | undefined {
+    const values: NumberColumn = bars.getIndicator(indicator, period);
+    return values.has(i) ? { time: getBarTime(bars, i), value: values.at(i) } : undefined;
   }
 }

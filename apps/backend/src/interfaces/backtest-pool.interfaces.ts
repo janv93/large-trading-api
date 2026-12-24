@@ -1,30 +1,17 @@
-import { AlpacaFeed, Exchange, StrategyParams, Timeframe } from '@shared';
+import { StrategyParams } from '@shared';
 import { EventEmitter } from 'events';
 import { Worker } from 'worker_threads';
 import { AutoParamsTickerMetrics } from './auto-params.interfaces';
 
 export enum BacktestPoolResultType {
   Metrics = 'METRICS',
-  BarsLine = 'BARS_LINE',
-}
-
-export interface BacktestPoolTicker {
-  symbol: string;
-  exchange: Exchange;
-  feed?: AlpacaFeed;
-  timeframe: Timeframe;
-  barValues: Float64Array;
+  Bars = 'BARS',
 }
 
 export interface BacktestPoolWorkerData {
-  tickers: BacktestPoolTicker[];
+  tickers: Uint8Array[];
   strategyModulePath: string;
   commission: number;
-}
-
-export interface BacktestPoolWorkerSizing {
-  workerCount: number;
-  heapLimitMb: number;
 }
 
 export interface BacktestPoolBatch {
@@ -46,7 +33,7 @@ export interface BacktestPoolTask {
 
 export interface BacktestPoolTaskResult {
   metrics?: AutoParamsTickerMetrics;
-  barsLine?: Uint8Array;
+  encodedBars?: Uint8Array;
 }
 
 export interface BacktestPoolWorkerMessage extends BacktestPoolTaskResult {

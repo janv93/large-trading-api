@@ -1,17 +1,18 @@
 import { MS_PER_DAY } from '@constants';
-import { DatabaseMaintenanceState, FundingPayment } from '@interfaces';
-import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
+import { BarBlock, DatabaseMaintenanceState, FundingPayment } from '@interfaces';
+import { AlpacaFeed, Bar, Bars, Exchange, Timeframe } from '@shared';
 import { calcStartTime, clock } from '@utils';
-import { BulkWriteResult, DeleteResult } from 'mongodb';
+import { DeleteResult } from 'mongodb';
 import mongoose from 'mongoose';
 import Base from '../base';
 import executionContext from '../execution-context';
+import { calcMaxBlockCount, createBarBlocks, createBarsFromBlocks } from './bar-blocks';
 import DatabaseMigrations from './database-migrations';
 import {
   alpacaSymbolsSchema,
   appConfigSchema,
+  barBlockSchema,
   barFetchTimesSchema,
-  barSchema,
   binanceRateLimitSchema,
   binanceSymbolsSchema,
   cmcSymbolsSchema,
@@ -28,7 +29,7 @@ mongoose.plugin((schema: mongoose.Schema) =>
 );
 
 class Database extends Base {
-  private bar: mongoose.Model<any>;
+  private barBlock: mongoose.Model<any>;
   private fundingPayment: mongoose.Model<any>;
   private alpacaSymbols: mongoose.Model<any>;
   private binanceSymbols: mongoose.Model<any>;
@@ -40,7 +41,7 @@ class Database extends Base {
 
   constructor() {
     super();
-    this.bar = mongoose.model('Bar', barSchema);
+    this.barBlock = mongoose.model('BarBlock', barBlockSchema);
     this.fundingPayment = mongoose.model('FundingPayment', fundingPaymentSchema);
     this.alpacaSymbols = mongoose.model('AlpacaSymbols', alpacaSymbolsSchema);
     this.binanceSymbols = mongoose.model('BinanceSymbols', binanceSymbolsSchema);
@@ -61,30 +62,30 @@ class Database extends Base {
     }
   }
 
-  public async writeBars(bars: Bar[]): Promise<void> {
-    if (!bars.length) return;
-
-    // Prevent duplicate key errors when restarting during a write.
-    const bulkWriteOperations = bars.map((bar: Bar) => ({
-      updateOne: {
-        filter: { ...this.getBarFilter(bar.symbol, bar.timeframe, bar.exchange, bar.feed), openTime: bar.times.open },
-        update: {
-          $setOnInsert: {
-            openPrice: bar.prices.open,
-            closePrice: bar.prices.close,
-            highPrice: bar.prices.high,
-            lowPrice: bar.prices.low,
-            volume: bar.volume,
-            numberOfTrades: bar.numberOfTrades,
-          },
-        },
-        upsert: true,
-      },
-    }));
+  public async writeBars(symbol: string, timeframe: Timeframe, exchange: Exchange, newBars: Bar[], feed?: AlpacaFeed): Promise<void> {
+    if (!newBars.length) return;
+    const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
 
     try {
-      const result: BulkWriteResult = await this.bar.bulkWrite(bulkWriteOperations, { ordered: true });
-      this.log(`Wrote ${result.upsertedCount} bars for ${bars[0].symbol}`);
+      const newestBlock: BarBlock | null = await this.barBlock.findOne(filter).sort({ firstOpenTime: -1 }).lean<BarBlock>();
+      const bars: Bars = createBarsFromBlocks({ exchange, symbol, feed }, timeframe, newestBlock ? [newestBlock] : []);
+      const storedBarCount: number = bars.count;
+
+      newBars.forEach((bar: Bar) => {
+        const isStored: boolean = newestBlock !== null && bar.openTime <= newestBlock.lastOpenTime;
+        if (!isStored) bars.add(bar);
+      });
+
+      const bulkWriteOperations = createBarBlocks(bars).map((block: BarBlock) => ({
+        replaceOne: {
+          filter: { ...filter, firstOpenTime: block.firstOpenTime },
+          replacement: block,
+          upsert: true,
+        },
+      }));
+
+      await this.barBlock.bulkWrite(bulkWriteOperations, { ordered: true });
+      this.log(`Wrote ${bars.count - storedBarCount} bars for ${symbol}`);
     } catch (err) {
       this.logErr('Failed to write bars: ', err);
       throw err;
@@ -97,43 +98,23 @@ class Database extends Base {
     exchange: Exchange,
     newestBarCount: number,
     feed?: AlpacaFeed,
-  ): Promise<Bar[]> {
+  ): Promise<Bars> {
     try {
-      const bars = await this.bar
+      const blocks: BarBlock[] = await this.barBlock
         .find(this.getBarFilter(symbol, timeframe, exchange, feed))
-        .sort({ openTime: -1 })
-        .limit(newestBarCount)
-        .lean();
+        .sort({ firstOpenTime: -1 })
+        .limit(calcMaxBlockCount(newestBarCount))
+        .lean<BarBlock[]>();
 
-      if (bars.length) {
-        this.log(`Read ${bars.length} bars for symbol ${symbol}`);
+      const bars: Bars = createBarsFromBlocks({ exchange, symbol, feed }, timeframe, blocks.reverse()).getNewestBars(newestBarCount);
+
+      if (bars.count) {
+        this.log(`Read ${bars.count} bars for symbol ${symbol}`);
       } else {
         this.log('No bars found');
       }
 
-      const mappedBars: Bar[] = bars.map((bar) => ({
-        symbol: bar.symbol,
-        exchange: bar.exchange,
-        ...(bar.feed ? { feed: bar.feed } : {}),
-        timeframe: bar.timeframe,
-        times: {
-          open: bar.openTime,
-        },
-        prices: {
-          open: bar.openPrice,
-          close: bar.closePrice,
-          high: bar.highPrice,
-          low: bar.lowPrice,
-        },
-        volume: bar.volume,
-        numberOfTrades: bar.numberOfTrades,
-        fundingRate: 0,
-        backtest: { signals: [] },
-      }));
-
-      mappedBars.sort((a, b) => a.times.open - b.times.open);
-
-      return mappedBars;
+      return bars;
     } catch (err) {
       this.logErr(`Failed to retrieve bars for symbol "${symbol}" and timeframe "${timeframe}"`, err);
       throw err;
@@ -168,7 +149,7 @@ class Database extends Base {
   public async readSymbolsWithBars(exchange: Exchange): Promise<string[]> {
     try {
       this.log(`Get all ${exchange} symbols with bars`);
-      return await this.bar.distinct('symbol', { exchange }).exec();
+      return await this.barBlock.distinct('symbol', { exchange }).exec();
     } catch (err) {
       this.logErr(`Failed to retrieve ${exchange} symbols with bars`, err);
       throw err;
@@ -178,7 +159,7 @@ class Database extends Base {
   public async deleteBarHistory(symbol: string, exchange: Exchange): Promise<void> {
     try {
       await this.barFetchTimes.deleteMany({ symbol, exchange }).exec();
-      await this.bar.deleteMany({ symbol, exchange }).exec();
+      await this.barBlock.deleteMany({ symbol, exchange }).exec();
       this.log(`Deleted the bar history of ${symbol}`);
     } catch (err) {
       this.logErr(`Failed to delete the bar history of ${symbol}`, err);
@@ -197,14 +178,14 @@ class Database extends Base {
     try {
       const deleteConditions = Object.values(Timeframe).map((timeframe) => ({
         timeframe,
-        openTime: { $lt: calcStartTime(timeframe) },
+        lastOpenTime: { $lt: calcStartTime(timeframe) },
       }));
 
-      const result: DeleteResult = await this.bar.deleteMany({
+      const result: DeleteResult = await this.barBlock.deleteMany({
         $or: deleteConditions,
       });
 
-      this.log(`${result.deletedCount} outdated bars deleted`);
+      this.log(`${result.deletedCount} blocks of outdated bars deleted`);
       await this.updateLastOutdatedBarRemoval();
     } catch (err) {
       this.logErr('Failed to delete bars: ', err);
@@ -321,7 +302,7 @@ class Database extends Base {
   }
 
   public runMigrations(): Promise<void> {
-    const migrations = new DatabaseMigrations(this.bar, this.cmcSymbols, this.barFetchTimes);
+    const migrations = new DatabaseMigrations(this.barBlock, this.cmcSymbols, this.barFetchTimes);
     return migrations.run();
   }
 

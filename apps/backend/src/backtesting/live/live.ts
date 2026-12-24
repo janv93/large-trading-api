@@ -1,4 +1,4 @@
-import { Bar, Exchange, StrategyParams } from '@shared';
+import { Bars, Exchange, FrameType, StrategyParams, encodeBars } from '@shared';
 import { LiveFundingTimeRange, LivePriceTick } from '@interfaces';
 import { once } from 'events';
 import * as path from 'path';
@@ -10,18 +10,18 @@ import alpaca from '../../exchanges/alpaca';
 import binance from '../../exchanges/binance';
 import kucoin from '../../exchanges/kucoin';
 import Run from '../run';
-import { sleep } from '@utils';
+import { sleep, writeFrame } from '@utils';
 
 export default class Live extends Base {
   private readonly POLLING_INTERVAL_MS = 1000;
-  private readonly pendingRequests = new Set<Promise<Bar[] | number>>();
+  private readonly pendingRequests = new Set<Promise<Uint8Array | number>>();
 
   constructor(private readonly activeRun: Run) {
     super();
   }
 
   public async run(
-    tickers: Bar[][],
+    tickers: Bars[],
     strategyModulePath: string,
     strategyParams: StrategyParams,
     commission: number,
@@ -30,14 +30,14 @@ export default class Live extends Base {
     if (!tickers.length || this.activeRun.signal.aborted) return;
     const workers: Worker[] = [];
     const busyWorkers = new Set<Worker>();
-    const workersByPriceSource = new Map<string, Map<Bar, Worker>>();
+    const workersByPriceSource = new Map<string, Map<Bars, Worker>>();
     let workerError: Error | undefined;
     let results;
 
     try {
       for (const bars of tickers) {
         const worker: Worker = this.spawnWorker(bars, strategyModulePath, strategyParams, commission);
-        const priceSource: string = `${bars[0].exchange}:${bars[0].feed}`;
+        const priceSource: string = `${bars.exchange}:${bars.feed}`;
         workers.push(worker);
         busyWorkers.add(worker);
 
@@ -46,18 +46,18 @@ export default class Live extends Base {
           this.activeRun.stop();
         });
 
-        worker.on('message', (changedBars: Bar[]) => {
+        worker.on('message', (encodedChangedBars: Uint8Array | undefined) => {
           busyWorkers.delete(worker);
-          if (changedBars.length && !this.activeRun.signal.aborted && !output.writableEnded)
-            output.write(JSON.stringify(changedBars) + '\n');
+          if (encodedChangedBars && !this.activeRun.signal.aborted && !output.writableEnded)
+            writeFrame(output, FrameType.Bars, encodedChangedBars);
         });
 
         if (!workersByPriceSource.has(priceSource)) workersByPriceSource.set(priceSource, new Map());
-        workersByPriceSource.get(priceSource)!.set(bars[0], worker);
+        workersByPriceSource.get(priceSource)!.set(bars, worker);
       }
 
-      for (const workersByBar of workersByPriceSource.values()) {
-        this.publishPriceTicksUntilStopped(workersByBar, busyWorkers);
+      for (const workersByTicker of workersByPriceSource.values()) {
+        this.publishPriceTicksUntilStopped(workersByTicker, busyWorkers);
       }
 
       await once(this.activeRun.signal, 'abort');
@@ -73,40 +73,48 @@ export default class Live extends Base {
     }
   }
 
-  private spawnWorker(bars: Bar[], strategyModulePath: string, strategyParams: StrategyParams, commission: number): Worker {
+  private spawnWorker(bars: Bars, strategyModulePath: string, strategyParams: StrategyParams, commission: number): Worker {
     const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
     const { port1: fundingPort, port2: workerFundingPort } = new MessageChannel();
+    const encodedBars: Uint8Array = encodeBars(bars);
 
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
-      workerData: { bars, strategyParams, strategyModulePath, commission, barsPort: workerBarsPort, fundingPort: workerFundingPort },
-      transferList: [workerBarsPort, workerFundingPort],
+      workerData: {
+        encodedBars,
+        strategyParams,
+        strategyModulePath,
+        commission,
+        barsPort: workerBarsPort,
+        fundingPort: workerFundingPort,
+      },
+      transferList: [encodedBars.buffer as ArrayBuffer, workerBarsPort, workerFundingPort],
     });
 
-    barsPort.on('message', (startTime: number) => this.handleWorkerRequest(barsPort, bars[0], startTime));
-    fundingPort.on('message', (timeRange: LiveFundingTimeRange) => this.handleWorkerRequest(fundingPort, bars[0], timeRange));
+    barsPort.on('message', (startTime: number) => this.handleWorkerRequest(barsPort, bars, startTime));
+    fundingPort.on('message', (timeRange: LiveFundingTimeRange) => this.handleWorkerRequest(fundingPort, bars, timeRange));
 
     return worker;
   }
 
-  private async handleWorkerRequest(port: MessagePort, bar: Bar, request: number | LiveFundingTimeRange): Promise<void> {
+  private async handleWorkerRequest(port: MessagePort, bars: Bars, request: number | LiveFundingTimeRange): Promise<void> {
     if (this.activeRun.signal.aborted) return;
     const REQUEST_TIMEOUT_MS = 30_000;
     const abortController = new AbortController();
     const requestSignal: AbortSignal = AbortSignal.any([this.activeRun.signal, abortController.signal]);
     const needsBars = typeof request === 'number';
-    const description: string = needsBars ? `Missing ${bar.symbol} bars` : `${bar.symbol} funding`;
+    const description: string = needsBars ? `Missing ${bars.symbol} bars` : `${bars.symbol} funding`;
 
     const timeout = setTimeout(() => {
       abortController.abort();
       this.reportRequestFailure(port, description, `timed out after ${REQUEST_TIMEOUT_MS} ms`);
     }, REQUEST_TIMEOUT_MS);
 
-    let download: Promise<Bar[] | number> | undefined;
+    let download: Promise<Uint8Array | number> | undefined;
 
     try {
       download = needsBars
-        ? executionContext.run(requestSignal, getBarsSince, bar, request)
-        : executionContext.run(requestSignal, getFundingRate, bar, request);
+        ? executionContext.run(requestSignal, getEncodedBarsSince, bars, request)
+        : executionContext.run(requestSignal, getFundingRate, bars, request);
       this.pendingRequests.add(download);
       const result = await download;
       if (!requestSignal.aborted) port.postMessage(result);
@@ -124,23 +132,24 @@ export default class Live extends Base {
     port.postMessage(null);
   }
 
-  private async publishPriceTicksUntilStopped(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>): Promise<void> {
+  private async publishPriceTicksUntilStopped(workersByTicker: Map<Bars, Worker>, busyWorkers: Set<Worker>): Promise<void> {
     while (!this.activeRun.signal.aborted) {
-      await this.publishPriceTicks(workersByBar, busyWorkers);
+      await this.publishPriceTicks(workersByTicker, busyWorkers);
       await sleep(this.POLLING_INTERVAL_MS);
     }
   }
 
-  private async publishPriceTicks(workersByBar: Map<Bar, Worker>, busyWorkers: Set<Worker>): Promise<void> {
-    const bars: Bar[] = [...workersByBar.keys()];
+  private async publishPriceTicks(workersByTicker: Map<Bars, Worker>, busyWorkers: Set<Worker>): Promise<void> {
+    const tickers: Bars[] = [...workersByTicker.keys()];
+    const { exchange, feed } = tickers[0];
 
     try {
-      if (bars[0].exchange === Exchange.Alpaca && !alpaca.isInSession(bars[0].feed!)) return;
-      const priceTicks: Map<string, LivePriceTick> = await getPriceTicks(bars, this.POLLING_INTERVAL_MS);
+      if (exchange === Exchange.Alpaca && !alpaca.isInSession(feed!)) return;
+      const priceTicks: Map<string, LivePriceTick> = await getPriceTicks(tickers, this.POLLING_INTERVAL_MS);
       if (this.activeRun.signal.aborted) return;
 
-      for (const [bar, worker] of workersByBar) {
-        const priceTick: LivePriceTick | undefined = priceTicks.get(bar.symbol);
+      for (const [bars, worker] of workersByTicker) {
+        const priceTick: LivePriceTick | undefined = priceTicks.get(bars.symbol);
 
         if (priceTick && !busyWorkers.has(worker)) {
           busyWorkers.add(worker);
@@ -148,44 +157,48 @@ export default class Live extends Base {
         }
       }
     } catch (err: any) {
-      this.logErr(`Live price ticks from ${bars[0].exchange} failed: ${this.getErrorMessage(err)}`);
+      this.logErr(`Live price ticks from ${exchange} failed: ${this.getErrorMessage(err)}`);
     }
   }
 }
 
-function getPriceTicks(bars: Bar[], timeoutMs: number): Promise<Map<string, LivePriceTick>> {
-  switch (bars[0].exchange) {
+function getPriceTicks(tickers: Bars[], timeoutMs: number): Promise<Map<string, LivePriceTick>> {
+  switch (tickers[0].exchange) {
     case Exchange.Binance:
       return binance.fetchPriceTicks(timeoutMs);
     case Exchange.Kucoin:
       return kucoin.fetchPriceTicks(timeoutMs);
     case Exchange.Alpaca:
       return alpaca.fetchPriceTicks(
-        bars.map((bar: Bar) => bar.symbol),
-        bars[0].feed!,
+        tickers.map((bars: Bars) => bars.symbol),
+        tickers[0].feed!,
         timeoutMs,
       );
   }
 }
 
-function getFundingRate(bar: Bar, { startTime, endTime }: LiveFundingTimeRange): Promise<number> {
-  switch (bar.exchange) {
+function getFundingRate(bars: Bars, { startTime, endTime }: LiveFundingTimeRange): Promise<number> {
+  switch (bars.exchange) {
     case Exchange.Binance:
-      return binance.getFundingRate(bar.symbol, startTime, endTime);
+      return binance.getFundingRate(bars.symbol, startTime, endTime);
     case Exchange.Kucoin:
-      return kucoin.getFundingRate(bar.symbol, startTime, endTime);
+      return kucoin.getFundingRate(bars.symbol, startTime, endTime);
     case Exchange.Alpaca:
       return alpaca.getFundingRate();
   }
 }
 
-function getBarsSince(bar: Bar, startTime: number): Promise<Bar[]> {
-  switch (bar.exchange) {
+async function getEncodedBarsSince(bars: Bars, startTime: number): Promise<Uint8Array> {
+  return encodeBars(await getBarsSince(bars, startTime));
+}
+
+function getBarsSince(bars: Bars, startTime: number): Promise<Bars> {
+  switch (bars.exchange) {
     case Exchange.Binance:
-      return binance.getBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe);
+      return binance.getBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe);
     case Exchange.Kucoin:
-      return kucoin.getBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe);
+      return kucoin.getBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe);
     case Exchange.Alpaca:
-      return alpaca.fetchBarsFromStartUntilNow(bar.symbol, startTime, bar.timeframe, bar.feed!);
+      return alpaca.getBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe, bars.feed);
   }
 }

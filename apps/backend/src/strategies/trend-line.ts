@@ -1,4 +1,4 @@
-﻿import { Bar, Signal, StrategyParamRanges, StrategyParams, TrendLine, TrendLinePosition } from '@shared';
+﻿import { Bars, Signal, StrategyParamRanges, StrategyParams, TrendLine, TrendLinePosition } from '@shared';
 import Strategy from '../strategy';
 import TrendLineController from '../patterns/trend-line/trend-line';
 import { calcAverageAbsoluteRelativeChange } from '@utils';
@@ -9,20 +9,21 @@ export default class TrendLineBreakthrough extends Strategy {
   private trendLineController = new TrendLineController();
   private readonly EXIT_MODE: string = 'tSl';
 
-  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
+  public stepSetSignals(bars: Bars, state: any, params: StrategyParams): void {
     state.trendLines ??= {};
 
     this.trendLineController.stepTrendLines(bars, state.trendLines, 40, 200, true, true);
     const breakthroughs: TrendLine[] = this.trendLineController.stepTrendLineBreakthroughs(bars, state.trendLines, true);
-
-    const bar: Bar = bars[bars.length - 1];
     if (!breakthroughs.length) return;
+
+    const highPrice: number = bars.highPrices.at(bars.index);
+    const lowPrice: number = bars.lowPrices.at(bars.index);
 
     breakthroughs.forEach((trendLine: TrendLine) => {
       const score: number = trendLine.length / 100;
       const breakthroughPrice: number = trendLine.function.getY(trendLine.breakThroughIndex!);
-      const entryPrice: number = Math.min(bar.prices.high, Math.max(bar.prices.low, breakthroughPrice));
-      const trendLineCloses: number[] = bars.slice(trendLine.startIndex, trendLine.endIndex).map((b: Bar) => b.prices.close);
+      const entryPrice: number = Math.min(highPrice, Math.max(lowPrice, breakthroughPrice));
+      const trendLineCloses: number[] = bars.closePrices.slice(trendLine.startIndex, trendLine.endIndex);
       const averagePriceChange: number = calcAverageAbsoluteRelativeChange(trendLineCloses);
       const entryDistance: number = Math.abs(entryPrice - breakthroughPrice) / breakthroughPrice;
       if (entryDistance > averagePriceChange * 0.5) return;
@@ -30,12 +31,12 @@ export default class TrendLineBreakthrough extends Strategy {
       const signal: Signal = trendLine.position === TrendLinePosition.Above ? Signal.Buy : Signal.Sell;
       const takeProfit: number = averagePriceChange * 5;
       const stopLoss: number = averagePriceChange * 2;
-      this.enterPosition(bar, signal, score, entryPrice, takeProfit, stopLoss, params.percentOfProfit);
+      this.enterPosition(bars, signal, score, entryPrice, takeProfit, stopLoss, params.percentOfProfit);
     });
   }
 
   private enterPosition(
-    bar: Bar,
+    bars: Bars,
     signal: Signal,
     score: number,
     entryPrice: number,
@@ -43,7 +44,7 @@ export default class TrendLineBreakthrough extends Strategy {
     stopLoss: number,
     percentOfProfit: number,
   ): void {
-    bar.backtest.signals.push({
+    bars.addSignal({
       signal,
       size: score,
       price: entryPrice,

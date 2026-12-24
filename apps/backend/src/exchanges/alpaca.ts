@@ -102,7 +102,7 @@ class Alpaca extends BaseExchange {
     } while (pageToken);
 
     if (!bars.length) return [];
-    bars.sort((a, b) => a.times.open - b.times.open);
+    bars.sort((a, b) => a.openTime - b.openTime);
     this.logReceivedBars(symbol, bars);
     return bars;
   }
@@ -143,7 +143,7 @@ class Alpaca extends BaseExchange {
       axios.get(url, { ...this.getRequestOptions(), params: queryParams }),
     );
     if (!response.data?.bars) return { nextPageToken: '', bars: [] };
-    const bars: Bar[] = this.cutOngoingBar(this.mapBars(symbol, timeframe, response.data.bars, feed), requestTime);
+    const bars: Bar[] = this.cutOngoingBar(this.mapBars(response.data.bars), timeframe, requestTime);
     return { nextPageToken: response.data.next_page_token, bars };
   }
 
@@ -241,16 +241,10 @@ class Alpaca extends BaseExchange {
     return sessions;
   }
 
-  private mapBars(symbol: string, timeframe: Timeframe, alpacaBars: any[], feed: AlpacaFeed): Bar[] {
+  private mapBars(alpacaBars: any[]): Bar[] {
     return alpacaBars.map((alpacaBar: any) => {
       return {
-        symbol,
-        exchange: this.exchange,
-        feed,
-        timeframe,
-        times: {
-          open: new Date(alpacaBar.t).getTime(),
-        },
+        openTime: new Date(alpacaBar.t).getTime(),
         prices: {
           open: alpacaBar.o,
           high: alpacaBar.h,
@@ -258,9 +252,8 @@ class Alpaca extends BaseExchange {
           close: alpacaBar.c,
         },
         volume: alpacaBar.v,
-        numberOfTrades: alpacaBar.n,
+        tradeCount: alpacaBar.n,
         fundingRate: 0,
-        backtest: { signals: [] },
       };
     });
   }

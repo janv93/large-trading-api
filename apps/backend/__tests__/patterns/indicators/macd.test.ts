@@ -1,19 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, MacdValues, Timeframe } from '@shared';
+import { Bars, Indicator, NumberColumn } from '@shared';
 import { stepMacd } from '../../../src/patterns/indicators/macd';
-
-function createBar(openTime: number, price: number): Bar {
-  return {
-    symbol: 'BTCUSDT',
-    exchange: Exchange.Binance,
-    timeframe: Timeframe._1Minute,
-    times: { open: openTime },
-    prices: { open: price, high: price, low: price, close: price },
-    volume: 100,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
-}
+import { createBar, createBars } from '../../bar-helpers';
 
 function stepLegacyEma(values: number[], state: any, period: number): number | undefined {
   const index: number = values.length - 1;
@@ -29,7 +17,7 @@ function stepLegacyEma(values: number[], state: any, period: number): number | u
   return state.currentEma;
 }
 
-function calculateLegacyMacd(prices: number[], fast: number, slow: number, signal: number): (MacdValues | undefined)[] {
+function calculateLegacyMacd(prices: number[], fast: number, slow: number, signal: number): (Record<string, number> | undefined)[] {
   const fastEma = {};
   const slowEma = {};
   const signalEma = {};
@@ -51,6 +39,14 @@ function calculateLegacyMacd(prices: number[], fast: number, slow: number, signa
   });
 }
 
+function getMacd(bars: Bars, i: number): Record<string, number> | undefined {
+  const macdLines: NumberColumn = bars.getIndicator(Indicator.MacdLine);
+  if (!macdLines.has(i)) return undefined;
+  const signals: NumberColumn = bars.getIndicator(Indicator.MacdSignal);
+  const histograms: NumberColumn = bars.getIndicator(Indicator.MacdHistogram);
+  return { macdLine: macdLines.at(i), signal: signals.at(i), histogram: histograms.at(i) };
+}
+
 describe('stepMacd', () => {
   it.each([
     { fast: 12, slow: 26, signal: 9 },
@@ -69,14 +65,14 @@ describe('stepMacd', () => {
     ];
 
     for (const prices of PRICE_PATHS) {
-      const expected: (MacdValues | undefined)[] = calculateLegacyMacd(prices, fast, slow, signal);
-      const bars: Bar[] = [];
-      const actual: (MacdValues | undefined)[] = [];
+      const expected: (Record<string, number> | undefined)[] = calculateLegacyMacd(prices, fast, slow, signal);
+      const bars: Bars = createBars();
+      const actual: (Record<string, number> | undefined)[] = [];
 
       prices.forEach((price, index) => {
-        bars.push(createBar(index * 60_000, price));
+        bars.add(createBar(index * 60_000, price));
         stepMacd(bars, fast, slow, signal);
-        actual.push(bars.at(-1)!.indicators?.macd);
+        actual.push(getMacd(bars, bars.index));
       });
 
       expect(actual).toEqual(expected);
@@ -94,139 +90,139 @@ describe('stepMacd', () => {
     { fast: 1, slow: 1, signal: 1 },
   ])('corrects consecutive frozen bars without advancing the $fast/$slow/$signal warm-up early', ({ fast, slow, signal }) => {
     const PRICES: number[] = Array.from({ length: 60 }, (_value, i) => 100 + i / 10 + Math.sin(i / 3) * 4);
-    const expected: (MacdValues | undefined)[] = calculateLegacyMacd(PRICES, fast, slow, signal);
-    const bars: Bar[] = [];
+    const expected: (Record<string, number> | undefined)[] = calculateLegacyMacd(PRICES, fast, slow, signal);
+    const bars: Bars = createBars();
 
     PRICES.forEach((close, index) => {
-      bars.push(createBar(index * 60_000, close + 5));
+      bars.add(createBar(index * 60_000, close + 5));
       stepMacd(bars, fast, slow, signal);
-      const completedIndicators = bars.at(-2)?.indicators;
+      const recalculatedMacd: Record<string, number> | undefined = getMacd(bars, index - 1);
 
       for (const price of [close + 5, close + 5, close - 3, close + 5]) {
-        bars.at(-1)!.prices.close = price;
+        bars.closePrices.set(bars.index, price);
         stepMacd(bars, fast, slow, signal);
-        expect(bars.at(-2)?.indicators).toBe(completedIndicators);
-        expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...PRICES.slice(0, index), price], fast, slow, signal).at(-1));
+        expect(getMacd(bars, index - 1)).toEqual(recalculatedMacd);
+        expect(getMacd(bars, bars.index)).toEqual(calculateLegacyMacd([...PRICES.slice(0, index), price], fast, slow, signal).at(-1));
 
         if (index > 0) {
-          expect(bars.at(-2)!.indicators?.macd).toEqual(expected[index - 1]);
+          expect(getMacd(bars, bars.index - 1)).toEqual(expected[index - 1]);
         }
       }
 
-      bars.at(-1)!.prices.close = close;
+      bars.closePrices.set(bars.index, close);
     });
   });
 
   it('does not finish the fast and slow warm-up by counting repeated ticks as bars', () => {
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     [100, 102].forEach((price, index) => {
-      bars.push(createBar(index * 60_000, price));
+      bars.add(createBar(index * 60_000, price));
       stepMacd(bars, 2, 3, 1);
-      expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
+      expect(getMacd(bars, bars.index)).toBeUndefined();
     });
 
     for (const price of [102, 103, 104]) {
-      bars.at(-1)!.prices.close = price;
+      bars.closePrices.set(bars.index, price);
       stepMacd(bars, 2, 3, 1);
-      expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
+      expect(getMacd(bars, bars.index)).toBeUndefined();
     }
 
-    expect(bars.every((b) => b.indicators?.macd === undefined)).toBe(true);
+    expect(bars.getIndices().every((i) => getMacd(bars, i) === undefined)).toBe(true);
   });
 
   it('calculates the MACD line from completed-bar EMAs on every tick', () => {
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     [100, 102, 101].forEach((price, index) => {
-      bars.push(createBar(index * 60_000, price));
+      bars.add(createBar(index * 60_000, price));
       stepMacd(bars, 2, 3, 1);
     });
 
-    bars.push(createBar(180_000, 104));
+    bars.add(createBar(180_000, 104));
     const PRICES: number[] = [104, 104, 101, 110];
     const EXPECTED: number[] = [0.5, 0.5, 0, 1.5];
 
     PRICES.forEach((price, index) => {
-      bars.at(-1)!.prices.close = price;
+      bars.closePrices.set(bars.index, price);
       stepMacd(bars, 2, 3, 1);
-      expect(bars.at(-1)!.indicators?.macd?.macdLine).toBe(EXPECTED[index]);
-      expect(bars.at(-2)!.indicators?.macd?.macdLine).toBe(0);
+      expect(getMacd(bars, bars.index)?.macdLine).toBe(EXPECTED[index]);
+      expect(getMacd(bars, bars.index - 1)?.macdLine).toBe(0);
     });
 
-    bars.push(createBar(240_000, 110));
+    bars.add(createBar(240_000, 110));
     stepMacd(bars, 2, 3, 1);
-    expect(bars.at(-1)!.indicators?.macd?.macdLine).toBe(1.25);
+    expect(getMacd(bars, bars.index)?.macdLine).toBe(1.25);
   });
 
   it('does not finish the signal warm-up by counting repeated ticks as MACD bars', () => {
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     [100, 102, 101].forEach((price, index) => {
-      bars.push(createBar(index * 60_000, price));
+      bars.add(createBar(index * 60_000, price));
       stepMacd(bars, 2, 3, 3);
-      expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
+      expect(getMacd(bars, bars.index)).toBeUndefined();
     });
 
     for (const price of [101, 103, 100, 101]) {
-      bars.at(-1)!.prices.close = price;
+      bars.closePrices.set(bars.index, price);
       stepMacd(bars, 2, 3, 3);
-      expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
+      expect(getMacd(bars, bars.index)).toBeUndefined();
     }
 
-    bars.push(createBar(180_000, 104));
+    bars.add(createBar(180_000, 104));
     stepMacd(bars, 2, 3, 3);
-    expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
+    expect(getMacd(bars, bars.index)).toBeUndefined();
 
-    bars.push(createBar(240_000, 101));
+    bars.add(createBar(240_000, 101));
     stepMacd(bars, 2, 3, 3);
-    expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([100, 102, 101, 104, 101], 2, 3, 3).at(-1));
+    expect(getMacd(bars, bars.index)).toEqual(calculateLegacyMacd([100, 102, 101, 104, 101], 2, 3, 3).at(-1));
   });
 
   it('recalculates the signal seed on each tick of the first signal bar', () => {
     const COMPLETED_PRICES: number[] = [100, 102, 101, 104];
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     COMPLETED_PRICES.forEach((price, index) => {
-      bars.push(createBar(index * 60_000, price));
+      bars.add(createBar(index * 60_000, price));
       stepMacd(bars, 2, 3, 3);
-      expect(bars.at(-1)!.indicators?.macd).toBeUndefined();
+      expect(getMacd(bars, bars.index)).toBeUndefined();
     });
 
-    bars.push(createBar(240_000, 105));
+    bars.add(createBar(240_000, 105));
 
     for (const price of [105, 105, 100, 106]) {
-      bars.at(-1)!.prices.close = price;
+      bars.closePrices.set(bars.index, price);
       stepMacd(bars, 2, 3, 3);
-      expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, price], 2, 3, 3).at(-1));
+      expect(getMacd(bars, bars.index)).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, price], 2, 3, 3).at(-1));
     }
 
-    bars.push(createBar(300_000, 108));
+    bars.add(createBar(300_000, 108));
     stepMacd(bars, 2, 3, 3);
-    expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, 106, 108], 2, 3, 3).at(-1));
+    expect(getMacd(bars, bars.index)).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, 106, 108], 2, 3, 3).at(-1));
   });
 
   it('uses the previous completed signal for every tick after warm-up', () => {
     const COMPLETED_PRICES: number[] = [100, 102, 101, 104, 105];
-    const expectedHistory: (MacdValues | undefined)[] = calculateLegacyMacd(COMPLETED_PRICES, 2, 3, 2);
-    const bars: Bar[] = [];
+    const expectedHistory: (Record<string, number> | undefined)[] = calculateLegacyMacd(COMPLETED_PRICES, 2, 3, 2);
+    const bars: Bars = createBars();
 
     COMPLETED_PRICES.forEach((price, index) => {
-      bars.push(createBar(index * 60_000, price));
+      bars.add(createBar(index * 60_000, price));
       stepMacd(bars, 2, 3, 2);
     });
 
-    bars.push(createBar(300_000, 101));
+    bars.add(createBar(300_000, 101));
 
     for (const price of [101, 101, 110, 103]) {
-      bars.at(-1)!.prices.close = price;
+      bars.closePrices.set(bars.index, price);
       stepMacd(bars, 2, 3, 2);
-      expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, price], 2, 3, 2).at(-1));
-      expect(bars.at(-2)!.indicators?.macd).toEqual(expectedHistory.at(-1));
+      expect(getMacd(bars, bars.index)).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, price], 2, 3, 2).at(-1));
+      expect(getMacd(bars, bars.index - 1)).toEqual(expectedHistory.at(-1));
     }
 
-    bars.push(createBar(360_000, 100));
+    bars.add(createBar(360_000, 100));
     stepMacd(bars, 2, 3, 2);
-    expect(bars.at(-1)!.indicators?.macd).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, 103, 100], 2, 3, 2).at(-1));
+    expect(getMacd(bars, bars.index)).toEqual(calculateLegacyMacd([...COMPLETED_PRICES, 103, 100], 2, 3, 2).at(-1));
   });
 });

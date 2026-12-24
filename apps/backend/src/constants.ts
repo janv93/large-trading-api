@@ -1,3 +1,4 @@
+export const FRAMES_CONTENT_TYPE: string = 'application/octet-stream';
 export const NS_PER_MS: number = 1_000_000;
 export const MS_PER_SECOND: number = 1000;
 export const MS_PER_MINUTE: number = 60 * MS_PER_SECOND;

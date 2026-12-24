@@ -6,6 +6,11 @@ export enum BollingerBand {
   Upper = 'UPPER',
 }
 
+export interface RsiAverages {
+  avgGain: number;
+  avgLoss: number;
+}
+
 export interface DetectedRsiDivergence extends RsiDivergenceStrengths {
   originTrendLine: TrendLine;
 }

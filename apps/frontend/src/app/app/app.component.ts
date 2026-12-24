@@ -1,11 +1,11 @@
 import { Component, computed, linkedSignal, signal } from '@angular/core';
-import { Bar } from '@shared';
+import { Bars } from '@shared';
 import { ChartConfig, RunStatus } from '@interfaces';
 import { getBarProfit } from '@utils';
 import { isMultiConfig, loadChartConfig, saveChartConfig } from '../chart-config/chart-config';
 import { HttpService } from '../http.service';
 import { LoadingService } from '../loader/loading.service';
-import { findBarIndex, getTickerKey } from './tickers';
+import { getTickerKey } from './tickers';
 
 @Component({
   selector: 'app-root',
@@ -15,7 +15,7 @@ import { findBarIndex, getTickerKey } from './tickers';
 })
 export class AppComponent {
   public readonly PAGE_SIZE = 50;
-  public readonly tickers = signal<Bar[][]>([]);
+  public readonly tickers = signal<Bars[]>([]);
   public readonly tradingCostsChecked = signal(false);
   public readonly positionSizeChecked = signal(false);
   public readonly chartingChecked = signal(true);
@@ -33,7 +33,7 @@ export class AppComponent {
 
   protected readonly getTickerKey = getTickerKey;
   protected readonly RUN_STATUS = RunStatus;
-  private readonly newestSignalTimes = new WeakMap<Bar[], number>();
+  private readonly newestSignalTimes = new WeakMap<Bars, number>();
 
   constructor(
     public loadingService: LoadingService,
@@ -63,7 +63,7 @@ export class AppComponent {
         if (config.live) {
           this.addLiveBars(config, bars);
         } else {
-          this.tickers.update((tickers: Bar[][]) => [...tickers, bars]);
+          this.tickers.update((tickers: Bars[]) => [...tickers, bars]);
         }
       }
 
@@ -95,58 +95,42 @@ export class AppComponent {
   }
 
   private completeBacktest(config: ChartConfig): void {
-    if (isMultiConfig(config)) this.tickers.update((tickers: Bar[][]) => this.getSortedByProfit(tickers));
+    if (isMultiConfig(config)) this.tickers.update((tickers: Bars[]) => this.getSortedByProfit(tickers));
     saveChartConfig(config);
     this.loadingService.hide();
   }
 
-  private addLiveBars(config: ChartConfig, changedBars: Bar[]): void {
+  private addLiveBars(config: ChartConfig, changedBars: Bars): void {
     if (!this.tickers().length) {
       saveChartConfig(config);
       this.loadingService.hide();
     }
 
-    this.tickers.update((tickers: Bar[][]) => this.getSortedByNewestSignal(this.getMergedTickers(tickers, changedBars)));
+    this.tickers.update((tickers: Bars[]) => this.getSortedByNewestSignal(this.getMergedTickers(tickers, changedBars)));
   }
 
-  private getMergedTickers(tickers: Bar[][], changedBars: Bar[]): Bar[][] {
-    const tickerIndex: number = tickers.findIndex((bars: Bar[]) => getTickerKey(bars[0]) === getTickerKey(changedBars[0]));
+  private getMergedTickers(tickers: Bars[], changedBars: Bars): Bars[] {
+    const tickerIndex: number = tickers.findIndex((bars: Bars) => getTickerKey(bars) === getTickerKey(changedBars));
     if (tickerIndex === -1) return [...tickers, changedBars];
-    return tickers.map((bars: Bar[], i: number) => (i === tickerIndex ? this.getMergedBars(bars, changedBars) : bars));
+    return tickers.map((bars: Bars, i: number) => (i === tickerIndex ? bars.merge(changedBars) : bars));
   }
 
-  private getMergedBars(bars: Bar[], changedBars: Bar[]): Bar[] {
-    const mergedBars: Bar[] = [...bars];
-
-    changedBars.forEach((changedBar: Bar) => {
-      const index: number = findBarIndex(mergedBars, changedBar.times.open);
-
-      if (index === -1) {
-        mergedBars.push(changedBar);
-      } else {
-        mergedBars[index] = changedBar;
-      }
-    });
-
-    return mergedBars;
+  private getSortedByProfit(tickers: Bars[]): Bars[] {
+    return [...tickers].sort((a: Bars, b: Bars) => getBarProfit(a, a.count - 1, false) - getBarProfit(b, b.count - 1, false));
   }
 
-  private getSortedByProfit(tickers: Bar[][]): Bar[][] {
-    return [...tickers].sort((a: Bar[], b: Bar[]) => getBarProfit(a.at(-1)!, false) - getBarProfit(b.at(-1)!, false));
+  private getSortedByNewestSignal(tickers: Bars[]): Bars[] {
+    return [...tickers].sort((a: Bars, b: Bars) => this.getNewestSignalTime(b) - this.getNewestSignalTime(a));
   }
 
-  private getSortedByNewestSignal(tickers: Bar[][]): Bar[][] {
-    return [...tickers].sort((a: Bar[], b: Bar[]) => this.getNewestSignalTime(b) - this.getNewestSignalTime(a));
-  }
-
-  private getNewestSignalTime(bars: Bar[]): number {
+  private getNewestSignalTime(bars: Bars): number {
     if (!this.newestSignalTimes.has(bars)) this.newestSignalTimes.set(bars, this.findNewestSignalTime(bars));
     return this.newestSignalTimes.get(bars)!;
   }
 
-  private findNewestSignalTime(bars: Bar[]): number {
-    for (let i = bars.length - 1; i >= 0; i--) {
-      if (bars[i].backtest.signals.length) return bars[i].times.open;
+  private findNewestSignalTime(bars: Bars): number {
+    for (let i = bars.count - 1; i >= 0; i--) {
+      if (bars.getSignals(i).length) return bars.openTimes.at(i);
     }
 
     return 0;

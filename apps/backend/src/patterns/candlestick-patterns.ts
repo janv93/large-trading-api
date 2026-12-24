@@ -1,4 +1,4 @@
-﻿import { Bar, BarCandlestickPatterns, BarPrices } from '@shared';
+﻿import { BarCandlestickPatterns, BarPrices, Bars } from '@shared';
 import Base from '../base';
 
 export default class CandlestickPatternsController extends Base {
@@ -7,23 +7,24 @@ export default class CandlestickPatternsController extends Base {
   }
 
   /** Detects patterns ending at the previous bar, because a pattern is only known once its last candle has completed. */
-  public stepCandlestickPatterns(bars: Bar[]): void {
-    const i: number = bars.length - 2;
+  public stepCandlestickPatterns(bars: Bars): void {
+    const i: number = bars.index - 1;
     if (i < 0) return;
     const patterns: BarCandlestickPatterns = {};
+    const prices: BarPrices = bars.getPrices(i);
 
-    this.detectSingleCandle(bars[i].prices, patterns);
+    this.detectSingleCandle(prices, patterns);
 
     if (i >= 1) {
-      this.detectTwoCandle(bars[i - 1].prices, bars[i].prices, patterns);
+      this.detectTwoCandle(bars.getPrices(i - 1), prices, patterns);
     }
 
     if (i >= 2) {
-      this.detectThreeCandle(bars[i - 2].prices, bars[i - 1].prices, bars[i].prices, patterns);
+      this.detectThreeCandle(bars.getPrices(i - 2), bars.getPrices(i - 1), prices, patterns);
     }
 
     if (Object.keys(patterns).length > 0) {
-      bars[i].candlestickPatterns = patterns;
+      bars.candlestickPatterns.set(i, patterns);
     }
   }
 

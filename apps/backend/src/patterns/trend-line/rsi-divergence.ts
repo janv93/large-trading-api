@@ -1,15 +1,14 @@
-import { Bar, LinearFunction, RsiAverages, RsiDivergenceData, TrendLine, TrendLinePosition } from '@shared';
-import { DetectedRsiDivergence, RsiDivergenceStrengths, TrendLineStepState } from '@interfaces';
+import { Bars, LinearFunction, RsiDivergenceData, TrendLine, TrendLinePosition } from '@shared';
+import { DetectedRsiDivergence, RsiAverages, RsiDivergenceStrengths, TrendLineStepState } from '@interfaces';
 import { calcStandardDeviation } from '@utils';
 import TrendLineController from './trend-line';
 import { calcCloseChange, calcInitialRsiAverages, calcRsiValue, calcSmoothedRsiAverages } from '../indicators/rsi';
 
 export default class RsiDivergenceController extends TrendLineController {
-  public stepRsiDivergence(bars: Bar[], state: TrendLineStepState, minStrength: number): RsiDivergenceData | undefined {
+  public stepRsiDivergence(bars: Bars, state: TrendLineStepState, minStrength: number): RsiDivergenceData | undefined {
     state.confirmedTrendLines ??= [];
-    const i: number = bars.length - 1;
-    const bar: Bar = bars[i];
-    const currentRsiDivergence: RsiDivergenceData | undefined = bar.indicators?.rsiDivergence;
+    const i: number = bars.index;
+    const currentRsiDivergence: RsiDivergenceData | undefined = bars.rsiDivergences.get(i);
     const newDivergences: DetectedRsiDivergence[] = [];
 
     for (const trendLine of state.confirmedTrendLines) {
@@ -24,14 +23,13 @@ export default class RsiDivergenceController extends TrendLineController {
     if (!newDivergences.length) return undefined;
 
     const newRsiDivergence: RsiDivergenceData = this.buildRsiDivergenceData(newDivergences);
-    const rsiDivergence: RsiDivergenceData = this.mergeRsiDivergenceData(currentRsiDivergence, newRsiDivergence);
-    bar.indicators = { ...bar.indicators, rsiDivergence };
+    bars.rsiDivergences.set(i, this.mergeRsiDivergenceData(currentRsiDivergence, newRsiDivergence));
     return newRsiDivergence;
   }
 
-  private removeLineWithoutDivergence(bars: Bar[], state: TrendLineStepState, trendLine: TrendLine): void {
-    const previousIndex: number = bars.length - 2;
-    const previousRsiDivergence: RsiDivergenceData | undefined = bars[previousIndex]?.indicators?.rsiDivergence;
+  private removeLineWithoutDivergence(bars: Bars, state: TrendLineStepState, trendLine: TrendLine): void {
+    const previousIndex: number = bars.index - 1;
+    const previousRsiDivergence: RsiDivergenceData | undefined = bars.rsiDivergences.get(previousIndex);
 
     if (
       trendLine.endIndex === previousIndex &&
@@ -42,7 +40,7 @@ export default class RsiDivergenceController extends TrendLineController {
     }
   }
 
-  private calcRsiDivergence(bars: Bar[], trendLine: TrendLine, minStrength: number): RsiDivergenceStrengths | undefined {
+  private calcRsiDivergence(bars: Bars, trendLine: TrendLine, minStrength: number): RsiDivergenceStrengths | undefined {
     const startIndex: number = trendLine.startIndex;
     const endIndex: number = trendLine.endIndex;
     const length: number = trendLine.length;
@@ -50,7 +48,7 @@ export default class RsiDivergenceController extends TrendLineController {
     const localRsi: number[] = this.calcLocalRsi(bars, startIndex, endIndex, period);
     const startRsi: number = localRsi[0];
     const endRsi: number = localRsi[localRsi.length - 1];
-    const closes: number[] = bars.slice(startIndex, endIndex + 1).map((b: Bar) => b.prices.close);
+    const closes: number[] = bars.closePrices.slice(startIndex, endIndex + 1);
     const startPrice: number = trendLine.function.getY(startIndex);
     const endPrice: number = trendLine.function.getY(endIndex);
 
@@ -122,7 +120,7 @@ export default class RsiDivergenceController extends TrendLineController {
     return true;
   }
 
-  private calcLocalRsi(bars: Bar[], startIndex: number, endIndex: number, period: number): number[] {
+  private calcLocalRsi(bars: Bars, startIndex: number, endIndex: number, period: number): number[] {
     const seedStartIndex: number = Math.max(0, startIndex - period);
     let averages: RsiAverages = calcInitialRsiAverages(bars, seedStartIndex + 1, startIndex);
     const rsiValues: number[] = [calcRsiValue(averages)];

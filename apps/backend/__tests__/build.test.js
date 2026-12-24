@@ -5,6 +5,8 @@ const { PassThrough } = require('node:stream');
 const { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const { join, relative, resolve } = require('node:path');
 const { MessageChannel, Worker } = require('node:worker_threads');
+const { FRAME_HEADER_BYTES, FrameType, decodeBars, encodeBars, getFrameContentLength, getFrameType } = require('@shared');
+const { createBar, createBars, getOpenTimes, getRows } = require('./bar-helpers');
 
 const projectDir = resolve(__dirname, '..');
 const outputDir = resolve(projectDir, '../../dist/apps/backend-test');
@@ -163,12 +165,12 @@ describe('bundled backend', () => {
 
   it('runs the bundled live worker with a dynamically loaded strategy and requests missing bars', async () => {
     const openTime = Math.floor(Date.now() / 60_000) * 60_000 - 180_000;
-    const createBar = (open) => ({ ...createHistoricalBar(), times: { open } });
+    const encodeCompletedBars = (openTimes) => encodeBars(createBars(openTimes.map((time) => createBar(time, 100))));
     const { port1: barsPort, port2: workerBarsPort } = new MessageChannel();
 
     const worker = new Worker(join(outputDir, 'backtesting/live/worker.js'), {
       workerData: {
-        bars: [createBar(openTime)],
+        encodedBars: encodeCompletedBars([openTime]),
         strategyParams: { size: 1 },
         strategyModulePath: join(outputDir, 'strategies/example.js'),
         commission: 0,
@@ -177,15 +179,16 @@ describe('bundled backend', () => {
       transferList: [workerBarsPort],
     });
 
-    barsPort.on('message', (startTime) => barsPort.postMessage([createBar(startTime), createBar(startTime + 60_000)]));
+    barsPort.on('message', (startTime) => barsPort.postMessage(encodeCompletedBars([startTime, startTime + 60_000])));
 
     try {
       await waitForWorkerMessage(worker, () => true);
       const time = Date.now();
       worker.postMessage({ price: 101, time });
-      const changedBars = await waitForWorkerMessage(worker, (message) => message.at(-1).prices.close === 101);
+      const changedBars = decodeBars(await waitForWorkerMessage(worker, (message) => message !== undefined));
 
-      expect(changedBars.map((b) => b.times.open)).toEqual([openTime + 60_000, openTime + 120_000, time - (time % 60_000)]);
+      expect(changedBars.closePrices.at(changedBars.index)).toBe(101);
+      expect(getOpenTimes(changedBars)).toEqual([openTime + 60_000, openTime + 120_000, time - (time % 60_000)]);
     } finally {
       barsPort.close();
       await worker.terminate();
@@ -198,18 +201,18 @@ describe('bundled backend', () => {
     const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0);
     const progress = recordProgress(backtestPool);
 
-    const barsLines = await collectBarsLines(backtestPool);
-    const sentTickers = barsLines.map((barsLine) => JSON.parse(new TextDecoder().decode(barsLine)));
+    const sentBytes = await collectSentBytes(backtestPool);
+    const sentTickers = decodeTickers(sentBytes);
 
-    expect(sentTickers.map((bars) => [bars[0].symbol, bars.length])).toEqual([
+    expect(sentTickers.map((bars) => [bars.symbol, bars.count])).toEqual([
       ['A', 3000],
       ['B', 2000],
       ['C', 1000],
     ]);
-    expect({ ...sentTickers[0][2999], backtest: undefined }).toEqual({ ...tickers[0][2999], backtest: undefined });
+    expect(getRows(sentTickers[0])).toEqual(getRows(tickers[0]));
     expect(progress[0]).toBe(0);
     expect(progress.slice(-2)).toEqual([99, 100]);
-    expect(await collectBarsLines(backtestPool)).toEqual(barsLines);
+    expect(await collectSentBytes(backtestPool)).toEqual(sentBytes);
   });
 
   it('uses one progress bar for both auto params trials and the final backtest with the winning params', async () => {
@@ -218,9 +221,8 @@ describe('bundled backend', () => {
     const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0);
     const progress = recordProgress(backtestPool);
 
-    const barsLines = await collectBarsLines(backtestPool, { size: { min: 2, max: 3, step: 1 } });
-    const sentTickers = barsLines.map((barsLine) => JSON.parse(barsLine.toString()));
-    expect(sentTickers.map((bars) => bars[0].backtest.signals[0].size)).toEqual([3, 3]);
+    const sentTickers = decodeTickers(await collectSentBytes(backtestPool, { size: { min: 2, max: 3, step: 1 } }));
+    expect(sentTickers.map((bars) => bars.getSignals(0)[0].size)).toEqual([3, 3]);
     expect(progress.map(Math.round)).toEqual([0, 17, 33, 50, 67, 83, 99, 100]);
   });
 
@@ -256,12 +258,11 @@ describe('bundled backend', () => {
     if (stop) {
       controller.abort();
       await expect(running).rejects.toMatchObject({ name: 'AbortError' });
-      expect(JSON.parse(output.read().toString())[0].symbol).toBe('A');
+      expect((await readTicker(output)).symbol).toBe('A');
       expect(output.read()).toBeNull();
     } else {
-      expect(JSON.parse(output.read().toString())[0].symbol).toBe('A');
-      await once(output, 'readable');
-      expect(JSON.parse(output.read().toString())[0].symbol).toBe('B');
+      expect((await readTicker(output)).symbol).toBe('A');
+      expect((await readTicker(output)).symbol).toBe('B');
       await running;
     }
 
@@ -279,17 +280,17 @@ describe('bundled backend', () => {
       if (percent > 0 && percent < 100) abortController.abort();
     };
 
-    const backtest = executionContext.run(abortController.signal, () => collectBarsLines(backtestPool));
+    const backtest = executionContext.run(abortController.signal, () => collectSentBytes(backtestPool));
     await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
     const nextBacktestPool = new BacktestPool([createTicker('B', 10)], join(outputDir, 'strategies/example.js'), 0);
-    expect(await collectBarsLines(nextBacktestPool)).toHaveLength(1);
+    expect(decodeTickers(await collectSentBytes(nextBacktestPool))).toHaveLength(1);
   });
 
   it('fails with the error of a worker in the bundled backtest pool', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const backtestPool = new BacktestPool([createTicker('A', 10)], join(outputDir, 'strategies/missing.js'), 0);
 
-    await expect(collectBarsLines(backtestPool)).rejects.toThrow('Cannot find module');
+    await expect(collectSentBytes(backtestPool)).rejects.toThrow('Cannot find module');
   });
 
   it.each([
@@ -301,14 +302,14 @@ describe('bundled backend', () => {
     writeFileSync(strategyPath, `exports.default = class { async setSignalsForAllBars() { ${statement}; } };`);
     const backtestPool = new BacktestPool([createTicker('A', 10)], strategyPath, 0);
 
-    await expect(collectBarsLines(backtestPool)).rejects.toThrow(expectedError);
+    await expect(collectSentBytes(backtestPool)).rejects.toThrow(expectedError);
   });
 
   it('leaves no worker running after a backtest', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const backtestPool = new BacktestPool([createTicker('A', 10), createTicker('B', 10)], join(outputDir, 'strategies/example.js'), 0);
     const postMessage = require('@jest/globals').jest.spyOn(Worker.prototype, 'postMessage');
-    await collectBarsLines(backtestPool);
+    await collectSentBytes(backtestPool);
     const workers = [...new Set(postMessage.mock.contexts)];
     postMessage.mockRestore();
     const STOPPED_THREAD_ID = -1;
@@ -335,44 +336,54 @@ function recordProgress(backtestPool) {
   return progress;
 }
 
-async function collectBarsLines(backtestPool, autoParamsRanges) {
-  const barsLines = [];
+async function collectSentBytes(backtestPool, autoParamsRanges) {
+  const chunks = [];
   const output = new PassThrough();
-  output.on('data', (barsLine) => barsLines.push(barsLine));
+  output.on('data', (chunk) => chunks.push(chunk));
   const params = autoParamsRanges ? undefined : { size: 1 };
   await backtestPool.runBacktests(params, output, autoParamsRanges);
-  return barsLines;
+  return Buffer.concat(chunks);
 }
 
-function createHistoricalBar() {
-  return {
-    symbol: 'BENCH',
-    exchange: 'BINANCE',
-    timeframe: '1m',
-    times: { open: Date.now() - 60_000 },
-    prices: { open: 100, high: 100, low: 100, close: 100 },
-    volume: 0,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
+function decodeTickers(sentBytes) {
+  const tickers = [];
+  let position = 0;
+
+  while (position < sentBytes.length) {
+    const header = sentBytes.subarray(position, position + FRAME_HEADER_BYTES);
+    const contentStart = position + FRAME_HEADER_BYTES;
+    position = contentStart + getFrameContentLength(header);
+    expect(getFrameType(header)).toBe(FrameType.Bars);
+    tickers.push(decodeBars(sentBytes.subarray(contentStart, position)));
+  }
+
+  return tickers;
+}
+
+async function readTicker(output) {
+  const header = await readBytes(output, FRAME_HEADER_BYTES);
+  return decodeBars(await readBytes(output, getFrameContentLength(header)));
+}
+
+async function readBytes(output, byteCount) {
+  let bytes = output.read(byteCount);
+
+  while (!bytes) {
+    await once(output, 'readable');
+    bytes = output.read(byteCount);
+  }
+
+  return bytes;
 }
 
 function createTicker(symbol, barCount) {
-  return Array.from({ length: barCount }, (_, i) => {
+  const rows = Array.from({ length: barCount }, (_, i) => {
     const price = 100 + Math.sin(i / 10) * 10;
-
-    return {
-      symbol,
-      exchange: 'BINANCE',
-      timeframe: '1m',
-      times: { open: i * 60_000 },
-      prices: { open: price, close: price + 1, high: price + 2, low: price - 2 },
-      volume: 10,
-      numberOfTrades: 5,
-      fundingRate: 0,
-      backtest: { signals: [] },
-    };
+    const prices = { open: price, close: price + 1, high: price + 2, low: price - 2 };
+    return { openTime: i * 60_000, prices, volume: 10, tradeCount: 5, fundingRate: 0 };
   });
+
+  return createBars(rows, { exchange: 'BINANCE', symbol });
 }
 
 function waitForWorkerMessage(worker, isExpectedMessage) {

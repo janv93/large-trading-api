@@ -1,22 +1,10 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, LinearFunction, Signal, Slope, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { Bars, LinearFunction, Signal, Slope, TrendLine, TrendLinePosition } from '@shared';
 import { BacktesterState } from '@interfaces';
 import Backtester from '../../src/backtesting/backtester/backtester';
 import TrendLineController from '../../src/patterns/trend-line/trend-line';
 import TrendLineBreakthrough from '../../src/strategies/trend-line';
-
-function createBar(openTime: number, price: number): Bar {
-  return {
-    symbol: 'BTCUSDT',
-    exchange: Exchange.Binance,
-    timeframe: Timeframe._1Minute,
-    times: { open: openTime },
-    prices: { open: price, high: price, low: price, close: price },
-    volume: 0,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
-}
+import { createBar, createBars, createPrices } from '../bar-helpers';
 
 describe('trend-line breakthrough strategy', () => {
   afterEach(() => {
@@ -27,23 +15,23 @@ describe('trend-line breakthrough strategy', () => {
     { signal: Signal.Buy, prices: { open: 99, high: 106, low: 98, close: 103 }, entryPrice: 100 },
     { signal: Signal.Buy, prices: { open: 100, high: 106, low: 100, close: 104 }, entryPrice: 100 },
     { signal: Signal.Buy, prices: { open: 100.2, high: 110, low: 100.1, close: 108 }, entryPrice: 100.1 },
-    { signal: Signal.Buy, prices: { open: 100.1, high: 100.1, low: 100.1, close: 100.1 }, entryPrice: 100.1 },
+    { signal: Signal.Buy, prices: createPrices(100.1), entryPrice: 100.1 },
     { signal: Signal.Sell, prices: { open: 101, high: 102, low: 94, close: 97 }, entryPrice: 100 },
     { signal: Signal.Sell, prices: { open: 100, high: 100, low: 94, close: 96 }, entryPrice: 100 },
     { signal: Signal.Sell, prices: { open: 99.8, high: 99.9, low: 90, close: 92 }, entryPrice: 99.9 },
-    { signal: Signal.Sell, prices: { open: 99.9, high: 99.9, low: 99.9, close: 99.9 }, entryPrice: 99.9 },
+    { signal: Signal.Sell, prices: createPrices(99.9), entryPrice: 99.9 },
     { signal: Signal.Buy, prices: { open: 105, high: 110, low: 104, close: 108 }, entryPrice: undefined },
-    { signal: Signal.Buy, prices: { open: 105, high: 105, low: 105, close: 105 }, entryPrice: undefined },
+    { signal: Signal.Buy, prices: createPrices(105), entryPrice: undefined },
     { signal: Signal.Sell, prices: { open: 95, high: 96, low: 90, close: 92 }, entryPrice: undefined },
-    { signal: Signal.Sell, prices: { open: 95, high: 95, low: 95, close: 95 }, entryPrice: undefined },
+    { signal: Signal.Sell, prices: createPrices(95), entryPrice: undefined },
   ])('limits or rejects $signal entries within $prices', ({ signal, prices, entryPrice }) => {
     const historyPrice: number = signal === Signal.Buy ? 90 : 110;
-    const bars: Bar[] = Array.from({ length: 71 }, (_value, i) => createBar(i * 60_000, historyPrice));
+    const bars: Bars = createBars(Array.from({ length: 71 }, (_value, i) => createBar(i * 60_000, historyPrice)));
     const startPrice: number = signal === Signal.Buy ? 115 : 85;
     const endPrice: number = signal === Signal.Buy ? 105 : 95;
-    bars[10] = createBar(10 * 60_000, startPrice);
-    bars[50] = createBar(50 * 60_000, endPrice);
-    bars[70].prices = prices;
+    bars.setPrices(10, createPrices(startPrice));
+    bars.setPrices(50, createPrices(endPrice));
+    bars.setPrices(70, prices);
 
     const trendLine: TrendLine = {
       function: new LinearFunction(10, startPrice, 50, endPrice),
@@ -55,7 +43,7 @@ describe('trend-line breakthrough strategy', () => {
       againstTrend: true,
     };
 
-    bars[10].chart = { trendLines: [trendLine] };
+    bars.trendLines.set(10, [trendLine]);
     const state = { trendLines: { confirmedTrendLines: [trendLine] } };
     const strategy = new TrendLineBreakthrough();
     strategy.stepSetSignals(bars, state, { percentOfProfit: 0.5 });
@@ -67,32 +55,32 @@ describe('trend-line breakthrough strategy', () => {
     backtester.stepCalcBacktestPerformance(bars, backtesterState, 0);
 
     if (entryPrice === undefined) {
-      expect(bars[70].backtest.signals).toEqual([]);
-      expect(backtesterState.positions).toEqual([]);
+      expect(bars.getSignals(70)).toEqual([]);
+      expect(backtesterState.positions!.count).toBe(0);
 
       const pullbackPrice: number = signal === Signal.Buy ? 100.1 : 99.9;
-      bars[70].prices = { open: pullbackPrice, high: pullbackPrice, low: pullbackPrice, close: pullbackPrice };
+      bars.setPrices(70, createPrices(pullbackPrice));
       strategy.stepSetSignals(bars, state, { percentOfProfit: 0.5 });
       backtester.stepCalcBacktestPerformance(bars, backtesterState, 0);
 
-      expect(bars[70].backtest.signals).toEqual([]);
-      expect(backtesterState.positions).toEqual([]);
+      expect(bars.getSignals(70)).toEqual([]);
+      expect(backtesterState.positions!.count).toBe(0);
       return;
     }
 
-    expect(bars[70].backtest.signals).toHaveLength(1);
-    expect(bars[70].backtest.signals[0]).toMatchObject({ signal, price: entryPrice, size: 0.4 });
-    expect(backtesterState.positions).toHaveLength(1);
-    expect(backtesterState.positions![0].entryPrice).toBe(entryPrice);
+    expect(bars.getSignals(70)).toHaveLength(1);
+    expect(bars.getSignals(70)[0]).toMatchObject({ signal, price: entryPrice, size: 0.4 });
+    expect(backtesterState.positions!.count).toBe(1);
+    expect(backtesterState.positions!.entryPrices[0]).toBe(entryPrice);
 
-    bars[70].prices = { open: entryPrice, high: entryPrice, low: entryPrice, close: entryPrice };
+    bars.setPrices(70, createPrices(entryPrice));
     strategy.stepSetSignals(bars, state, { percentOfProfit: 0.5 });
     backtester.stepCalcBacktestPerformance(bars, backtesterState, 0);
 
-    expect(bars[70].backtest.signals).toHaveLength(1);
-    expect(bars[70].backtest.signals[0].price).toBe(entryPrice);
-    expect(backtesterState.positions).toHaveLength(1);
-    expect(bars[70].backtest.profitWithCosts).toBe(0);
+    expect(bars.getSignals(70)).toHaveLength(1);
+    expect(bars.getSignals(70)[0].price).toBe(entryPrice);
+    expect(backtesterState.positions!.count).toBe(1);
+    expect(bars.profitsWithCosts.at(70)).toBe(0);
   });
 
   it.each([
@@ -106,7 +94,7 @@ describe('trend-line breakthrough strategy', () => {
   ])(
     'checks the half-average-move limit for $signal at $entryPrice after $previousPrice',
     ({ signal, previousPrice, entryPrice, accepted }) => {
-      const bars: Bar[] = [createBar(0, 100), createBar(60_000, previousPrice), createBar(120_000, entryPrice)];
+      const bars: Bars = createBars([createBar(0, 100), createBar(60_000, previousPrice), createBar(120_000, entryPrice)]);
 
       const trendLine: TrendLine = {
         function: new LinearFunction(0, 100),
@@ -122,16 +110,16 @@ describe('trend-line breakthrough strategy', () => {
       jest.spyOn(TrendLineController.prototype, 'stepTrendLineBreakthroughs').mockReturnValue([trendLine]);
       new TrendLineBreakthrough().stepSetSignals(bars, {}, { percentOfProfit: 0.5 });
 
-      expect(bars[2].backtest.signals).toHaveLength(accepted ? 1 : 0);
+      expect(bars.getSignals(2)).toHaveLength(accepted ? 1 : 0);
 
       if (accepted) {
-        expect(bars[2].backtest.signals[0]).toMatchObject({ signal, price: entryPrice });
+        expect(bars.getSignals(2)[0]).toMatchObject({ signal, price: entryPrice });
       }
     },
   );
 
   it('creates a plain signal only for a newly returned breakthrough', () => {
-    const bars: Bar[] = [createBar(0, 10), createBar(60_000, 10)];
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 10)]);
 
     const trendLine: TrendLine = {
       function: new LinearFunction(0, 10),
@@ -143,7 +131,7 @@ describe('trend-line breakthrough strategy', () => {
       position: TrendLinePosition.Above,
     };
 
-    bars[1].chart = { trendLineBreakthroughs: [trendLine] };
+    bars.trendLineBreakthroughs.set(1, [trendLine]);
     jest.spyOn(TrendLineController.prototype, 'stepTrendLines').mockImplementation(() => undefined);
     jest.spyOn(TrendLineController.prototype, 'stepTrendLineBreakthroughs').mockReturnValueOnce([trendLine]).mockReturnValueOnce([]);
     const strategy = new TrendLineBreakthrough();
@@ -152,14 +140,14 @@ describe('trend-line breakthrough strategy', () => {
     strategy.stepSetSignals(bars, state, { percentOfProfit: 0.5 });
     strategy.stepSetSignals(bars, state, { percentOfProfit: 0.5 });
 
-    expect(bars[1].backtest.signals).toHaveLength(1);
+    expect(bars.getSignals(1)).toHaveLength(1);
 
-    expect(bars[1].backtest.signals[0]).toEqual(
+    expect(bars.getSignals(1)[0]).toEqual(
       expect.objectContaining({
         signal: Signal.Buy,
       }),
     );
 
-    expect(bars[1].backtest.signals[0]).not.toHaveProperty('uniqueIdentifier');
+    expect(bars.getSignals(1)[0]).not.toHaveProperty('uniqueIdentifier');
   });
 });

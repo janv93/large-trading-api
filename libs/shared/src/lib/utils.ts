@@ -1,8 +1,4 @@
-﻿import { BacktestSignal, PeriodValue, Signal } from './interfaces';
-
-export function getPeriodValue(periodValues: PeriodValue[] | undefined, period: number): number | undefined {
-  return periodValues?.find((periodValue: PeriodValue) => periodValue.period === period)?.value;
-}
+﻿import { BacktestSignal, Signal } from './interfaces';
 
 export function isExitSignal(signal: Signal): boolean {
   return [Signal.ExitAll, Signal.Exit, Signal.Liquidation, Signal.TakeProfit, Signal.StopLoss].includes(signal);

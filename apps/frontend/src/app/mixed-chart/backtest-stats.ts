@@ -1,9 +1,9 @@
-import { BacktestSignal, Bar, opensPosition } from '@shared';
+import { BacktestSignal, Bars, opensPosition } from '@shared';
 import { ChartBacktestStats } from '@interfaces';
 import { getBarProfit } from '@utils';
 
-export function calculateBacktestStats(bars: Bar[], includeTradingCosts: boolean): ChartBacktestStats {
-  const bucketSize: number = Math.max(1, Math.ceil(bars.length / 48));
+export function calculateBacktestStats(bars: Bars, includeTradingCosts: boolean): ChartBacktestStats {
+  const bucketSize: number = Math.max(1, Math.ceil(bars.count / 48));
   const profitHistory: number[] = [];
   const drawdownHistory: number[] = [];
   const tradesHistory: number[] = [];
@@ -14,12 +14,12 @@ export function calculateBacktestStats(bars: Bar[], includeTradingCosts: boolean
   let bucketDrawdown: number = 0;
   let bucketTrades: number = 0;
 
-  bars.forEach((bar: Bar, index: number) => {
-    const profit: number = getBarProfit(bar, includeTradingCosts);
+  bars.getIndices().forEach((index: number) => {
+    const profit: number = getBarProfit(bars, index, includeTradingCosts);
     highestProfit = Math.max(highestProfit, profit);
     bucketDrawdown = Math.max(bucketDrawdown, highestProfit - profit);
 
-    bar.backtest.signals.forEach((signal: BacktestSignal) => {
+    bars.getSignals(index).forEach((signal: BacktestSignal) => {
       if (!opensPosition(signal)) return;
 
       investedAmount += signal.size!;
@@ -27,7 +27,7 @@ export function calculateBacktestStats(bars: Bar[], includeTradingCosts: boolean
       bucketTrades++;
     });
 
-    if ((index + 1) % bucketSize === 0 || index === bars.length - 1) {
+    if ((index + 1) % bucketSize === 0 || index === bars.count - 1) {
       profitHistory.push(profit);
       drawdownHistory.push(bucketDrawdown);
       tradesHistory.push(bucketTrades);
@@ -37,7 +37,7 @@ export function calculateBacktestStats(bars: Bar[], includeTradingCosts: boolean
     }
   });
 
-  const finalProfit: number = getBarProfit(bars.at(-1)!, includeTradingCosts);
+  const finalProfit: number = getBarProfit(bars, bars.count - 1, includeTradingCosts);
 
   return {
     profit: Number(finalProfit.toFixed(2)),

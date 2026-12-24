@@ -1,24 +1,26 @@
-import { BacktestSignal, Bar, BarPrices, StrategyParams } from '@shared';
+import { BacktestSignal, BarPrices, Bars, StrategyParams, decodeBars, encodeBars } from '@shared';
 import { BacktesterState, LiveFundingTimeRange, LivePriceTick, StrategyState } from '@interfaces';
 import { calcBarCloseTime, calcNextBarOpenTime, clock } from '@utils';
 
 export default class LiveWorkerLifecycle {
-  private readonly bars: Bar[] = [];
-  private readonly sentBarTexts: string[] = [];
+  private sentBars: Bars;
   private readonly strategyState: StrategyState = {};
   private observedPrices?: BarPrices;
   private readonly backtesterState: BacktesterState = {};
 
   public constructor(
+    private readonly bars: Bars,
     private readonly strategyInstance: any,
     private readonly backtesterInstance: any,
     private readonly strategyParams: StrategyParams,
     private readonly commission: number,
-  ) {}
+  ) {
+    this.sentBars = new Bars(bars, bars.timeframe);
+  }
 
-  public async addCompletedBars(bars: Bar[]): Promise<void> {
-    for (const bar of bars) {
-      this.bars.push(bar);
+  public async addCompletedBars(completedBars: Bars): Promise<void> {
+    for (let i = 0; i < completedBars.count; i++) {
+      this.bars.add(completedBars.getBar(i));
       await this.runStrategy();
       this.strategyState.barDone = false;
       this.runBacktester();
@@ -26,7 +28,7 @@ export default class LiveWorkerLifecycle {
   }
 
   public getNextOpenTime(): number {
-    return this.calcCloseTime(this.bars.at(-1)!.times.open);
+    return this.calcCloseTime(this.getLastOpenTime());
   }
 
   public hasMissingBarsBefore(time: number): boolean {
@@ -35,15 +37,13 @@ export default class LiveWorkerLifecycle {
 
   public getCompletedBarFundingTimeRange(): LiveFundingTimeRange | undefined {
     if (!this.isActiveBarCompleted()) return undefined;
-    const previousBarCloseTime: number = this.calcCloseTime(this.bars.at(-2)!.times.open);
+    const previousBarCloseTime: number = this.calcCloseTime(this.bars.openTimes.at(this.bars.index - 1));
     const completedBarCloseTime: number = this.getNextOpenTime();
     return { startTime: previousBarCloseTime, endTime: completedBarCloseTime - 1 };
   }
 
   public finalizeBar(fundingRate: number): void {
-    const completedBar: Bar = this.bars.at(-1)!;
-    completedBar.prices = this.observedPrices!;
-    completedBar.fundingRate = fundingRate;
+    this.bars.fundingRates.set(this.bars.index, fundingRate);
     this.strategyState.barDone = false;
     this.observedPrices = undefined;
   }
@@ -53,41 +53,29 @@ export default class LiveWorkerLifecycle {
     const prices: BarPrices = { open: price, high: price, low: price, close: price };
 
     if (!this.observedPrices) {
-      const openTime: number = calcNextBarOpenTime(this.bars.at(-1)!, time);
-      this.bars.push(this.createBar(prices, openTime));
+      const openTime: number = calcNextBarOpenTime(this.getLastOpenTime(), this.bars.timeframe, this.bars.exchange, time);
+      this.bars.add({ openTime, prices, volume: 0, fundingRate: 0 });
       this.observedPrices = prices;
     } else {
-      this.bars.at(-1)!.prices = prices;
+      this.bars.setPrices(this.bars.index, prices);
     }
 
     if (!this.strategyState.barDone) {
       await this.runStrategy();
-      this.bars.at(-1)!.backtest.signals = this.deduplicateSignals(this.bars.at(-1)!.backtest.signals);
+      this.bars.signals.set(this.bars.index, this.deduplicateSignals(this.bars.getSignals(this.bars.index)));
     }
 
     this.runBacktester();
     this.updateObservedPrices(price);
+    this.bars.setPrices(this.bars.index, this.observedPrices);
   }
 
-  public getChangedBars(): Bar[] {
-    const changedBars: Bar[] = [];
-
-    this.bars.forEach((bar: Bar, index: number) => {
-      const observedBar: Bar = this.getBarWithObservedPrices(bar, index);
-      const text: string = JSON.stringify(observedBar);
-
-      if (text !== this.sentBarTexts[index]) {
-        this.sentBarTexts[index] = text;
-        changedBars.push(observedBar);
-      }
-    });
-
-    return changedBars;
-  }
-
-  private getBarWithObservedPrices(bar: Bar, index: number): Bar {
-    if (this.observedPrices && index === this.bars.length - 1) return { ...bar, prices: this.observedPrices };
-    return bar;
+  public getEncodedChangedBars(): Uint8Array | undefined {
+    const changedIndices: number[] = this.bars.getChangedIndices(this.sentBars);
+    if (!changedIndices.length) return undefined;
+    const encodedBars: Uint8Array = encodeBars(this.bars.select(changedIndices));
+    this.sentBars = this.sentBars.merge(decodeBars(encodedBars));
+    return encodedBars;
   }
 
   private isActiveBarCompleted(): boolean {
@@ -95,35 +83,22 @@ export default class LiveWorkerLifecycle {
   }
 
   private isActiveOrNewBarTime(time: number): boolean {
-    if (this.observedPrices) return time >= this.bars.at(-1)!.times.open && time < this.getNextOpenTime();
+    if (this.observedPrices) return time >= this.getLastOpenTime() && time < this.getNextOpenTime();
     return time >= this.getNextOpenTime();
   }
 
+  private getLastOpenTime(): number {
+    return this.bars.openTimes.at(this.bars.index);
+  }
+
   private calcCloseTime(openTime: number): number {
-    const lastBar: Bar = this.bars.at(-1)!;
-    return calcBarCloseTime(openTime, lastBar.timeframe, lastBar.exchange);
+    return calcBarCloseTime(openTime, this.bars.timeframe, this.bars.exchange);
   }
 
   private updateObservedPrices(price: number): void {
     this.observedPrices!.high = Math.max(this.observedPrices!.high, price);
     this.observedPrices!.low = Math.min(this.observedPrices!.low, price);
     this.observedPrices!.close = price;
-  }
-
-  private createBar(prices: BarPrices, openTime: number): Bar {
-    const lastCompletedBar: Bar = this.bars.at(-1)!;
-
-    return {
-      symbol: lastCompletedBar.symbol,
-      exchange: lastCompletedBar.exchange,
-      feed: lastCompletedBar.feed,
-      timeframe: lastCompletedBar.timeframe,
-      times: { open: openTime },
-      prices,
-      volume: 0,
-      fundingRate: 0,
-      backtest: { signals: [] },
-    };
   }
 
   private async runStrategy(): Promise<void> {

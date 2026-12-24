@@ -1,10 +1,10 @@
-﻿import { Bar, TrendLine, TrendLinePosition } from '@shared';
+﻿import { Bars, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLineStartEntry, TrendLineStepState } from '@interfaces';
 import TrendLineBase from './trend-line-base';
 
 export default class TrendLineController extends TrendLineBase {
   public stepTrendLines(
-    bars: Bar[],
+    bars: Bars,
     state: TrendLineStepState,
     minLength: number,
     maxLength: number,
@@ -15,7 +15,7 @@ export default class TrendLineController extends TrendLineBase {
     state.confirmedTrendLines ??= [];
     state.pendingTrendLines ??= [];
 
-    const i: number = bars.length - 1;
+    const i: number = bars.index;
 
     this.updatePendingTrendLines(bars, state, i);
     this.removeCrossedCurrentBarTrendLines(bars, state);
@@ -36,8 +36,8 @@ export default class TrendLineController extends TrendLineBase {
   }
 
   // a later live tick can cross a line that an earlier tick of the same bar created
-  private removeCrossedCurrentBarTrendLines(bars: Bar[], state: TrendLineStepState): void {
-    const i: number = bars.length - 1;
+  private removeCrossedCurrentBarTrendLines(bars: Bars, state: TrendLineStepState): void {
+    const i: number = bars.index;
     const isCrossed = (trendLine: TrendLine): boolean => trendLine.endIndex === i && this.isPriceCrossingTrendLine(bars, trendLine, i);
     state.pendingTrendLines = state.pendingTrendLines!.filter((trendLine) => !isCrossed(trendLine));
 
@@ -48,8 +48,8 @@ export default class TrendLineController extends TrendLineBase {
     });
   }
 
-  private updateCandidateTrendLines(bars: Bar[], state: TrendLineStepState, maxLength: number): void {
-    const i: number = bars.length - 1;
+  private updateCandidateTrendLines(bars: Bars, state: TrendLineStepState, maxLength: number): void {
+    const i: number = bars.index;
 
     if (i > 0 && !this.hasCandidateTrendLine(state, i - 1)) {
       state.candidateTrendLines!.push({ startIndex: i - 1, minSlopeBelow: Infinity, maxSlopeAbove: -Infinity });
@@ -70,7 +70,7 @@ export default class TrendLineController extends TrendLineBase {
     }
   }
 
-  private addTrendLine(bars: Bar[], state: TrendLineStepState, trendLine: TrendLine, rightBuffer: boolean): void {
+  private addTrendLine(bars: Bars, state: TrendLineStepState, trendLine: TrendLine, rightBuffer: boolean): void {
     if (rightBuffer && this.getBufferLength(trendLine) > 0) {
       if (!this.hasPendingTrendLine(state, trendLine)) state.pendingTrendLines!.push(trendLine);
     } else {

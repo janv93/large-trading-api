@@ -1,12 +1,10 @@
-import { Bar } from '@shared';
+import { Bars, Indicator } from '@shared';
 import { calcAverage } from '@utils';
-import { getUpdatedPeriodValues } from './period-values';
 
-export function stepSma(bars: Bar[], period: number): void {
-  const i: number = bars.length - 1;
+export function stepSma(bars: Bars, period: number): void {
+  const i: number = bars.index;
   if (i < period - 1) return;
 
-  const smaValue: number = calcAverage(bars.slice(-period).map((b: Bar) => b.prices.close));
-  const bar: Bar = bars[i];
-  bar.indicators = { ...bar.indicators, sma: getUpdatedPeriodValues(bar.indicators?.sma, period, smaValue) };
+  const smaValue: number = calcAverage(bars.closePrices.slice(i - period + 1, i + 1));
+  bars.getIndicator(Indicator.Sma, period).set(i, smaValue);
 }

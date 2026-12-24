@@ -69,6 +69,27 @@ export enum TrendLinePosition {
   Below = 'BELOW',
 }
 
+export enum Indicator {
+  Ema = 'EMA',
+  Sma = 'SMA',
+  MacdLine = 'MACD_LINE',
+  MacdSignal = 'MACD_SIGNAL',
+  MacdHistogram = 'MACD_HISTOGRAM',
+  Rsi = 'RSI',
+  AverageGain = 'AVERAGE_GAIN',
+  AverageLoss = 'AVERAGE_LOSS',
+  UpperBollingerBand = 'UPPER_BOLLINGER_BAND',
+  MiddleBollingerBand = 'MIDDLE_BOLLINGER_BAND',
+  LowerBollingerBand = 'LOWER_BOLLINGER_BAND',
+  Atr = 'ATR',
+}
+
+export enum FrameType {
+  Heartbeat,
+  Bars,
+  Error,
+}
+
 export interface ExchangeSymbol {
   exchange: Exchange;
   symbol: string;
@@ -97,23 +118,11 @@ export interface StrategyParamRange {
 }
 
 export interface Bar {
-  symbol: string;
-  timeframe: Timeframe;
-  exchange: Exchange;
-  feed?: AlpacaFeed;
-  times: BarTimes;
+  openTime: number;
   prices: BarPrices;
   volume: number;
-  backtest: BacktestData;
-  numberOfTrades?: number;
+  tradeCount?: number;
   fundingRate: number;
-  chart?: BarChart;
-  indicators?: BarIndicators;
-  candlestickPatterns?: BarCandlestickPatterns;
-}
-
-export interface BarTimes {
-  open: number;
 }
 
 export interface BarPrices {
@@ -123,19 +132,16 @@ export interface BarPrices {
   low: number;
 }
 
-export interface BarChart {
-  pivotPoint?: PivotPoint;
-  marketStructure?: MarketStructureStats;
-  trendLines?: TrendLine[]; // trend lines that start from this bar
-  trendLineBreakthroughs?: TrendLine[]; // trend lines that break through this bar
+export interface BarsHeader extends ExchangeSymbol {
+  timeframe: Timeframe;
+  count: number;
+  numberColumns: BarsHeaderNumberColumn[];
+  objectColumnEntries: [number, unknown][][];
 }
 
-// information for backtest and calculated backtest data
-export interface BacktestData {
-  signals: BacktestSignal[]; // allow multiple independent signals for multiple independent positions
-  profitWithCosts?: number; // calculated profit at current bar
-  profitWithoutCosts?: number;
-  activePositionSize?: number; // calculated position size active at current bar
+export interface BarsHeaderNumberColumn {
+  name: string;
+  period?: number;
 }
 
 export interface BacktestSignal {
@@ -177,42 +183,6 @@ export interface PivotPoint {
 export interface MarketStructureStats {
   direction: Direction;
   streak: number;
-}
-
-export interface BarIndicators {
-  ema?: PeriodValue[]; // one entry per period, e.g. { period: 20, value }
-  sma?: PeriodValue[]; // one entry per period, e.g. { period: 50, value }
-  macd?: MacdValues;
-  rsi?: RsiValues;
-  bb?: BollingerBands;
-  atr?: number;
-  rsiDivergence?: RsiDivergenceData;
-}
-
-export interface PeriodValue {
-  period: number;
-  value: number;
-}
-
-export interface MacdValues {
-  macdLine: number;
-  signal: number;
-  histogram: number;
-}
-
-export interface RsiAverages {
-  avgGain: number;
-  avgLoss: number;
-}
-
-export interface RsiValues extends RsiAverages {
-  value: number;
-}
-
-export interface BollingerBands {
-  upper: number;
-  middle: number;
-  lower: number;
 }
 
 export interface RsiDivergenceData {

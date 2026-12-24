@@ -1,17 +1,14 @@
-import { Bar } from '@shared';
+import { Bars, Indicator } from '@shared';
 import { calcAverage, calcStandardDeviation } from '@utils';
 
-export function stepBb(bars: Bar[], period: number): void {
-  const i: number = bars.length - 1;
+export function stepBb(bars: Bars, period: number): void {
+  const i: number = bars.index;
   if (i < period - 1) return;
 
-  const closes: number[] = bars.slice(-period).map((b: Bar) => b.prices.close);
+  const closes: number[] = bars.closePrices.slice(i - period + 1, i + 1);
   const middleBand: number = calcAverage(closes);
   const standardDeviation: number = calcStandardDeviation(closes);
-  const bar: Bar = bars[i];
-
-  bar.indicators = {
-    ...bar.indicators,
-    bb: { upper: middleBand + 2 * standardDeviation, middle: middleBand, lower: middleBand - 2 * standardDeviation },
-  };
+  bars.getIndicator(Indicator.UpperBollingerBand).set(i, middleBand + 2 * standardDeviation);
+  bars.getIndicator(Indicator.MiddleBollingerBand).set(i, middleBand);
+  bars.getIndicator(Indicator.LowerBollingerBand).set(i, middleBand - 2 * standardDeviation);
 }

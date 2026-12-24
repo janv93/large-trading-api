@@ -41,7 +41,7 @@
       @if (isMulti()) {
         <div class="mixed-chart-multi-wrapper">
           <div class="mixed-chart-multi-container">
-            @for (ticker of pagedTickers(); track getTickerKey(ticker[0])) {
+            @for (ticker of pagedTickers(); track getTickerKey(ticker)) {
               <mixed-chart
                 class="mixed-chart-multi"
                 [bars]="ticker"

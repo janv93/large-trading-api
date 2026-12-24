@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, Timeframe } from '@shared';
+import { Bar, Bars, Exchange, Timeframe } from '@shared';
+import { createBars, getOpenTimes } from '../bar-helpers';
 
 const EXISTING_CONTRACT = { code: '200000', data: { symbol: 'XBTUSDTM' } };
 
@@ -9,10 +10,10 @@ const emptyDatabase = {
   readLatestFundingPaymentTime: async () => undefined,
   writeFundingPayments: async () => undefined,
   readFundingPayments: async () => [],
-  readBars: async () => [],
+  readBars: async (symbol: string, timeframe: Timeframe, exchange: Exchange) => createBars([], { exchange, symbol }, timeframe),
   readLastBarFetchTime: async () => undefined,
   updateLastBarFetchTime: async () => undefined,
-  writeBars: async (bars: Bar[]) => {
+  writeBars: async (_symbol: string, _timeframe: Timeframe, _exchange: Exchange, bars: Bar[]) => {
     writtenBars.push(...bars);
   },
 };
@@ -78,19 +79,19 @@ describe('kucoin', () => {
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
     const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
-    expect(bars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0]]);
+    expect(bars.map((b: Bar) => b.openTime)).toEqual([klineOpenTimes[0]]);
   });
 
   it('stores a bar and returns it to backtests only once it closed 30 s before the download, but returns it to live trading before', async () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
     const XBTUSDTM = { exchange: Exchange.Kucoin, symbol: 'XBTUSDTM' };
-    const backtestBars: Bar[] = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000);
-    const liveBars: Bar[] = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000, true);
+    const backtestBars: Bars = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000);
+    const liveBars: Bars = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000, true);
 
-    expect(backtestBars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0]]);
-    expect(liveBars.map((b: Bar) => b.times.open)).toEqual(klineOpenTimes);
-    expect(writtenBars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0], klineOpenTimes[0]]);
+    expect(getOpenTimes(backtestBars)).toEqual([klineOpenTimes[0]]);
+    expect(getOpenTimes(liveBars)).toEqual(klineOpenTimes);
+    expect(writtenBars.map((b: Bar) => b.openTime)).toEqual([klineOpenTimes[0], klineOpenTimes[0]]);
   });
 
   it('downloads every bar since the start in pages of 200 bars', async () => {
@@ -100,7 +101,7 @@ describe('kucoin', () => {
     const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
     const barRequests: unknown[] = get.mock.calls.filter(([url]) => url.includes('/kline/'));
 
-    expect(bars.map((b: Bar) => b.times.open)).toEqual(klineOpenTimes);
+    expect(bars.map((b: Bar) => b.openTime)).toEqual(klineOpenTimes);
     expect(barRequests).toHaveLength(3);
   });
 

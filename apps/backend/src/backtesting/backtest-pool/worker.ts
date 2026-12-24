@@ -1,10 +1,9 @@
-import { Bar } from '@shared';
+import { Bars, decodeBars, encodeBars } from '@shared';
 import { BacktestPoolResultType, BacktestPoolTask, BacktestPoolWorkerData } from '@interfaces';
 import { MessagePort, parentPort, workerData } from 'worker_threads';
 import AutoParams from '../auto-params/auto-params';
 import Backtester from '../backtester/backtester';
 import Strategy from '../../strategy';
-import { createBars } from './shared-ticker';
 
 if (!parentPort) {
   throw new Error('This file must run as a worker thread.');
@@ -33,22 +32,22 @@ async function runTask(task: BacktestPoolTask): Promise<void> {
     if (++steps % PROGRESS_BATCH_STEPS === 0) mainThreadPort.postMessage({ steps: PROGRESS_BATCH_STEPS });
   };
 
-  const bars: Bar[] = createBars(tickers[task.tickerIndex]);
+  const bars: Bars = decodeBars(tickers[task.tickerIndex]);
   const strategy: Strategy = new strategyClass();
   const backtester = new Backtester();
   strategy.silent = true;
   backtester.silent = true;
   await strategy.setSignalsForAllBars(bars, task.params, reportProgress);
-  await backtester.calcBacktestPerformanceForAllBars(bars, commission, reportProgress);
+  backtester.calcBacktestPerformanceForAllBars(bars, commission, reportProgress);
   const unreportedSteps: number = steps % PROGRESS_BATCH_STEPS;
 
   switch (task.resultType) {
     case BacktestPoolResultType.Metrics:
       mainThreadPort.postMessage({ steps: unreportedSteps, metrics: AutoParams.calcTickerMetrics(bars) });
       break;
-    case BacktestPoolResultType.BarsLine: {
-      const barsLine: Uint8Array = new TextEncoder().encode(JSON.stringify(bars) + '\n');
-      mainThreadPort.postMessage({ steps: unreportedSteps, barsLine }, [barsLine.buffer as ArrayBuffer]);
+    case BacktestPoolResultType.Bars: {
+      const encodedBars: Uint8Array = encodeBars(bars);
+      mainThreadPort.postMessage({ steps: unreportedSteps, encodedBars }, [encodedBars.buffer as ArrayBuffer]);
       break;
     }
   }

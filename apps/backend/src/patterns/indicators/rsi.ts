@@ -1,17 +1,20 @@
-import { Bar, RsiAverages, RsiValues } from '@shared';
+import { Bars, Indicator, NumberColumn } from '@shared';
+import { RsiAverages } from '@interfaces';
 import { calcWilderAverage } from './wilder-average';
 
-export function stepRsi(bars: Bar[], period: number): void {
+export function stepRsi(bars: Bars, period: number): NumberColumn {
+  const rsis: NumberColumn = bars.getIndicator(Indicator.Rsi);
   // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
-  if (bars.at(-1)?.indicators?.rsi === undefined) calcRsi(bars, period, bars.length - 2);
-  calcRsi(bars, period, bars.length - 1);
+  if (!rsis.has(bars.index)) calcRsi(bars, period, bars.index - 1);
+  calcRsi(bars, period, bars.index);
+  return rsis;
 }
 
-export function calcCloseChange(bars: Bar[], index: number): number {
-  return bars[index].prices.close - bars[index - 1].prices.close;
+export function calcCloseChange(bars: Bars, index: number): number {
+  return bars.closePrices.at(index) - bars.closePrices.at(index - 1);
 }
 
-export function calcInitialRsiAverages(bars: Bar[], firstChangeIndex: number, lastChangeIndex: number): RsiAverages {
+export function calcInitialRsiAverages(bars: Bars, firstChangeIndex: number, lastChangeIndex: number): RsiAverages {
   const changeCount: number = lastChangeIndex - firstChangeIndex + 1;
   if (changeCount === 0) return { avgGain: 0, avgLoss: 0 };
 
@@ -46,16 +49,20 @@ export function calcRsiValue(averages: RsiAverages): number {
   return 100 - 100 / (1 + relativeStrength);
 }
 
-function calcRsi(bars: Bar[], period: number, index: number): void {
+function calcRsi(bars: Bars, period: number, index: number): void {
   if (index < period) return;
 
-  const previousRsi: RsiValues | undefined = bars[index - 1]?.indicators?.rsi;
+  const averages: RsiAverages = calcRsiAverages(bars, period, index);
+  bars.getIndicator(Indicator.Rsi).set(index, calcRsiValue(averages));
+  bars.getIndicator(Indicator.AverageGain).set(index, averages.avgGain);
+  bars.getIndicator(Indicator.AverageLoss).set(index, averages.avgLoss);
+}
 
-  const averages: RsiAverages =
-    previousRsi === undefined
-      ? calcInitialRsiAverages(bars, 1, period)
-      : calcSmoothedRsiAverages(previousRsi, calcCloseChange(bars, index), period);
+function calcRsiAverages(bars: Bars, period: number, index: number): RsiAverages {
+  const averageGains: NumberColumn = bars.getIndicator(Indicator.AverageGain);
+  const averageLosses: NumberColumn = bars.getIndicator(Indicator.AverageLoss);
+  if (!averageGains.has(index - 1)) return calcInitialRsiAverages(bars, 1, period);
 
-  const bar: Bar = bars[index];
-  bar.indicators = { ...bar.indicators, rsi: { value: calcRsiValue(averages), ...averages } };
+  const previousAverages: RsiAverages = { avgGain: averageGains.at(index - 1), avgLoss: averageLosses.at(index - 1) };
+  return calcSmoothedRsiAverages(previousAverages, calcCloseChange(bars, index), period);
 }

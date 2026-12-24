@@ -1,4 +1,4 @@
-import { Bar, LinearFunction, Slope, TrendLine, TrendLinePosition } from '@shared';
+import { Bars, LinearFunction, Slope, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLinesFromPivotPointsStepState, TrendLineStepState } from '@interfaces';
 import Base from '../../base';
 
@@ -7,12 +7,12 @@ export default abstract class TrendLineBase extends Base {
   private readonly BREAKTHROUGH_MAX_LENGTH_FACTOR = 1;
 
   public stepTrendLineBreakthroughs(
-    bars: Bar[],
+    bars: Bars,
     state: TrendLineStepState | TrendLinesFromPivotPointsStepState,
     rightBuffer: boolean,
   ): TrendLine[] {
     state.confirmedTrendLines ??= [];
-    const i: number = bars.length - 1;
+    const i: number = bars.index;
     const newBreakthroughs: TrendLine[] = [];
 
     state.confirmedTrendLines = state.confirmedTrendLines.filter((trendLine) => {
@@ -29,11 +29,10 @@ export default abstract class TrendLineBase extends Base {
       if (i < rangeStart) continue;
 
       if (this.isPriceCrossingTrendLine(bars, trendLine, i)) {
-        bars[i].chart = bars[i].chart || {};
-        bars[i].chart.trendLineBreakthroughs = bars[i].chart.trendLineBreakthroughs || [];
+        const breakthroughs: TrendLine[] = bars.trendLineBreakthroughs.get(i) ?? [];
 
-        if (!this.hasTrendLineBreakthrough(bars[i], trendLine)) {
-          bars[i].chart.trendLineBreakthroughs.push(trendLine);
+        if (!breakthroughs.some((line) => this.isSameTrendLine(line, trendLine))) {
+          bars.trendLineBreakthroughs.set(i, [...breakthroughs, trendLine]);
           newBreakthroughs.push(trendLine);
         }
 
@@ -44,9 +43,9 @@ export default abstract class TrendLineBase extends Base {
     return newBreakthroughs;
   }
 
-  protected calcSlope(bars: Bar[], startIndex: number, endIndex: number, position: TrendLinePosition): number {
-    const startPrice: number = this.getPrice(bars[startIndex], position);
-    const endPrice: number = this.getPrice(bars[endIndex], position);
+  protected calcSlope(bars: Bars, startIndex: number, endIndex: number, position: TrendLinePosition): number {
+    const startPrice: number = this.getPrice(bars, startIndex, position);
+    const endPrice: number = this.getPrice(bars, endIndex, position);
     return (endPrice - startPrice) / (endIndex - startIndex);
   }
 
@@ -56,9 +55,9 @@ export default abstract class TrendLineBase extends Base {
     return position === TrendLinePosition.Below ? slope <= extremeSlope + tolerance : slope >= extremeSlope - tolerance;
   }
 
-  protected createTrendLine(bars: Bar[], startIndex: number, endIndex: number, position: TrendLinePosition): TrendLine {
-    const startPrice: number = this.getPrice(bars[startIndex], position);
-    const endPrice: number = this.getPrice(bars[endIndex], position);
+  protected createTrendLine(bars: Bars, startIndex: number, endIndex: number, position: TrendLinePosition): TrendLine {
+    const startPrice: number = this.getPrice(bars, startIndex, position);
+    const endPrice: number = this.getPrice(bars, endIndex, position);
     const linearFunction: LinearFunction = new LinearFunction(startIndex, startPrice, endIndex, endPrice);
 
     return {
@@ -72,31 +71,29 @@ export default abstract class TrendLineBase extends Base {
     };
   }
 
-  protected isTrendLineAccepted(bars: Bar[], trendLine: TrendLine, againstTrend: boolean): boolean {
+  protected isTrendLineAccepted(bars: Bars, trendLine: TrendLine, againstTrend: boolean): boolean {
     if (againstTrend && !trendLine.againstTrend) return false;
     return this.isLeftBufferUninterrupted(bars, trendLine);
   }
 
   // a price within floating-point noise of the line touches it rather than crossing it
   // does not account for gap cases. if breakthrough occurred during gap, it still sets it in the current bar
-  protected isPriceCrossingTrendLine(bars: Bar[], trendLine: TrendLine, index: number): boolean {
+  protected isPriceCrossingTrendLine(bars: Bars, trendLine: TrendLine, index: number): boolean {
     const linePrice: number = trendLine.function.getY(index);
     const tolerance: number = 1e-9 * Math.abs(linePrice);
     return trendLine.position === TrendLinePosition.Above
-      ? bars[index].prices.high > linePrice + tolerance
-      : bars[index].prices.low < linePrice - tolerance;
+      ? bars.highPrices.at(index) > linePrice + tolerance
+      : bars.lowPrices.at(index) < linePrice - tolerance;
   }
 
-  protected confirmTrendLine(bars: Bar[], state: TrendLineStepState | TrendLinesFromPivotPointsStepState, trendLine: TrendLine): void {
+  protected confirmTrendLine(bars: Bars, state: TrendLineStepState | TrendLinesFromPivotPointsStepState, trendLine: TrendLine): void {
     if (this.hasConfirmedTrendLine(state, trendLine)) return;
-    const startBar: Bar = bars[trendLine.startIndex];
-    startBar.chart = startBar.chart || {};
-    startBar.chart.trendLines = startBar.chart.trendLines || [];
-    startBar.chart.trendLines.push(trendLine);
+    const trendLines: TrendLine[] = bars.trendLines.get(trendLine.startIndex) ?? [];
+    bars.trendLines.set(trendLine.startIndex, [...trendLines, trendLine]);
     state.confirmedTrendLines!.push(trendLine);
   }
 
-  protected isRightBufferCleared(bars: Bar[], trendLine: TrendLine, lastIndex: number): boolean {
+  protected isRightBufferCleared(bars: Bars, trendLine: TrendLine, lastIndex: number): boolean {
     const bufferEnd: number = trendLine.endIndex + this.getBufferLength(trendLine);
 
     for (let i = trendLine.endIndex + 1; i <= Math.min(lastIndex, bufferEnd); i++) {
@@ -106,17 +103,20 @@ export default abstract class TrendLineBase extends Base {
     return true;
   }
 
-  protected isRightBufferCompleted(bars: Bar[], trendLine: TrendLine): boolean {
+  protected isRightBufferCompleted(bars: Bars, trendLine: TrendLine): boolean {
     const bufferEnd: number = trendLine.endIndex + this.getBufferLength(trendLine);
-    return bars.length - 2 >= bufferEnd;
+    return bars.index - 1 >= bufferEnd;
   }
 
-  protected removeTrendLine(bars: Bar[], trendLine: TrendLine): void {
-    const chart = bars[trendLine.startIndex]?.chart;
-    if (chart?.trendLines) chart.trendLines = chart.trendLines.filter((line) => !this.isSameTrendLine(line, trendLine));
+  protected removeTrendLine(bars: Bars, trendLine: TrendLine): void {
+    const trendLines: TrendLine[] = bars.trendLines.get(trendLine.startIndex) ?? [];
+    bars.trendLines.set(
+      trendLine.startIndex,
+      trendLines.filter((line) => !this.isSameTrendLine(line, trendLine)),
+    );
   }
 
-  protected updatePendingTrendLines(bars: Bar[], state: TrendLineStepState | TrendLinesFromPivotPointsStepState, lastIndex: number): void {
+  protected updatePendingTrendLines(bars: Bars, state: TrendLineStepState | TrendLinesFromPivotPointsStepState, lastIndex: number): void {
     if (!state.pendingTrendLines?.length) return;
 
     state.pendingTrendLines = state.pendingTrendLines.filter((trendLine) => {
@@ -136,23 +136,19 @@ export default abstract class TrendLineBase extends Base {
     return Math.round(trendLine.length * this.BUFFER_PERCENTAGE);
   }
 
-  private getPrice(bar: Bar, position: TrendLinePosition): number {
-    return position === TrendLinePosition.Below ? bar.prices.low : bar.prices.high;
+  private getPrice(bars: Bars, index: number, position: TrendLinePosition): number {
+    return position === TrendLinePosition.Below ? bars.lowPrices.at(index) : bars.highPrices.at(index);
   }
 
   private hasConfirmedTrendLine(state: TrendLineStepState | TrendLinesFromPivotPointsStepState, trendLine: TrendLine): boolean {
     return state.confirmedTrendLines!.some((line) => this.isSameTrendLine(line, trendLine));
   }
 
-  private hasTrendLineBreakthrough(bar: Bar, trendLine: TrendLine): boolean {
-    return bar.chart!.trendLineBreakthroughs!.some((line) => this.isSameTrendLine(line, trendLine));
-  }
-
   private isSameCurrentBarTrendLine(a: TrendLine, b: TrendLine): boolean {
     return a.startIndex === b.startIndex && a.position === b.position;
   }
 
-  private isLeftBufferUninterrupted(bars: Bar[], trendLine: TrendLine): boolean {
+  private isLeftBufferUninterrupted(bars: Bars, trendLine: TrendLine): boolean {
     const buffer: number = this.getBufferLength(trendLine);
     if (trendLine.startIndex < buffer) return false;
 

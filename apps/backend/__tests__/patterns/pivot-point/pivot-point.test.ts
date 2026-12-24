@@ -1,21 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, PivotPointSide, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { Bars, PivotPointSide, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLinesFromPivotPointsStepState } from '@interfaces';
 import PivotTrendLineController from '../../../src/patterns/trend-line/pivot-trend-line';
 import PivotPointController from '../../../src/patterns/pivot-point/pivot-point';
-
-function createBar(index: number, price: number): Bar {
-  return {
-    symbol: 'BTCUSDT',
-    exchange: Exchange.Binance,
-    timeframe: Timeframe._1Minute,
-    times: { open: index * 60_000 },
-    prices: { open: price, high: price, low: price, close: price },
-    volume: 0,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
-}
+import { createBar, createBars, createPrices } from '../../bar-helpers';
 
 describe('pivot window boundaries', () => {
   it.each([
@@ -33,12 +21,12 @@ describe('pivot window boundaries', () => {
     { space: 2, prices: [10, 11, 10, 11, 10], side: PivotPointSide.Low },
   ])('checks all $space neighbours on each side for $prices', ({ space, prices, side }) => {
     const controller = new PivotPointController();
-    const bars: Bar[] = prices.map((price, i) => createBar(i, price));
-    bars.push(createBar(bars.length, 100));
+    const bars: Bars = createBars(prices.map((price, i) => createBar(i * 60_000, price)));
+    bars.add(createBar(bars.count * 60_000, 100));
 
     controller.stepPivotPoints(bars, space);
 
-    expect(bars[space].chart?.pivotPoint?.side).toBe(side);
+    expect(bars.pivotPoints.get(space)?.side).toBe(side);
   });
 });
 
@@ -48,7 +36,7 @@ describe.each([
 ])('completed right buffer for $side pivots', ({ side, direction }) => {
   it.each([false, true])('waits for the final buffer bar to complete, with crossing: %s', (crossed) => {
     const controller = new PivotPointController();
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
     const reflectPrice = (price: number): number => 10 + direction * (price - 10);
 
     const step = (): void => {
@@ -56,30 +44,30 @@ describe.each([
     };
 
     for (const price of [8, 10, 9, 11, 10]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       step();
     }
 
-    expect(bars[3].chart?.pivotPoint).toBeUndefined();
+    expect(bars.pivotPoints.get(3)).toBeUndefined();
     const ticks: number[] = (crossed ? [10, 12, 10] : [10, 9, 10]).map(reflectPrice);
 
     for (const price of ticks) {
-      bars[4].prices = { open: price, high: price, low: price, close: price };
+      bars.setPrices(4, createPrices(price));
       step();
-      expect(bars[3].chart?.pivotPoint).toBeUndefined();
+      expect(bars.pivotPoints.get(3)).toBeUndefined();
     }
 
-    bars[4].prices = { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! };
-    bars.push(createBar(5, reflectPrice(13)));
+    bars.setPrices(4, { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! });
+    bars.add(createBar(5 * 60_000, reflectPrice(13)));
     step();
 
-    expect(bars[3].chart?.pivotPoint?.side).toBe(crossed ? undefined : side);
+    expect(bars.pivotPoints.get(3)?.side).toBe(crossed ? undefined : side);
 
     for (const tick of [0, 15, 8]) {
       const price: number = reflectPrice(tick);
-      bars[5].prices = { open: price, high: price, low: price, close: price };
+      bars.setPrices(5, createPrices(price));
       step();
-      expect(bars[3].chart?.pivotPoint?.side).toBe(crossed ? undefined : side);
+      expect(bars.pivotPoints.get(3)?.side).toBe(crossed ? undefined : side);
     }
   });
 
@@ -87,7 +75,7 @@ describe.each([
     const controller = new PivotPointController();
     const trendLineController = new PivotTrendLineController();
     const state: TrendLinesFromPivotPointsStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
     const reflectPrice = (price: number): number => 10 + direction * (price - 10);
 
     const step = (): void => {
@@ -96,16 +84,16 @@ describe.each([
     };
 
     for (const price of [8, 10, 9, 11, 10]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       step();
     }
 
-    expect(bars[3].chart?.pivotPoint).toBeUndefined();
+    expect(bars.pivotPoints.get(3)).toBeUndefined();
     expect(state.confirmedTrendLines).toEqual([]);
-    bars.push(createBar(5, reflectPrice(12)));
+    bars.add(createBar(5 * 60_000, reflectPrice(12)));
     step();
 
-    expect(bars[3].chart?.pivotPoint?.side).toBe(side);
+    expect(bars.pivotPoints.get(3)?.side).toBe(side);
     expect(state.confirmedTrendLines).toHaveLength(1);
 
     expect(state.confirmedTrendLines![0]).toMatchObject({
@@ -114,7 +102,7 @@ describe.each([
       position: side === PivotPointSide.High ? TrendLinePosition.Above : TrendLinePosition.Below,
     });
 
-    expect(bars[1].chart?.trendLines).toContain(state.confirmedTrendLines![0]);
+    expect(bars.trendLines.get(1)).toContain(state.confirmedTrendLines![0]);
   });
 
   it.each([false, true])('confirms the same lines live as in a backtest, with a buffer tick crossing: %s', (crossed) => {
@@ -126,7 +114,7 @@ describe.each([
       const controller = new PivotPointController();
       const trendLineController = new PivotTrendLineController();
       const state: TrendLinesFromPivotPointsStepState = {};
-      const bars: Bar[] = [];
+      const bars: Bars = createBars();
 
       const step = (): void => {
         controller.stepPivotPoints(bars, 1);
@@ -134,22 +122,28 @@ describe.each([
       };
 
       for (const price of [9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 10, 9]) {
-        bars.push(createBar(bars.length, reflectPrice(price)));
+        bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
         step();
       }
 
-      bars.push(createBar(bars.length, bufferTicks[0]));
+      bars.add(createBar(bars.count * 60_000, bufferTicks[0]));
 
       if (live) {
         for (const price of bufferTicks) {
-          bars[12].prices = { open: price, high: price, low: price, close: price };
+          bars.setPrices(12, createPrices(price));
           step();
         }
       }
 
-      bars[12].prices = { open: bufferTicks[0], high: Math.max(...bufferTicks), low: Math.min(...bufferTicks), close: bufferTicks.at(-1)! };
+      bars.setPrices(12, {
+        open: bufferTicks[0],
+        high: Math.max(...bufferTicks),
+        low: Math.min(...bufferTicks),
+        close: bufferTicks.at(-1)!,
+      });
+
       if (!live) step();
-      bars.push(createBar(bars.length, reflectPrice(9)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(9)));
       step();
 
       return state.confirmedTrendLines!.filter((line) => line.startIndex === 2 && line.endIndex === 10 && line.position === position);
@@ -168,7 +162,7 @@ describe.each([
       const controller = new PivotPointController();
       const trendLineController = new PivotTrendLineController();
       const state: TrendLinesFromPivotPointsStepState = {};
-      const bars: Bar[] = [];
+      const bars: Bars = createBars();
       let breakthroughCount: number = 0;
 
       const step = (): void => {
@@ -178,28 +172,28 @@ describe.each([
       };
 
       for (const price of [9, 9, 10, 9, 9, 9, 9, 9, 9, 9, 10, 9]) {
-        bars.push(createBar(bars.length, reflectPrice(price)));
+        bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
         step();
       }
 
-      bars.push(createBar(bars.length, ticks[0]));
+      bars.add(createBar(bars.count * 60_000, ticks[0]));
 
       if (live) {
         for (const price of ticks) {
-          bars[12].prices = { open: price, high: price, low: price, close: price };
+          bars.setPrices(12, createPrices(price));
           step();
         }
       }
 
-      bars[12].prices = { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! };
+      bars.setPrices(12, { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! });
       if (!live) step();
 
       for (const price of [9, 11]) {
-        bars.push(createBar(bars.length, reflectPrice(price)));
+        bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
         step();
       }
 
-      return [bars[2].chart!.trendLines!.filter(isLine).length, state.confirmedTrendLines!.filter(isLine).length, breakthroughCount];
+      return [bars.trendLines.get(2)!.filter(isLine).length, state.confirmedTrendLines!.filter(isLine).length, breakthroughCount];
     };
 
     expect(run(false)).toEqual([1, 0, 1]);

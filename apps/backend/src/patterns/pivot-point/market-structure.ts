@@ -1,10 +1,10 @@
-import { Bar, Direction, MarketStructureStats, MarketStructureType, PivotPoint, PivotPointSide } from '@shared';
+import { Bars, Direction, MarketStructureStats, MarketStructureType, PivotPoint, PivotPointSide } from '@shared';
 import { MarketStructureState } from '@interfaces';
 import PivotPointController from './pivot-point';
 
 export default class MarketStructureController extends PivotPointController {
-  public stepMarketStructure(bars: Bar[], state: MarketStructureState, space: number): Direction | undefined {
-    const completedIndex: number = bars.length - 2;
+  public stepMarketStructure(bars: Bars, state: MarketStructureState, space: number): Direction | undefined {
+    const completedIndex: number = bars.index - 1;
     if (completedIndex < 0) return;
     let reversal: Direction | undefined;
 
@@ -13,11 +13,11 @@ export default class MarketStructureController extends PivotPointController {
       state.lastCompletedIndex = completedIndex;
     }
 
-    return reversal ?? this.getReversal(bars, state, bars.at(-1)!);
+    return reversal ?? this.getReversal(bars, state, bars.index);
   }
 
-  private processCompletedBar(bars: Bar[], state: MarketStructureState, index: number, space: number): Direction | undefined {
-    const reversal: Direction | undefined = this.getReversal(bars, state, bars[index]);
+  private processCompletedBar(bars: Bars, state: MarketStructureState, index: number, space: number): Direction | undefined {
+    const reversal: Direction | undefined = this.getReversal(bars, state, index);
 
     if (reversal) {
       state.trend = { direction: reversal, streak: 1 };
@@ -29,15 +29,11 @@ export default class MarketStructureController extends PivotPointController {
     const confirmedReversal: boolean = !!previousTrend && state.trend?.direction !== previousTrend.direction;
     const chartTrend: MarketStructureStats | undefined = confirmedReversal ? previousTrend : state.trend;
 
-    if (chartTrend) {
-      bars[index].chart ??= {};
-      bars[index].chart.marketStructure = { ...chartTrend };
-    }
-
+    if (chartTrend) bars.marketStructures.set(index, { ...chartTrend });
     if (confirmedReversal) return state.trend!.direction;
   }
 
-  private processPivot(bars: Bar[], state: MarketStructureState, index: number, space: number): void {
+  private processPivot(bars: Bars, state: MarketStructureState, index: number, space: number): void {
     const pivot: PivotPoint | null = this.getPivotPoint(bars, index, space);
     if (!pivot) return;
     const previousIndex: number | undefined = pivot.side === PivotPointSide.High ? state.highIndex : state.lowIndex;
@@ -49,11 +45,10 @@ export default class MarketStructureController extends PivotPointController {
       state.lowIndex = index;
     }
 
-    bars[index].chart ??= {};
-    bars[index].chart.pivotPoint = pivot;
+    bars.pivotPoints.set(index, pivot);
     if (previousIndex === undefined) return;
 
-    const difference: number = this.getPrice(bars[index], pivot.side) - this.getPrice(bars[previousIndex], pivot.side);
+    const difference: number = this.getPrice(bars, index, pivot.side) - this.getPrice(bars, previousIndex, pivot.side);
 
     if (difference === 0) {
       state.pivotTrend = undefined;
@@ -76,18 +71,18 @@ export default class MarketStructureController extends PivotPointController {
     if (index >= (state.reversalIndex ?? -1)) state.trend = state.pivotTrend;
   }
 
-  private getReversal(bars: Bar[], state: MarketStructureState, bar: Bar): Direction | undefined {
+  private getReversal(bars: Bars, state: MarketStructureState, index: number): Direction | undefined {
     if (!state.trend) return;
 
     if (state.trend.direction === Direction.Up) {
-      if (state.lowIndex !== undefined && bar.prices.low < bars[state.lowIndex].prices.low) return Direction.Down;
-    } else if (state.highIndex !== undefined && bar.prices.high > bars[state.highIndex].prices.high) {
+      if (state.lowIndex !== undefined && bars.lowPrices.at(index) < bars.lowPrices.at(state.lowIndex)) return Direction.Down;
+    } else if (state.highIndex !== undefined && bars.highPrices.at(index) > bars.highPrices.at(state.highIndex)) {
       return Direction.Up;
     }
   }
 
-  private getPrice(bar: Bar, side: PivotPointSide): number {
-    return side === PivotPointSide.High ? bar.prices.high : bar.prices.low;
+  private getPrice(bars: Bars, index: number, side: PivotPointSide): number {
+    return side === PivotPointSide.High ? bars.highPrices.at(index) : bars.lowPrices.at(index);
   }
 
   private getLabel(side: PivotPointSide, direction: Direction): MarketStructureType {

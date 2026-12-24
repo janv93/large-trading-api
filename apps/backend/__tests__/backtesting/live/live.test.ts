@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
+import { AlpacaFeed, Bars, Exchange, FrameType, Timeframe, encodeBars, encodeFrameHeader } from '@shared';
 import { LivePriceTick } from '@interfaces';
 import { EventEmitter, once } from 'events';
 import { PassThrough } from 'stream';
 import { MessagePort } from 'worker_threads';
 import Run from '../../../src/backtesting/run';
+import { createBar, createBars } from '../../bar-helpers';
 
 class FakeWorker extends EventEmitter {
   public readonly messages: LivePriceTick[] = [];
@@ -27,19 +28,6 @@ class FakeWorker extends EventEmitter {
     this.options.workerData.fundingPort.close();
     return 0;
   }
-}
-
-function createBar(openTime: number): Bar {
-  return {
-    symbol: 'BTCUSDT',
-    exchange: Exchange.Binance,
-    timeframe: Timeframe._1Minute,
-    times: { open: openTime },
-    prices: { open: 10, high: 10, low: 10, close: 10 },
-    volume: 100,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
 }
 
 let executionContext: any;
@@ -72,7 +60,7 @@ function loadLive(workers: FakeWorker[], binance: object, kucoin: object, alpaca
 function startLive(
   liveClass: any,
   abortController: AbortController,
-  tickers: Bar[][] = [[createBar(0)]],
+  tickers: Bars[] = [createBars([createBar(0, 10)])],
   output = new PassThrough(),
 ): Promise<void> {
   const run = new Run(true, abortController);
@@ -92,15 +80,16 @@ afterEach(() => {
 describe('live', () => {
   it('sends a worker the next price only after it answered, forwards only changed bars and answers requests for missing bars', async () => {
     const workers: FakeWorker[] = [];
+    const HISTORICAL_BARS: Bars = createBars([createBar(0, 10)]);
+    const MISSING_BARS: Bars = createBars([createBar(60_000, 10), createBar(120_000, 10)]);
 
     const binance = {
       fetchPriceTicks: jest.fn<(timeoutMs: number) => Promise<Map<string, LivePriceTick>>>(
         async () => new Map([['BTCUSDT', { price: 11, time: 60_500 }]]),
       ),
-      getBarsFromStartUntilNow: jest.fn<(symbol: string, startTime: number, timeframe: Timeframe) => Promise<Bar[]>>(async () => [
-        createBar(60_000),
-        createBar(120_000),
-      ]),
+      getBarsFromStartUntilNow: jest.fn<(symbol: string, startTime: number, timeframe: Timeframe) => Promise<Bars>>(
+        async () => MISSING_BARS,
+      ),
     };
 
     const liveClass = loadLive(workers, binance, {});
@@ -108,13 +97,13 @@ describe('live', () => {
     const output = new PassThrough();
     jest.useFakeTimers();
 
-    const running: Promise<void> = startLive(liveClass, abortController, [[createBar(0)]], output);
+    const running: Promise<void> = startLive(liveClass, abortController, [HISTORICAL_BARS], output);
 
     await jest.advanceTimersByTimeAsync(0);
 
     expect(workers[0].messages).toEqual([]);
 
-    workers[0].emit('message', [createBar(0)]);
+    workers[0].emit('message', encodeBars(HISTORICAL_BARS));
     await jest.advanceTimersByTimeAsync(1000);
 
     expect(workers[0].messages).toEqual([{ price: 11, time: 60_500 }]);
@@ -124,16 +113,17 @@ describe('live', () => {
 
     expect(workers[0].messages).toHaveLength(1);
 
-    workers[0].emit('message', []);
+    workers[0].emit('message', undefined);
     await jest.advanceTimersByTimeAsync(1000);
 
     expect(workers[0].messages).toHaveLength(2);
-    expect(output.read().toString()).toBe(JSON.stringify([createBar(0)]) + '\n');
+    const encodedBars: Uint8Array = encodeBars(HISTORICAL_BARS);
+    expect(output.read()).toEqual(Buffer.concat([encodeFrameHeader(FrameType.Bars, encodedBars.length), encodedBars]));
 
-    const missingBars = new Promise<Bar[]>((resolve) => workers[0].options.workerData.barsPort.once('message', resolve));
+    const missingBars = new Promise<Uint8Array>((resolve) => workers[0].options.workerData.barsPort.once('message', resolve));
     workers[0].options.workerData.barsPort.postMessage(60_000);
 
-    expect(await missingBars).toEqual([createBar(60_000), createBar(120_000)]);
+    expect(Buffer.from(await missingBars)).toEqual(Buffer.from(encodeBars(MISSING_BARS)));
     expect(binance.getBarsFromStartUntilNow).toHaveBeenCalledWith('BTCUSDT', 60_000, Timeframe._1Minute);
 
     abortController.abort();
@@ -158,7 +148,7 @@ describe('live', () => {
     const running: Promise<void> = startLive(liveClass, abortController);
     await jest.advanceTimersByTimeAsync(0);
 
-    const missingBars = new Promise<Bar[] | null>((resolve) => workers[0].options.workerData.barsPort.once('message', resolve));
+    const missingBars = new Promise<Uint8Array | null>((resolve) => workers[0].options.workerData.barsPort.once('message', resolve));
     workers[0].options.workerData.barsPort.postMessage(60_000);
 
     expect(await missingBars).toBeNull();
@@ -363,8 +353,8 @@ describe('live', () => {
     const liveClass = loadLive([], {}, {}, { isInSession: () => isInSession, fetchPriceTicks });
     const abortController = new AbortController();
     jest.useFakeTimers();
-    const stockBar: Bar = { ...createBar(0), symbol: 'AAPL', exchange: Exchange.Alpaca, feed: AlpacaFeed.Iex };
-    const running: Promise<void> = startLive(liveClass, abortController, [[stockBar]]);
+    const stockBars: Bars = createBars([], { symbol: 'AAPL', exchange: Exchange.Alpaca, feed: AlpacaFeed.Iex });
+    const running: Promise<void> = startLive(liveClass, abortController, [stockBars]);
 
     await jest.advanceTimersByTimeAsync(0);
     abortController.abort();
@@ -381,13 +371,13 @@ describe('live', () => {
     const abortController = new AbortController();
     jest.useFakeTimers();
 
-    const tickers: Bar[][] = [[createBar(0)], [{ ...createBar(0), symbol: 'XBTUSDTM', exchange: Exchange.Kucoin }]];
+    const tickers: Bars[] = [createBars(), createBars([], { symbol: 'XBTUSDTM', exchange: Exchange.Kucoin })];
     const running: Promise<void> = startLive(liveClass, abortController, tickers);
 
     await jest.advanceTimersByTimeAsync(0);
-    workers[1].emit('message', []);
+    workers[1].emit('message', undefined);
     await jest.advanceTimersByTimeAsync(1000);
-    workers[1].emit('message', []);
+    workers[1].emit('message', undefined);
     await jest.advanceTimersByTimeAsync(1000);
     abortController.abort();
     await running;

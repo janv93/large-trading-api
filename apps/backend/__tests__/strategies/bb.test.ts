@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, Signal, Timeframe } from '@shared';
+import { Bars, Signal } from '@shared';
 import Bb from '../../src/strategies/bb';
+import { createBar, createBars } from '../bar-helpers';
 
 describe('Bollinger Band strategy', () => {
   it.each([
@@ -11,22 +12,10 @@ describe('Bollinger Band strategy', () => {
   ])('signals only beyond the threshold at a close of $close', ({ previousClose, close, expectedSignals }) => {
     const PERIOD = 10;
 
-    const bars: Bar[] = Array.from({ length: PERIOD }, (_, index) => {
-      const price: number = index === PERIOD - 1 ? close : previousClose;
-
-      return {
-        symbol: 'SPY',
-        exchange: Exchange.Alpaca,
-        timeframe: Timeframe._1Minute,
-        times: { open: index * 60_000 },
-        prices: { open: price, high: price, low: price, close: price },
-        volume: 0,
-        fundingRate: 0,
-        backtest: { signals: [] },
-      };
-    });
+    const prices: number[] = [...Array(PERIOD - 1).fill(previousClose), close];
+    const bars: Bars = createBars(prices.map((price, i) => createBar(i * 60_000, price)));
 
     new Bb().stepSetSignals(bars, {}, { period: PERIOD });
-    expect(bars.at(-1)!.backtest.signals.map((s) => s.signal)).toEqual(expectedSignals);
+    expect(bars.getSignals(bars.index).map((s) => s.signal)).toEqual(expectedSignals);
   });
 });

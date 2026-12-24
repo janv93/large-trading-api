@@ -1,32 +1,20 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { Bars, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLineStepState } from '@interfaces';
 import TrendLineController from '../../../src/patterns/trend-line/trend-line';
+import { createBar, createBars, createPrices } from '../../bar-helpers';
 
-function createBar(index: number, price: number): Bar {
-  return {
-    symbol: 'BTCUSDT',
-    exchange: Exchange.Binance,
-    timeframe: Timeframe._1Minute,
-    times: { open: index * 60_000 },
-    prices: { open: price, high: price, low: price, close: price },
-    volume: 100,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
-}
-
-function setTickPrice(bars: Bar[], price: number): void {
-  bars.at(-1)!.prices = { open: price, high: price, low: price, close: price };
+function setTickPrice(bars: Bars, price: number): void {
+  bars.setPrices(bars.index, createPrices(price));
 }
 
 it('keeps a confirmed line when its endpoint tick repeats despite floating-point error', () => {
   const controller = new TrendLineController();
   const state: TrendLineStepState = {};
-  const bars: Bar[] = [];
+  const bars: Bars = createBars();
 
   for (const price of [130, 123.36, 130, 130, 130, 130, 100]) {
-    bars.push(createBar(bars.length, price));
+    bars.add(createBar(bars.count * 60_000, price));
     controller.stepTrendLines(bars, state, 5, 5, false, false);
   }
 
@@ -42,10 +30,10 @@ it('keeps a confirmed line when its endpoint tick repeats despite floating-point
 it('accepts a line through a bar that lies exactly on it despite floating-point error', () => {
   const controller = new TrendLineController();
   const state: TrendLineStepState = {};
-  const bars: Bar[] = [];
+  const bars: Bars = createBars();
 
   for (const price of [120, 100, 100.1, 100.2]) {
-    bars.push(createBar(bars.length, price));
+    bars.add(createBar(bars.count * 60_000, price));
     controller.stepTrendLines(bars, state, 2, 2, false, false);
   }
 
@@ -65,10 +53,10 @@ describe.each([
   it('replaces a line only on a crossing and keeps previous objects unchanged', () => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     for (const price of [120, 100, 110, 108, 107, 105, 102]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       controller.stepTrendLines(bars, state, 5, 5, false, false);
     }
 
@@ -100,9 +88,9 @@ describe.each([
       expect(replacement.function.getY(1)).toBeCloseTo(reflectPrice(100));
       expect(replacement.function.getY(6)).toBeCloseTo(reflectPrice(price));
       expect(state.confirmedTrendLines).not.toContain(previousTrendLine);
-      expect(bars[1].chart?.trendLines).not.toContain(previousTrendLine);
-      expect(bars[1].chart?.trendLines).toContain(replacement);
-      expect(bars[1].chart?.trendLines?.filter((line) => line.endIndex === 6 && line.position === position)).toHaveLength(1);
+      expect(bars.trendLines.get(1)).not.toContain(previousTrendLine);
+      expect(bars.trendLines.get(1)).toContain(replacement);
+      expect(bars.trendLines.get(1)?.filter((line) => line.endIndex === 6 && line.position === position)).toHaveLength(1);
       expect(previousTrendLine.function).toBe(previousFunction);
       expect(previousTrendLine.function.getY(6)).toBe(previousEndpoint);
       previousTrendLine = replacement;
@@ -119,10 +107,10 @@ describe.each([
   it('removes the crossed line when its replacement fails left-buffer validation', () => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     for (const price of [104, 103, 100, 105, 106, 107, 108, 109, 109, 109, 109, 109, 110]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       controller.stepTrendLines(bars, state, 10, 10, false, false);
     }
 
@@ -137,7 +125,7 @@ describe.each([
     expect(
       state.confirmedTrendLines!.filter((line) => line.startIndex === 2 && line.endIndex === 12 && line.position === position),
     ).toEqual([]);
-    expect(bars[2].chart?.trendLines?.filter((line) => line.endIndex === 12 && line.position === position)).toEqual([]);
+    expect(bars.trendLines.get(2)?.filter((line) => line.endIndex === 12 && line.position === position)).toEqual([]);
     expect(originalTrendLine!.function.getY(12)).toBeCloseTo(reflectPrice(110));
   });
 
@@ -147,14 +135,14 @@ describe.each([
   ])('checks the full left buffer before the start bar, dip at $dipIndex', ({ dipIndex, accepted }) => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
     const prices: number[] = Array(41).fill(110);
     prices[dipIndex] = 90;
     prices[20] = 100;
     prices[40] = 100;
 
     for (const price of prices) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       controller.stepTrendLines(bars, state, 20, 20, false, false);
     }
 
@@ -168,10 +156,10 @@ describe.each([
   it('rejects a line whose left buffer reaches before the first bar', () => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     for (const price of [120, 100, ...Array(39).fill(110), 102]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       controller.stepTrendLines(bars, state, 40, 40, false, false);
     }
 
@@ -181,10 +169,10 @@ describe.each([
   it.each([false, true])('treats a flat line as not against the trend, with the against-trend filter: %s', (againstTrend) => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     for (const price of [...Array(3).fill(110), 100, ...Array(9).fill(110), 100]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       controller.stepTrendLines(bars, state, 10, 10, againstTrend, false);
     }
 
@@ -198,10 +186,10 @@ describe.each([
   it('leaves completed lines fixed and reports their breakthrough only once', () => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     for (const price of [120, 100, 110, 108, 107, 105, 102]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       controller.stepTrendLines(bars, state, 5, 5, false, false);
     }
 
@@ -211,7 +199,7 @@ describe.each([
 
     expect(completedTrendLine).toBeDefined();
     const breakthroughPrice: number = completedTrendLine.function.getY(7);
-    bars.push(createBar(7, reflectPrice(99)));
+    bars.add(createBar(7 * 60_000, reflectPrice(99)));
     controller.stepTrendLines(bars, state, 5, 5, false, false);
 
     expect(state.confirmedTrendLines).toContain(completedTrendLine);
@@ -223,9 +211,9 @@ describe.each([
       setTickPrice(bars, reflectPrice(price));
       controller.stepTrendLines(bars, state, 5, 5, false, false);
       expect(controller.stepTrendLineBreakthroughs(bars, state, false)).not.toContain(completedTrendLine);
-      expect(bars[7].chart?.trendLineBreakthroughs).toContain(completedTrendLine);
-      expect(bars[7].chart?.trendLineBreakthroughs?.filter((line) => line === completedTrendLine)).toHaveLength(1);
-      expect(bars[1].chart?.trendLines).toContain(completedTrendLine);
+      expect(bars.trendLineBreakthroughs.get(7)).toContain(completedTrendLine);
+      expect(bars.trendLineBreakthroughs.get(7)?.filter((line) => line === completedTrendLine)).toHaveLength(1);
+      expect(bars.trendLines.get(1)).toContain(completedTrendLine);
       expect(completedTrendLine.function.getY(7)).toBe(breakthroughPrice);
     }
   });
@@ -233,12 +221,12 @@ describe.each([
   it('moves a pending line with the endpoint ticks and drops it once a buffer tick crosses it', () => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
     const matchesLine = (line: TrendLine): boolean => line.startIndex === 9 && line.endIndex === 49 && line.position === position;
     const step = (): void => controller.stepTrendLines(bars, state, 40, 40, false, true);
 
     for (const price of [...Array(9).fill(120), 100, ...Array(39).fill(110), 102]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       step();
     }
 
@@ -259,8 +247,8 @@ describe.each([
     }
 
     const ticks: number[] = [102, 99, 104, 95, 102].map(reflectPrice);
-    bars.at(-1)!.prices = { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! };
-    bars.push(createBar(bars.length, reflectPrice(104)));
+    bars.setPrices(bars.index, { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! });
+    bars.add(createBar(bars.count * 60_000, reflectPrice(104)));
     step();
 
     const pendingTrendLine: TrendLine = state.pendingTrendLines!.find(matchesLine)!;
@@ -283,12 +271,12 @@ describe.each([
   it('confirms a zero-length-buffer line on the live endpoint and does not revive a broken line', () => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
     const matchesLine = (line: TrendLine): boolean => line.startIndex === 1 && line.endIndex === 3 && line.position === position;
     const step = (): void => controller.stepTrendLines(bars, state, 2, 2, false, true);
 
     for (const price of [120, 100, 110, 102]) {
-      bars.push(createBar(bars.length, reflectPrice(price)));
+      bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
       step();
     }
 
@@ -302,10 +290,10 @@ describe.each([
     const confirmedTrendLine: TrendLine = state.confirmedTrendLines!.find(matchesLine)!;
     expect(state.confirmedTrendLines!.filter(matchesLine)).toEqual([confirmedTrendLine]);
     expect(confirmedTrendLine.function.getY(3)).toBeCloseTo(reflectPrice(101));
-    expect(bars[1].chart?.trendLines?.filter(matchesLine)).toEqual([confirmedTrendLine]);
+    expect(bars.trendLines.get(1)?.filter(matchesLine)).toEqual([confirmedTrendLine]);
     expect(state.pendingTrendLines).toEqual([]);
 
-    bars.push(createBar(bars.length, reflectPrice(99)));
+    bars.add(createBar(bars.count * 60_000, reflectPrice(99)));
     step();
     expect(controller.stepTrendLineBreakthroughs(bars, state, true)).toContain(confirmedTrendLine);
 
@@ -315,8 +303,8 @@ describe.each([
       expect(controller.stepTrendLineBreakthroughs(bars, state, true)).toEqual([]);
       expect(state.confirmedTrendLines!.filter(matchesLine)).toEqual([]);
       expect(state.pendingTrendLines).toEqual([]);
-      expect(bars[1].chart?.trendLines?.filter(matchesLine)).toEqual([confirmedTrendLine]);
-      expect(bars[4].chart?.trendLineBreakthroughs?.filter(matchesLine)).toEqual([confirmedTrendLine]);
+      expect(bars.trendLines.get(1)?.filter(matchesLine)).toEqual([confirmedTrendLine]);
+      expect(bars.trendLineBreakthroughs.get(4)?.filter(matchesLine)).toEqual([confirmedTrendLine]);
     }
   });
 
@@ -325,7 +313,7 @@ describe.each([
     (lateCrossing) => {
       const controller = new TrendLineController();
       const state: TrendLineStepState = {};
-      const bars: Bar[] = [];
+      const bars: Bars = createBars();
 
       const step = (): TrendLine[] => {
         controller.stepTrendLines(bars, state, 40, 200, true, true);
@@ -333,7 +321,7 @@ describe.each([
       };
 
       for (const price of [...Array(9).fill(120), 100, ...Array(39).fill(110), 102, 104]) {
-        bars.push(createBar(bars.length, reflectPrice(price)));
+        bars.add(createBar(bars.count * 60_000, reflectPrice(price)));
         step();
       }
 
@@ -344,11 +332,11 @@ describe.each([
       expect(pendingTrendLine).toBeDefined();
 
       for (let i = 0; i < 7; i++) {
-        bars.push(createBar(bars.length, reflectPrice(104)));
+        bars.add(createBar(bars.count * 60_000, reflectPrice(104)));
         expect(step()).not.toContain(pendingTrendLine);
         expect(state.pendingTrendLines).toContain(pendingTrendLine);
         expect(state.confirmedTrendLines).not.toContain(pendingTrendLine);
-        expect(bars[9].chart?.trendLines ?? []).not.toContain(pendingTrendLine);
+        expect(bars.trendLines.get(9) ?? []).not.toContain(pendingTrendLine);
       }
 
       const ticks: number[] = (lateCrossing ? [104, 99, 104] : [104, 105, 104]).map(reflectPrice);
@@ -361,18 +349,18 @@ describe.each([
         expect(step()).not.toContain(pendingTrendLine);
         expect(state.pendingTrendLines!.includes(pendingTrendLine)).toBe(!crossed);
         expect(state.confirmedTrendLines).not.toContain(pendingTrendLine);
-        expect(bars[9].chart?.trendLines ?? []).not.toContain(pendingTrendLine);
+        expect(bars.trendLines.get(9) ?? []).not.toContain(pendingTrendLine);
       }
 
-      bars.at(-1)!.prices = { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! };
-      bars.push(createBar(bars.length, reflectPrice(99)));
+      bars.setPrices(bars.index, { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! });
+      bars.add(createBar(bars.count * 60_000, reflectPrice(99)));
       const breakthroughs: TrendLine[] = step();
       expect(breakthroughs.includes(pendingTrendLine)).toBe(!lateCrossing);
       expect(pendingTrendLine.breakThroughIndex).toBe(lateCrossing ? undefined : 58);
-      expect(bars[9].chart?.trendLines?.includes(pendingTrendLine) ?? false).toBe(!lateCrossing);
+      expect(bars.trendLines.get(9)?.includes(pendingTrendLine) ?? false).toBe(!lateCrossing);
       expect(state.pendingTrendLines).not.toContain(pendingTrendLine);
       expect(step()).not.toContain(pendingTrendLine);
-      expect(bars[58].chart?.trendLineBreakthroughs?.filter((line) => line === pendingTrendLine) ?? []).toHaveLength(lateCrossing ? 0 : 1);
+      expect(bars.trendLineBreakthroughs.get(58)?.filter((line) => line === pendingTrendLine) ?? []).toHaveLength(lateCrossing ? 0 : 1);
     },
   );
 });

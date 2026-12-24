@@ -1,4 +1,4 @@
-import { BacktestSignal, Bar, isExitSignal, opensPosition, StrategyParamRanges, StrategyParams } from '@shared';
+import { BacktestSignal, Bars, isExitSignal, opensPosition, StrategyParamRanges, StrategyParams } from '@shared';
 import { AutoParamsBenchmark, AutoParamsTickerMetrics } from '@interfaces';
 import Base from '../../base';
 import { calcSharpe } from '@utils';
@@ -6,20 +6,19 @@ import { calcSharpe } from '@utils';
 export default class AutoParams extends Base {
   private readonly FLOATING_POINT_TOLERANCE = 1e-9;
 
-  public static calcTickerMetrics(bars: Bar[]): AutoParamsTickerMetrics {
+  public static calcTickerMetrics(bars: Bars): AutoParamsTickerMetrics {
     const profitChanges: number[] = [];
     let previousProfit = 0;
     let signalCount = 0;
 
-    for (const bar of bars) {
-      const profit = bar.backtest.profitWithCosts ?? 0;
+    for (let i = 0; i < bars.count; i++) {
+      const profit = bars.profitsWithCosts.at(i);
       if (profit !== previousProfit) profitChanges.push(profit - previousProfit);
       previousProfit = profit;
-      signalCount += bar.backtest.signals.filter((s: BacktestSignal) => isExitSignal(s.signal) || opensPosition(s)).length;
+      signalCount += bars.getSignals(i).filter((s: BacktestSignal) => isExitSignal(s.signal) || opensPosition(s)).length;
     }
 
-    const rawProfit = bars.at(-1)?.backtest.profitWithCosts ?? 0;
-    const sqrtProfit = Math.sign(rawProfit) * Math.sqrt(Math.abs(rawProfit));
+    const sqrtProfit = Math.sign(previousProfit) * Math.sqrt(Math.abs(previousProfit));
     const sharpe: number = calcSharpe(profitChanges);
     return { sqrtProfit, sharpe, signalCount };
   }

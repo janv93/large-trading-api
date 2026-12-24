@@ -1,20 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, LinearFunction, Slope, Timeframe, TrendLine, TrendLinePosition } from '@shared';
+import { Bars, LinearFunction, Slope, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLineStepState } from '@interfaces';
 import RsiDivergenceController from '../../../src/patterns/trend-line/rsi-divergence';
-
-function createBar(openTime: number, price: number): Bar {
-  return {
-    symbol: 'BTCUSDT',
-    exchange: Exchange.Binance,
-    timeframe: Timeframe._1Minute,
-    times: { open: openTime },
-    prices: { open: price, high: price, low: price, close: price },
-    volume: 100,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
-}
+import { createBar, createBars } from '../../bar-helpers';
 
 function createTrendLine(startIndex: number, endIndex: number): TrendLine {
   return {
@@ -31,51 +19,51 @@ describe('stepRsiDivergence', () => {
   const controller = new RsiDivergenceController();
 
   it('keeps unsuccessful lines throughout the current bar and removes them on the next bar', () => {
-    const bars: Bar[] = Array.from({ length: 6 }, (_, i) => createBar(i * 60_000, 100));
+    const bars: Bars = createBars(Array.from({ length: 6 }, (_, i) => createBar(i * 60_000, 100)));
     const firstLine: TrendLine = createTrendLine(0, 5);
     const secondLine: TrendLine = createTrendLine(1, 5);
-    bars[0].chart = { trendLines: [firstLine] };
-    bars[1].chart = { trendLines: [secondLine] };
+    bars.trendLines.set(0, [firstLine]);
+    bars.trendLines.set(1, [secondLine]);
     const state: TrendLineStepState = { confirmedTrendLines: [firstLine, secondLine] };
 
     for (let i = 0; i < 3; i++) {
       expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();
       expect(state.confirmedTrendLines).toEqual([firstLine, secondLine]);
-      expect(bars[0].chart?.trendLines).toEqual([firstLine]);
-      expect(bars[1].chart?.trendLines).toEqual([secondLine]);
+      expect(bars.trendLines.get(0)).toEqual([firstLine]);
+      expect(bars.trendLines.get(1)).toEqual([secondLine]);
     }
 
-    bars.push(createBar(360_000, 100));
+    bars.add(createBar(360_000, 100));
     const currentLine: TrendLine = createTrendLine(0, 6);
     state.confirmedTrendLines!.push(currentLine);
-    bars[0].chart.trendLines!.push(currentLine);
+    bars.trendLines.get(0)!.push(currentLine);
 
     for (let i = 0; i < 2; i++) {
       expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();
       expect(state.confirmedTrendLines).toEqual([currentLine]);
-      expect(bars[0].chart?.trendLines).toEqual([currentLine]);
-      expect(bars[1].chart?.trendLines).toEqual([]);
+      expect(bars.trendLines.get(0)).toEqual([currentLine]);
+      expect(bars.trendLines.get(1)).toEqual([]);
     }
   });
 
   it('removes only unsuccessful lines when the previous bar also has a recorded divergence', () => {
-    const bars: Bar[] = Array.from({ length: 6 }, (_, i) => createBar(i * 60_000, 100));
+    const bars: Bars = createBars(Array.from({ length: 6 }, (_, i) => createBar(i * 60_000, 100)));
     const acceptedLine: TrendLine = createTrendLine(0, 5);
     const rejectedLine: TrendLine = createTrendLine(1, 5);
-    bars[0].chart = { trendLines: [acceptedLine] };
-    bars[1].chart = { trendLines: [rejectedLine] };
-    bars[5].indicators = { rsiDivergence: { regular: 1, originTrendLines: [acceptedLine] } };
+    bars.trendLines.set(0, [acceptedLine]);
+    bars.trendLines.set(1, [rejectedLine]);
+    bars.rsiDivergences.set(5, { regular: 1, originTrendLines: [acceptedLine] });
     const state: TrendLineStepState = { confirmedTrendLines: [acceptedLine, rejectedLine] };
 
     expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();
     expect(state.confirmedTrendLines).toEqual([acceptedLine, rejectedLine]);
 
-    bars.push(createBar(360_000, 100));
+    bars.add(createBar(360_000, 100));
     expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();
     expect(state.confirmedTrendLines).toEqual([acceptedLine]);
-    expect(bars[0].chart?.trendLines).toEqual([acceptedLine]);
-    expect(bars[1].chart?.trendLines).toEqual([]);
-    expect(bars[5].indicators?.rsiDivergence).toEqual({ regular: 1, originTrendLines: [acceptedLine] });
+    expect(bars.trendLines.get(0)).toEqual([acceptedLine]);
+    expect(bars.trendLines.get(1)).toEqual([]);
+    expect(bars.rsiDivergences.get(5)).toEqual({ regular: 1, originTrendLines: [acceptedLine] });
   });
 
   it('does not reprocess a retained origin trend line', () => {
@@ -88,20 +76,15 @@ describe('stepRsiDivergence', () => {
       position: TrendLinePosition.Below,
     };
 
-    const bars: Bar[] = [createBar(0, 10), createBar(60_000, 11)];
-    bars[0].chart = { trendLines: [originTrendLine] };
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11)]);
+    bars.trendLines.set(0, [originTrendLine]);
 
-    bars[1].indicators = {
-      rsiDivergence: {
-        regular: 1,
-        originTrendLines: [originTrendLine],
-      },
-    };
+    bars.rsiDivergences.set(1, { regular: 1, originTrendLines: [originTrendLine] });
 
     const state: TrendLineStepState = { confirmedTrendLines: [originTrendLine] };
 
     expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();
     expect(state.confirmedTrendLines?.[0]).toBe(originTrendLine);
-    expect(bars[0].chart?.trendLines?.[0]).toBe(originTrendLine);
+    expect(bars.trendLines.get(0)?.[0]).toBe(originTrendLine);
   });
 });

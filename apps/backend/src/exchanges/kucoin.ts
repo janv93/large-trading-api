@@ -52,11 +52,11 @@ class Kucoin extends FuturesExchange {
       const pageBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStartTime);
       bars.push(...pageBars);
       if (pageBars.length < 200) break;
-      nextStartTime = pageBars.at(-1)!.times.open + timeframeToMilliseconds(timeframe);
+      nextStartTime = pageBars.at(-1)!.openTime + timeframeToMilliseconds(timeframe);
     }
 
     if (!bars.length) return [];
-    bars.sort((a, b) => a.times.open - b.times.open);
+    bars.sort((a, b) => a.openTime - b.openTime);
     this.logReceivedBars(symbol, bars);
     return bars;
   }
@@ -86,18 +86,13 @@ class Kucoin extends FuturesExchange {
 
     const requestTime: number = clock.now();
     const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(URL, { params: queryParams }));
-    return this.cutOngoingBar(this.mapBars(symbol, timeframe, this.getCheckedData(response)), requestTime);
+    return this.cutOngoingBar(this.mapBars(this.getCheckedData(response)), timeframe, requestTime);
   }
 
-  private mapBars(symbol: string, timeframe: Timeframe, klines: any[]): Bar[] {
+  private mapBars(klines: any[]): Bar[] {
     return klines.map((kline: any) => {
       return {
-        symbol,
-        exchange: this.exchange,
-        timeframe,
-        times: {
-          open: kline[0],
-        },
+        openTime: kline[0],
         prices: {
           open: Number(kline[1]),
           high: Number(kline[2]),
@@ -106,7 +101,6 @@ class Kucoin extends FuturesExchange {
         },
         volume: Number(kline[5]),
         fundingRate: 0,
-        backtest: { signals: [] },
       };
     });
   }

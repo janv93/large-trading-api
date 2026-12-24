@@ -1,11 +1,11 @@
-import { Bar } from '@shared';
+import { Bars } from '@shared';
 import { PriceFormatCustom } from 'lightweight-charts';
 
 const MINIMUM_PRICE_DECIMALS: number = 2;
 const MINIMUM_SIGNIFICANT_DIGITS: number = 4;
 
-export function getPriceDecimals(bars: Bar[]): number {
-  const lowestPrice: number = bars.reduce((lowestLow: number, bar: Bar) => Math.min(lowestLow, bar.prices.low), Infinity);
+export function getPriceDecimals(bars: Bars): number {
+  const lowestPrice: number = bars.lowPrices.getValues().reduce((lowestLow: number, low: number) => Math.min(lowestLow, low), Infinity);
   const orderOfMagnitude: number = Math.floor(Math.log10(lowestPrice));
   return Math.max(MINIMUM_PRICE_DECIMALS, MINIMUM_SIGNIFICANT_DIGITS - 1 - orderOfMagnitude);
 }

@@ -42,11 +42,11 @@ class Binance extends FuturesExchange {
       const pageBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStartTime);
       bars.push(...pageBars);
       if (pageBars.length < this.BARS_PER_REQUEST) break;
-      nextStartTime = pageBars.at(-1)!.times.open + 1;
+      nextStartTime = pageBars.at(-1)!.openTime + 1;
     }
 
     if (!bars.length) return [];
-    bars.sort((a, b) => a.times.open - b.times.open);
+    bars.sort((a, b) => a.openTime - b.openTime);
     this.logReceivedBars(symbol, bars);
     return bars;
   }
@@ -96,7 +96,7 @@ class Binance extends FuturesExchange {
     const rateLimiter: RateLimiter = await this.getRateLimiter();
     const requestTime: number = clock.now();
     const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(URL, { params: queryParams }));
-    return this.cutOngoingBar(this.mapBars(symbol, timeframe, response.data), requestTime);
+    return this.cutOngoingBar(this.mapBars(response.data), timeframe, requestTime);
   }
 
   private async fetchPairs(): Promise<string[]> {
@@ -114,15 +114,10 @@ class Binance extends FuturesExchange {
       .sort();
   }
 
-  private mapBars(symbol: string, timeframe: Timeframe, klines: any[]): Bar[] {
+  private mapBars(klines: any[]): Bar[] {
     return klines.map((kline: any) => {
       return {
-        symbol,
-        exchange: this.exchange,
-        timeframe,
-        times: {
-          open: kline[0],
-        },
+        openTime: kline[0],
         prices: {
           open: Number(kline[1]),
           high: Number(kline[2]),
@@ -130,9 +125,8 @@ class Binance extends FuturesExchange {
           close: Number(kline[4]),
         },
         volume: Number(kline[5]),
-        numberOfTrades: kline[8],
+        tradeCount: kline[8],
         fundingRate: 0,
-        backtest: { signals: [] },
       };
     });
   }

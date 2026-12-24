@@ -1,4 +1,4 @@
-﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bars, Indicator, NumberColumn, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import { BollingerBand } from '@interfaces';
 import { createSignal } from '@utils';
 import Strategy from '../strategy';
@@ -8,21 +8,23 @@ export default class Bb extends Strategy {
   public readonly defaultParams: StrategyParams = { period: 21 };
   public readonly defaultAutoParamsRanges: StrategyParamRanges = { period: { min: 10, max: 30, step: 5 } };
 
-  public stepSetSignals(bars: Bar[], _state: any, params: StrategyParams): void {
+  public stepSetSignals(bars: Bars, _state: any, params: StrategyParams): void {
     stepBb(bars, params.period);
 
-    const bar: Bar = bars[bars.length - 1];
-    if (!bar.indicators?.bb) return;
+    const i: number = bars.index;
+    const lowerBands: NumberColumn = bars.getIndicator(Indicator.LowerBollingerBand);
+    const upperBands: NumberColumn = bars.getIndicator(Indicator.UpperBollingerBand);
+    if (!lowerBands.has(i)) return;
 
-    const { bb } = bar.indicators;
+    const lowerBand: number = lowerBands.at(i);
+    const upperBand: number = upperBands.at(i);
     const THRESHOLD = 0.003;
     const TAKE_PROFIT = THRESHOLD * 4;
     const STOP_LOSS = THRESHOLD * 1;
-    const signals: BacktestSignal[] = bar.backtest.signals;
-    const closePrice: number = bar.prices.close;
+    const closePrice: number = bars.closePrices.at(i);
 
-    if (closePrice < bb.lower - bb.lower * THRESHOLD) {
-      signals.push(
+    if (closePrice < lowerBand - lowerBand * THRESHOLD) {
+      bars.addSignal(
         createSignal({
           uniqueIdentifier: { period: params.period, band: BollingerBand.Lower },
           signal: Signal.Buy,
@@ -31,8 +33,8 @@ export default class Bb extends Strategy {
           positionExitTrigger: { tpSl: { takeProfit: TAKE_PROFIT, stopLoss: STOP_LOSS } },
         }),
       );
-    } else if (closePrice > bb.upper + bb.upper * THRESHOLD) {
-      signals.push(
+    } else if (closePrice > upperBand + upperBand * THRESHOLD) {
+      bars.addSignal(
         createSignal({
           uniqueIdentifier: { period: params.period, band: BollingerBand.Upper },
           signal: Signal.Sell,

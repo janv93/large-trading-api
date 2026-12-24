@@ -1,27 +1,26 @@
-import { Bar } from '@shared';
+import { Bars, Indicator, NumberColumn } from '@shared';
 import { calcWilderAverage } from './wilder-average';
 
-export function stepAtr(bars: Bar[], period: number): void {
-  const completedIndex: number = bars.length - 2;
+export function stepAtr(bars: Bars, period: number): void {
+  const completedIndex: number = bars.index - 1;
   if (completedIndex < period) return;
 
-  const previousAtr: number | undefined = bars[completedIndex - 1].indicators?.atr;
+  const atrs: NumberColumn = bars.getIndicator(Indicator.Atr);
   let atr: number = 0;
 
-  if (previousAtr === undefined) {
+  if (atrs.has(completedIndex - 1)) {
+    atr = calcWilderAverage(atrs.at(completedIndex - 1), calcTrueRange(bars, completedIndex), period);
+  } else {
     for (let i = 1; i <= period; i++) atr += calcTrueRange(bars, i);
     atr /= period;
-  } else {
-    atr = calcWilderAverage(previousAtr, calcTrueRange(bars, completedIndex), period);
   }
 
-  const completedBar: Bar = bars[completedIndex];
-  completedBar.indicators = { ...completedBar.indicators, atr };
+  atrs.set(completedIndex, atr);
 }
 
-export function calcTrueRange(bars: Bar[], index: number): number {
-  const high: number = bars[index].prices.high;
-  const low: number = bars[index].prices.low;
-  const previousClose: number = bars[index - 1].prices.close;
+export function calcTrueRange(bars: Bars, index: number): number {
+  const high: number = bars.highPrices.at(index);
+  const low: number = bars.lowPrices.at(index);
+  const previousClose: number = bars.closePrices.at(index - 1);
   return Math.max(high - low, Math.abs(high - previousClose), Math.abs(low - previousClose));
 }

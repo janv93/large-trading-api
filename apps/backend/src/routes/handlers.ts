@@ -1,4 +1,4 @@
-import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, Timeframe } from '@shared';
+import { AlpacaFeed, Bars, Exchange, ExchangeSymbol, FrameType, Timeframe } from '@shared';
 import { Request, RequestHandler, Response } from 'express';
 import BacktestPool from '../backtesting/backtest-pool/backtest-pool';
 import Live from '../backtesting/live/live';
@@ -11,7 +11,8 @@ import binance from '../exchanges/binance';
 import kucoin from '../exchanges/kucoin';
 import StrategyRegistry from './strategy-registry';
 import { getAutoSymbols } from './auto-symbols';
-import { clock, formatDuration } from '@utils';
+import { FRAMES_CONTENT_TYPE } from '@constants';
+import { clock, formatDuration, writeFrame } from '@utils';
 
 export default class Handlers extends Base {
   private activeRun?: Run;
@@ -61,17 +62,17 @@ export default class Handlers extends Base {
   }
 
   private async startRun(req: Request, res: Response, isLive: boolean): Promise<void> {
+    res.setHeader('Content-Type', FRAMES_CONTENT_TYPE);
     if (this.activeRun) throw new Error('Another run is still active');
 
     this.activeRun = new Run(isLive, res.locals.abortController);
 
     // Keep the connection alive during long processing to prevent idle timeouts (~60s in Chrome/OS)
-    const heartbeat: NodeJS.Timeout = setInterval(() => res.write('\n'), 20_000);
+    const heartbeat: NodeJS.Timeout = setInterval(() => writeFrame(res, FrameType.Heartbeat), 20_000);
 
     try {
       res.setHeader('X-Run-Id', this.activeRun.id);
       res.setHeader('Access-Control-Expose-Headers', 'X-Run-Id');
-      res.setHeader('Content-Type', 'application/x-ndjson');
       res.setHeader('Transfer-Encoding', 'chunked');
       req.headers['accept-encoding'] = 'identity'; // disable gzip for this streaming response
       res.flushHeaders();
@@ -82,7 +83,7 @@ export default class Handlers extends Base {
       if (usesAlpaca) this.requireAlpacaCredentials();
 
       const startTime: number = clock.now();
-      const tickers: Bar[][] = await this.loadTickers(req, this.activeRun);
+      const tickers: Bars[] = await this.loadTickers(req, this.activeRun);
 
       if (isLive) {
         const live = new Live(this.activeRun);
@@ -103,13 +104,13 @@ export default class Handlers extends Base {
     res.end();
   }
 
-  private async loadTickers(req: Request, run: Run): Promise<Bar[][]> {
+  private async loadTickers(req: Request, run: Run): Promise<Bars[]> {
     const { autoSymbols, symbols, rank, timeframe, times } = req.body;
     const exchangeSymbols: ExchangeSymbol[] = autoSymbols ? await getAutoSymbols(run, rank) : symbols;
     run.signal.throwIfAborted();
 
     const newestBarCount: number = 1000 * Number(times); // get last times * 1000 timeframes
-    const tickerLoads: Promise<Bar[]>[] = [];
+    const tickerLoads: Promise<Bars>[] = [];
 
     for (const exchangeSymbol of exchangeSymbols) {
       tickerLoads.push(this.loadTicker(exchangeSymbol, timeframe, newestBarCount, run.isLive));
@@ -118,11 +119,11 @@ export default class Handlers extends Base {
     return run.waitForAll(tickerLoads);
   }
 
-  private async loadTicker(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, newestBarCount: number, isLive: boolean): Promise<Bar[]> {
+  private async loadTicker(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, newestBarCount: number, isLive: boolean): Promise<Bars> {
     const { exchange, symbol } = exchangeSymbol;
     const feed: AlpacaFeed | undefined = isLive && exchange === Exchange.Alpaca ? AlpacaFeed.Iex : exchangeSymbol.feed;
     const description: string = `${exchange} ${symbol}`;
-    let bars: Bar[];
+    let bars: Bars;
 
     try {
       bars = await barHistory.getBars({ exchange, symbol, feed }, timeframe, newestBarCount, isLive);
@@ -131,7 +132,7 @@ export default class Handlers extends Base {
       throw new Error(`${description}: ${this.getErrorMessage(err)}`, { cause: err });
     }
 
-    if (!bars.length) throw new Error(`${description}: no bars`);
+    if (!bars.count) throw new Error(`${description}: no bars`);
     return bars;
   }
 

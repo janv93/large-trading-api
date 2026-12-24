@@ -50,6 +50,7 @@ Add or use existing strategies in `apps/backend/src/strategies`. See `example.ts
 - Breaking changes on June 14 2026: Bars now store with exchange as "bar" instead of "kline". Drop your database and re-init it if you had it before this date.
 - Breaking changes on August 2 2026: Everything is now stepified, a backtest only calculates 1 step at a time and only has access to past bars. This prevents lookahead and increases performance. Also enables eventual live trading/screener.
 - Breaking changes on December 16 2026: Introduced live mode, funding rate and various other improvements. You can keep your mongo data from before. Live mode shares the code with backtests in order to be aligned and not having to write separate logic for trading.
+- Breaking changes on December 24 2026: All bars of a ticker are now one `Bars` object with one list per property instead of one object per bar, which makes backtests faster. Custom strategies need to be adjusted, e.g. `bars.closePrices.at(bars.index)` instead of `bars.at(-1).prices.close`. You can keep your mongo data from before, it is converted on the first start.
 
 ## Questions
 

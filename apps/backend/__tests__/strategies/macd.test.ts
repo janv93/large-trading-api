@@ -1,19 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bar, Exchange, Signal, Timeframe } from '@shared';
+import { Bars, Signal } from '@shared';
 import Macd from '../../src/strategies/macd';
-
-function createBar(openTime: number, price: number): Bar {
-  return {
-    symbol: 'BTCUSDT',
-    exchange: Exchange.Binance,
-    timeframe: Timeframe._1Minute,
-    times: { open: openTime },
-    prices: { open: price, high: price, low: price, close: price },
-    volume: 0,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
-}
+import { createBar, createBars, createPrices } from '../bar-helpers';
 
 describe('MACD strategy', () => {
   it.each([
@@ -27,20 +15,20 @@ describe('MACD strategy', () => {
       const strategy = new Macd();
       const state = { positionActive, positionActiveType };
       const PARAMS = { fast: 1, slow: 2, signal: 2 };
-      const bars: Bar[] = [];
+      const bars: Bars = createBars();
 
       prices.forEach((price, index) => {
-        bars.push(createBar(index * 60_000, price));
+        bars.add(createBar(index * 60_000, price));
         strategy.stepSetSignals(bars, state, PARAMS);
-        expect(bars.at(-1)!.backtest.signals).toEqual([]);
+        expect(bars.getSignals(bars.index)).toEqual([]);
       });
 
-      bars.push(createBar(240_000, ticks[0]));
+      bars.add(createBar(240_000, ticks[0]));
 
       for (const price of ticks) {
-        bars.at(-1)!.prices = { open: price, high: price, low: price, close: price };
+        bars.setPrices(bars.index, createPrices(price));
         strategy.stepSetSignals(bars, state, PARAMS);
-        expect(bars.at(-1)!.backtest.signals).toEqual([]);
+        expect(bars.getSignals(bars.index)).toEqual([]);
         expect(state.positionActive).toBe(positionActive);
         expect(state.positionActiveType).toBe(positionActiveType);
       }
@@ -51,27 +39,27 @@ describe('MACD strategy', () => {
     const strategy = new Macd();
     const state = {};
     const PARAMS = { fast: 1, slow: 2, signal: 2 };
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
 
     [100, 100].forEach((price, index) => {
-      bars.push(createBar(index * 60_000, price));
+      bars.add(createBar(index * 60_000, price));
       strategy.stepSetSignals(bars, state, PARAMS);
     });
 
-    bars.push(createBar(120_000, 102));
+    bars.add(createBar(120_000, 102));
 
     for (const price of [102, 104, 103]) {
-      bars.at(-1)!.prices = { open: price, high: price, low: price, close: price };
+      bars.setPrices(bars.index, createPrices(price));
       strategy.stepSetSignals(bars, state, PARAMS);
-      expect(bars.at(-1)!.backtest.signals).toEqual([]);
+      expect(bars.getSignals(bars.index)).toEqual([]);
     }
 
-    bars.push(createBar(180_000, 106));
+    bars.add(createBar(180_000, 106));
 
     for (const price of [106, 109, 108]) {
-      bars.at(-1)!.prices = { open: price, high: price, low: price, close: price };
+      bars.setPrices(bars.index, createPrices(price));
       strategy.stepSetSignals(bars, state, PARAMS);
-      expect(bars.at(-1)!.backtest.signals).toEqual([]);
+      expect(bars.getSignals(bars.index)).toEqual([]);
     }
   });
 
@@ -79,7 +67,7 @@ describe('MACD strategy', () => {
     const strategy = new Macd();
     const state: any = {};
     const PARAMS = { fast: 1, slow: 2, signal: 2 };
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
     const PRICES: number[] = [100, 100, 100, 103, 109, 115, 100, 98, 90, 84, 100, 105];
     const firstEntry: Signal = direction === 1 ? Signal.Sell : Signal.Buy;
     const secondEntry: Signal = direction === 1 ? Signal.Buy : Signal.Sell;
@@ -101,11 +89,11 @@ describe('MACD strategy', () => {
     PRICES.forEach((price, index) => {
       const closePrice: number = 100 + (price - 100) * direction;
       state.barDone = false;
-      bars.push(createBar(index * 60_000, closePrice));
+      bars.add(createBar(index * 60_000, closePrice));
       strategy.stepSetSignals(bars, state, PARAMS);
 
-      expect(bars.at(-1)!.backtest.signals.map((s) => s.signal)).toEqual(expected[index]);
-      expect(bars.at(-1)!.backtest.signals.every((s) => s.price === closePrice)).toBe(true);
+      expect(bars.getSignals(bars.index).map((s) => s.signal)).toEqual(expected[index]);
+      expect(bars.getSignals(bars.index).every((s) => s.price === closePrice)).toBe(true);
       expect(state.barDone).toBe(expected[index].length > 0);
 
       if (index === 5) {
@@ -128,13 +116,13 @@ describe('MACD strategy', () => {
     const strategy = new Macd();
     const state: any = {};
     const PARAMS = { fast: 1, slow: 2, signal: 2 };
-    const bars: Bar[] = [];
+    const bars: Bars = createBars();
     const PRICES: number[] = [100, 100, 100, 103, 109, 115, 100, 98, 90, 84, 100, 105];
 
     PRICES.forEach((price, index) => {
-      bars.push(createBar(index * 60_000, 100 + (price - 100) * 0.001));
+      bars.add(createBar(index * 60_000, 100 + (price - 100) * 0.001));
       strategy.stepSetSignals(bars, state, PARAMS);
-      expect(bars.at(-1)!.backtest.signals).toEqual([]);
+      expect(bars.getSignals(bars.index)).toEqual([]);
     });
 
     expect(state.positionActive).toBeUndefined();

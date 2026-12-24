@@ -1,5 +1,5 @@
-import { Bar } from '@shared';
+import { Bars } from '@shared';
 
-export function getBarProfit(bar: Bar, includeCosts: boolean): number {
-  return (includeCosts ? bar.backtest.profitWithCosts : bar.backtest.profitWithoutCosts) ?? 0;
+export function getBarProfit(bars: Bars, i: number, includeCosts: boolean): number {
+  return (includeCosts ? bars.profitsWithCosts : bars.profitsWithoutCosts).at(i);
 }

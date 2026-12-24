@@ -1,10 +1,10 @@
-import { Bar, Timeframe } from '@shared';
+import { Bars, Timeframe } from '@shared';
 import { TickMarkType, UTCTimestamp } from 'lightweight-charts';
 
 const MONTH_NAMES: string[] = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function getBarTime(bar: Bar): UTCTimestamp {
-  return (bar.times.open / 1000) as UTCTimestamp;
+export function getBarTime(bars: Bars, i: number): UTCTimestamp {
+  return (bars.openTimes.at(i) / 1000) as UTCTimestamp;
 }
 
 export function formatBarTime(time: UTCTimestamp, timeframe: Timeframe): string {

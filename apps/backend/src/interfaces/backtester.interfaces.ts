@@ -1,22 +1,8 @@
-import { SignalReference } from '@shared';
+import Positions from '../backtesting/backtester/positions';
 
 export interface BacktesterState {
-  positions?: BacktesterPosition[];
+  positions?: Positions;
   profitWithCosts?: number;
   profitWithoutCosts?: number;
   barIndex?: number;
-}
-
-export interface BacktesterPosition {
-  exited: boolean;
-  entrySize: number; // size at entry, does not change - positive means long, negative short
-  price: number;
-  entryPrice: number;
-  highestPrice?: number; // optional because we can't evaluate intra bar if the high was reached after the entryPrice
-  lowestPrice?: number; // as above
-  liquidationPrice: number;
-  takeProfitPrice?: number;
-  stopLossPrice?: number;
-  entrySignalReference: SignalReference;
-  exitSignalReference?: SignalReference;
 }

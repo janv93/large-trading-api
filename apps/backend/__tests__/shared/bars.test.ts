@@ -1,0 +1,123 @@
+import { describe, expect, it } from '@jest/globals';
+import { Bars, Indicator, Signal } from '@shared';
+import { createBar, createBars, createPrices, getOpenTimes, getRows, getValue } from '../bar-helpers';
+
+describe('bars', () => {
+  it('goes through all bars from the first to the last one', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    const visitedPrices: number[] = [];
+    bars.restart();
+    while (bars.next()) visitedPrices.push(bars.closePrices.at(bars.index));
+
+    expect(visitedPrices).toEqual([10, 11, 12]);
+    expect(bars.next()).toBe(false);
+    expect(bars.index).toBe(2);
+  });
+
+  it('does not allow reading a value of a later bar', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    bars.signals.set(2, [{ signal: Signal.Buy, price: 12, size: 1 }]);
+    bars.restart();
+    expect(() => bars.closePrices.at(0)).toThrow(new RangeError('closePrices cannot be read for bar 0 at bar -1'));
+    bars.next();
+    bars.next();
+
+    expect(bars.closePrices.at(1)).toBe(11);
+    expect(bars.closePrices.has(2)).toBe(false);
+    expect(() => bars.closePrices.at(2)).toThrow(new RangeError('closePrices cannot be read for bar 2 at bar 1'));
+    expect(() => bars.closePrices.slice(0, 3)).toThrow(new RangeError('closePrices cannot be read for bar 2 at bar 1'));
+    expect(() => bars.getPrices(2)).toThrow(RangeError);
+    expect(() => bars.getBar(2)).toThrow(RangeError);
+    expect(() => bars.getSignals(2)).toThrow(new RangeError('signals cannot be read for bar 2 at bar 1'));
+  });
+
+  it('does not allow reading a missing value', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    const ema = bars.getIndicator(Indicator.Ema, 2);
+    expect(() => ema.at(1)).toThrow(new RangeError('EMA cannot be read for bar 1 at bar 2'));
+    ema.set(1, 0);
+
+    expect([ema.has(0), ema.has(1), ema.has(2)]).toEqual([false, true, false]);
+    expect(ema.at(1)).toBe(0);
+    expect(() => ema.slice(0, 2)).toThrow(new RangeError('EMA cannot be read for bar 0 at bar 2'));
+    expect(() => bars.closePrices.at(-1)).toThrow(new RangeError('closePrices cannot be read for bar -1 at bar 2'));
+  });
+
+  it('keeps the values of every period of an indicator separately', () => {
+    const bars: Bars = createBars([createBar(0, 10)]);
+    bars.getIndicator(Indicator.Ema, 5).set(0, 1);
+    bars.getIndicator(Indicator.Ema, 10).set(0, 2);
+    bars.getIndicator(Indicator.Sma, 5).set(0, 3);
+
+    expect(bars.getIndicator(Indicator.Ema, 5).at(0)).toBe(1);
+    expect(bars.getIndicator(Indicator.Ema, 10).at(0)).toBe(2);
+    expect(bars.getIndicator(Indicator.Sma, 5).at(0)).toBe(3);
+  });
+
+  it('keeps every bar while it grows and leaves out unknown trade counts', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ ...createBar(i * 60_000, i), tradeCount: i % 2 ? i : undefined }));
+    const bars: Bars = createBars(rows);
+
+    expect(getRows(bars)).toEqual(rows);
+    expect(bars.tradeCounts.has(0)).toBe(false);
+  });
+
+  it('adds signals to the current bar', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11)]);
+    const BUY = { signal: Signal.Buy, price: 10, size: 1 };
+    const SELL = { signal: Signal.Sell, price: 10, size: 2 };
+    bars.restart();
+    bars.next();
+    bars.addSignal(BUY);
+    bars.addSignal(SELL);
+    bars.next();
+
+    expect(bars.getSignals(0)).toEqual([BUY, SELL]);
+    expect(bars.getSignals(1)).toEqual([]);
+  });
+
+  it('returns the newest bars with everything that belongs to them', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    const BUY = { signal: Signal.Buy, price: 11, size: 1 };
+    bars.signals.set(1, [BUY]);
+    bars.getIndicator(Indicator.Ema, 2).set(2, 5);
+    const newestBars: Bars = bars.getNewestBars(2);
+
+    expect(getRows(newestBars)).toEqual(getRows(bars).slice(1));
+    expect(newestBars.getSignals(0)).toEqual([BUY]);
+    expect(newestBars.getIndices().map((i) => getValue(newestBars.getIndicator(Indicator.Ema, 2), i))).toEqual([undefined, 5]);
+    expect(bars.getNewestBars(3)).toBe(bars);
+  });
+
+  it('merges changed and new bars without changing the previous bars', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(180_000, 13)]);
+    const changedBars: Bars = createBars([createBar(60_000, 20), createBar(240_000, 30), createBar(300_000, 31)]);
+    changedBars.profitsWithCosts.set(0, 7);
+    const mergedBars: Bars = bars.merge(changedBars);
+
+    expect(getOpenTimes(mergedBars)).toEqual([0, 60_000, 180_000, 240_000, 300_000]);
+    expect(mergedBars.closePrices.slice(0, 5)).toEqual([10, 20, 13, 30, 31]);
+    expect(mergedBars.profitsWithCosts.at(1)).toBe(7);
+    expect(mergedBars.profitsWithCosts.has(0)).toBe(false);
+    expect(bars.closePrices.slice(0, 3)).toEqual([10, 11, 13]);
+  });
+
+  it('finds every bar that changed in any value', () => {
+    const previousBars: Bars = createBars([0, 1, 2, 3, 4].map((i) => createBar(i * 60_000, 10)));
+    const bars: Bars = previousBars.select(previousBars.getIndices());
+    expect(bars.getChangedIndices(previousBars)).toEqual([]);
+
+    bars.add(createBar(300_000, 10));
+    bars.signals.set(4, [{ signal: Signal.Buy, price: 10, size: 1 }]);
+    bars.setPrices(3, createPrices(11));
+    bars.getIndicator(Indicator.Rsi).set(1, 50);
+
+    expect(bars.getChangedIndices(previousBars)).toEqual([1, 3, 4, 5]);
+  });
+
+  it('finds no change in objects that are only copies', () => {
+    const createBarsWithSignal = (): Bars => createBars([{ ...createBar(0, 10), signals: [{ signal: Signal.Buy, price: 10, size: 1 }] }]);
+
+    expect(createBarsWithSignal().getChangedIndices(createBarsWithSignal())).toEqual([]);
+  });
+});

@@ -1,18 +1,11 @@
 import { beforeAll, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, Signal, Timeframe } from '@shared';
-import {
-  AutoParamsTickerMetrics,
-  BacktestPoolResultType,
-  BacktestPoolTask,
-  BacktestPoolTicker,
-  BacktestPoolWorkerMessage,
-} from '@interfaces';
+import { Bars, Signal, encodeBars } from '@shared';
+import { AutoParamsTickerMetrics, BacktestPoolResultType, BacktestPoolTask, BacktestPoolWorkerMessage } from '@interfaces';
 import AutoParams from '../../../src/backtesting/auto-params/auto-params';
-import { createSharedTicker } from '../../../src/backtesting/backtest-pool/shared-ticker';
+import { createBar, createBars } from '../../bar-helpers';
 
-const workerTickers: BacktestPoolTicker[] = [];
+const encodedTickers: Uint8Array[] = [];
 const workerMessages: BacktestPoolWorkerMessage[] = [];
-let backtestedBars: Bar[] = [];
 let runWorkerTask!: (task: BacktestPoolTask) => Promise<void>;
 
 const steadyWinner: number[] = createCurve(1, 0.01);
@@ -45,7 +38,7 @@ const losingCurves: Record<string, number[]> = {
   'steady loss $10': steadyLoser.map((x: number) => x * 10),
 };
 
-const combos: Record<string, Bar[][]> = {
+const combos: Record<string, Bars[]> = {
   '4 steady winners': [steadyWinner, steadyWinner, steadyWinner, steadyWinner].map((curve: number[]) => createTicker(curve)),
   '4 steady winners and 4 tickers without trades': [
     ...[steadyWinner, steadyWinner, steadyWinner, steadyWinner].map((curve: number[]) => createTicker(curve)),
@@ -84,7 +77,7 @@ describe('calcScore', () => {
     const strategyModulePath: string = require.resolve('../../../src/strategies/example');
 
     jest.doMock('worker_threads', () => ({
-      workerData: { tickers: workerTickers, strategyModulePath, commission: 0 },
+      workerData: { tickers: encodedTickers, strategyModulePath, commission: 0 },
       parentPort: {
         on: (_event: string, callback: typeof runWorkerTask) => {
           runWorkerTask = callback;
@@ -101,9 +94,7 @@ describe('calcScore', () => {
     jest.doMock('../../../src/backtesting/backtester/backtester', () => ({
       __esModule: true,
       default: jest.fn(() => ({
-        calcBacktestPerformanceForAllBars: async (bars: Bar[]) => {
-          bars.forEach((bar: Bar, i: number) => (bar.backtest = backtestedBars[i].backtest));
-        },
+        calcBacktestPerformanceForAllBars: () => undefined,
       })),
     }));
 
@@ -209,9 +200,9 @@ describe('calcScore', () => {
   });
 
   it('ignores entry signals with size 0 when weighting tickers', async () => {
-    const tickers: Bar[][] = [createTicker(steadyWinner), createTicker(breakEven, 0)];
+    const tickers: Bars[] = [createTicker(steadyWinner), createTicker(breakEven, 0)];
     const scoreWithoutZeroSizeEntry: number = await scoreTickers(tickers);
-    tickers[1][0].backtest.signals.push({ signal: Signal.Buy, price: 100, size: 0 });
+    tickers[1].signals.set(0, [{ signal: Signal.Buy, price: 100, size: 0 }]);
 
     expect(await scoreTickers(tickers)).toBe(scoreWithoutZeroSizeEntry);
   });
@@ -260,15 +251,14 @@ describe('calcScore', () => {
   });
 });
 
-async function scoreTickers(tickers: Bar[][]): Promise<number> {
+async function scoreTickers(tickers: Bars[]): Promise<number> {
   const tickerMetrics: AutoParamsTickerMetrics[] = [];
   for (const bars of tickers) tickerMetrics.push(await getTickerMetricsFromWorker(bars));
   return new AutoParams()['calcScore'](tickerMetrics);
 }
 
-async function getTickerMetricsFromWorker(bars: Bar[]): Promise<AutoParamsTickerMetrics> {
-  backtestedBars = bars;
-  workerTickers[0] = createSharedTicker(bars);
+async function getTickerMetricsFromWorker(bars: Bars): Promise<AutoParamsTickerMetrics> {
+  encodedTickers[0] = encodeBars(bars);
   await runWorkerTask({ tickerIndex: 0, params: {}, resultType: BacktestPoolResultType.Metrics });
   const message: BacktestPoolWorkerMessage = workerMessages.pop()!;
   if ('error' in message) throw message.error;
@@ -301,21 +291,15 @@ function createNoise(count: number): number[] {
   return values.map((x: number) => (x - average) / deviation);
 }
 
-function createTicker(profitChanges: number[], signalCount = 10): Bar[] {
+function createTicker(profitChanges: number[], signalCount = 10): Bars {
+  const bars: Bars = createBars(profitChanges.map((_, i) => createBar(i * 60_000, 100)));
   let profit = 0;
 
-  return profitChanges.map((profitChange: number, index: number) => {
+  profitChanges.forEach((profitChange: number, i: number) => {
     profit += profitChange;
-
-    return {
-      symbol: 'TEST',
-      exchange: Exchange.Binance,
-      timeframe: Timeframe._1Minute,
-      times: { open: index * 60_000 },
-      prices: { open: 100, high: 100, low: 100, close: 100 },
-      volume: 0,
-      fundingRate: 0,
-      backtest: { profitWithCosts: profit, signals: index < signalCount ? [{ signal: Signal.Buy, price: 100, size: 1 }] : [] },
-    };
+    bars.profitsWithCosts.set(i, profit);
+    if (i < signalCount) bars.signals.set(i, [{ signal: Signal.Buy, price: 100, size: 1 }]);
   });
+
+  return bars;
 }

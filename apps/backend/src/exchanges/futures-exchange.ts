@@ -1,4 +1,4 @@
-import { Bar, Timeframe } from '@shared';
+import { Bars, Timeframe } from '@shared';
 import { FundingPayment } from '@interfaces';
 import { MS_PER_HOUR } from '@constants';
 import database from '../data/database';
@@ -8,8 +8,8 @@ import { calcBarCloseTime } from '@utils';
 export default abstract class FuturesExchange extends BaseExchange {
   private fundingFetchedUntilTimes: Map<string, number> = new Map();
 
-  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
-    const bars: Bar[] = await this.fetchBarsFromStartUntilNow(symbol, startTime, timeframe);
+  public async getBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bars> {
+    const bars: Bars = await super.getBarsFromStartUntilNow(symbol, startTime, timeframe);
     await this.addFundingRates(bars, startTime);
     return bars;
   }
@@ -19,10 +19,10 @@ export default abstract class FuturesExchange extends BaseExchange {
     return fundingPayments.reduce((fundingRate: number, fundingPayment: FundingPayment) => fundingRate + fundingPayment.rate, 0);
   }
 
-  public async addFundingRates(bars: Bar[], startTime?: number): Promise<void> {
-    if (!bars.length) return;
-    const endTime: number = calcBarCloseTime(bars.at(-1)!.times.open, bars[0].timeframe, this.exchange) - 1;
-    this.assignFundingPayments(bars, await this.getFundingPayments(bars[0].symbol, startTime ?? bars[0].times.open, endTime));
+  public async addFundingRates(bars: Bars, startTime?: number): Promise<void> {
+    if (!bars.count) return;
+    const endTime: number = calcBarCloseTime(bars.openTimes.at(bars.count - 1), bars.timeframe, this.exchange) - 1;
+    this.assignFundingPayments(bars, await this.getFundingPayments(bars.symbol, startTime ?? bars.openTimes.at(0), endTime));
   }
 
   protected abstract fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]>;
@@ -41,11 +41,11 @@ export default abstract class FuturesExchange extends BaseExchange {
     return database.readFundingPayments(this.exchange, symbol, startTime, endTime);
   }
 
-  private assignFundingPayments(bars: Bar[], fundingPayments: FundingPayment[]): void {
+  private assignFundingPayments(bars: Bars, fundingPayments: FundingPayment[]): void {
     let paymentIndex = 0;
 
-    bars.forEach((bar: Bar) => {
-      const closeTime: number = calcBarCloseTime(bar.times.open, bar.timeframe, this.exchange);
+    for (let i = 0; i < bars.count; i++) {
+      const closeTime: number = calcBarCloseTime(bars.openTimes.at(i), bars.timeframe, this.exchange);
       let fundingRate = 0;
 
       while (paymentIndex < fundingPayments.length && fundingPayments[paymentIndex].time < closeTime) {
@@ -53,7 +53,7 @@ export default abstract class FuturesExchange extends BaseExchange {
         paymentIndex++;
       }
 
-      bar.fundingRate = fundingRate;
-    });
+      bars.fundingRates.set(i, fundingRate);
+    }
   }
 }

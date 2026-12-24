@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, StrategyParamRanges, StrategyParams, Timeframe } from '@shared';
+import { AlpacaFeed, Bars, Exchange, ExchangeSymbol, StrategyParamRanges, StrategyParams, Timeframe, encodeBars } from '@shared';
 import { EventEmitter, once } from 'events';
 import { join } from 'path';
 import { PassThrough, Writable } from 'stream';
 import Strategy from '../../src/strategy';
+import { createBar, createBars } from '../bar-helpers';
 
 class IdleStrategy extends Strategy {
   public readonly defaultParams: StrategyParams = { size: 2 };
@@ -12,7 +13,8 @@ class IdleStrategy extends Strategy {
   public stepSetSignals(): void {}
 }
 
-const BARS_LINE: Uint8Array = new TextEncoder().encode('[]\n');
+const ENCODED_BARS: Uint8Array = encodeBars(createBars());
+const AAPL: ExchangeSymbol = { exchange: Exchange.Alpaca, symbol: 'AAPL', feed: AlpacaFeed.Sip };
 const STRATEGY_FILE = 'test-strategy.js';
 const strategyModulePath = join(__dirname, '../../src/strategies', STRATEGY_FILE);
 const getMostActiveStocks = jest.fn(async (_count: number) => ['SPY', 'AAPL', 'MSFT']);
@@ -20,10 +22,14 @@ const getCryptosByMarketCap = jest.fn(async (_rank: number) => ['UNKNOWN', 'BTC'
 const runBacktests = jest.fn(sendTestBars);
 let executionContext: any;
 let liveClass: any;
-let createBacktestPool: jest.Mock<(tickers: Bar[][], ...otherArgs: unknown[]) => object>;
+let createBacktestPool: jest.Mock<(tickers: Bars[], ...otherArgs: unknown[]) => object>;
 
 async function sendTestBars(_params: StrategyParams | undefined, output: Writable, _autoParamsRanges?: StrategyParamRanges): Promise<void> {
-  if (!output.write(BARS_LINE)) await once(output, 'drain', { signal: executionContext.signal });
+  if (!output.write(ENCODED_BARS)) await once(output, 'drain', { signal: executionContext.signal });
+}
+
+function createAaplBars(): Bars {
+  return createBars([createBar(0, 10)], AAPL, Timeframe._1Hour);
 }
 
 function loadHandlers(barHistory: object, hasAlpacaCredentials = true): any {
@@ -33,7 +39,7 @@ function loadHandlers(barHistory: object, hasAlpacaCredentials = true): any {
   }));
 
   jest.doMock(strategyModulePath, () => ({ __esModule: true, default: IdleStrategy }), { virtual: true });
-  createBacktestPool = jest.fn((tickers: Bar[][], ..._otherArgs: unknown[]) => ({ runBacktests, tickersAtStart: [...tickers] }));
+  createBacktestPool = jest.fn((tickers: Bars[], ..._otherArgs: unknown[]) => ({ runBacktests, tickersAtStart: [...tickers] }));
   jest.doMock('../../src/backtesting/backtest-pool/backtest-pool', () => ({ __esModule: true, default: createBacktestPool }));
   jest.doMock('../../src/exchanges/bar-history', () => ({ __esModule: true, default: barHistory }));
   jest.doMock('../../src/exchanges/kucoin', () => ({ __esModule: true, default: {} }));
@@ -151,7 +157,7 @@ describe('handlers', () => {
   });
 
   it('allows another run if sending the response headers fails', async () => {
-    const handlers = loadHandlers({ getBars: async () => [createBar(0)] });
+    const handlers = loadHandlers({ getBars: async () => createAaplBars() });
     const res = createResponse();
 
     res.flushHeaders.mockImplementation(() => {
@@ -164,7 +170,7 @@ describe('handlers', () => {
   });
 
   it('allows futures without Alpaca credentials and explains why stocks are unavailable', async () => {
-    const getBars = jest.fn(async () => [createBar(0)]);
+    const getBars = jest.fn(async () => createAaplBars());
     const handlers = loadHandlers({ getBars }, false);
     await runBacktest(handlers, Exchange.Binance, 'BTCUSDT');
     const req = { query: { exchange: Exchange.Alpaca } };
@@ -184,7 +190,7 @@ describe('handlers', () => {
   });
 
   it('selects ranked stocks, indices and available crypto pairs for automatic backtests', async () => {
-    const getBars = jest.fn(async (_exchangeSymbol: ExchangeSymbol) => [createBar(0)]);
+    const getBars = jest.fn(async (_exchangeSymbol: ExchangeSymbol) => createAaplBars());
     const handlers = loadHandlers({ getBars });
     await startRun(handlers, createAutoSymbolsRequest(), createResponse(), false);
     expect(getMostActiveStocks).toHaveBeenCalledWith(5);
@@ -201,7 +207,7 @@ describe('handlers', () => {
   });
 
   it.each([false, true])('uses IEX for live stocks (autoSymbols = %s)', async (autoSymbols) => {
-    const getBars = jest.fn(async (_exchangeSymbol: ExchangeSymbol) => [createBar(0)]);
+    const getBars = jest.fn(async (_exchangeSymbol: ExchangeSymbol) => createAaplBars());
     const handlers = loadHandlers({ getBars });
     jest.spyOn(liveClass.prototype, 'run').mockResolvedValue(undefined);
     const req = autoSymbols ? createAutoSymbolsRequest() : createRequest(Exchange.Alpaca, 'AAPL');
@@ -227,7 +233,7 @@ describe('handlers', () => {
       getBars: async ({ symbol }: ExchangeSymbol) => {
         if (symbol === 'AAPL') {
           await write;
-          return [createBar(0)];
+          return createAaplBars();
         }
 
         const signal = executionContext.signal;
@@ -285,7 +291,7 @@ describe('handlers', () => {
 
   it('names the symbol and the exchange answer when its bars cannot be downloaded', async () => {
     const barHistory = {
-      getBars: async (): Promise<Bar[]> => {
+      getBars: async (): Promise<Bars> => {
         throw Object.assign(new Error('Request failed with status code 400'), {
           response: { data: { code: -1121, msg: 'Invalid symbol.' } },
         });
@@ -299,7 +305,7 @@ describe('handlers', () => {
   });
 
   it('fails for a symbol without bars instead of leaving it out', async () => {
-    const barHistory = { getBars: async (): Promise<Bar[]> => [] };
+    const barHistory = { getBars: async (): Promise<Bars> => createBars([], AAPL) };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const handlers = loadHandlers(barHistory);
 
@@ -307,7 +313,7 @@ describe('handlers', () => {
   });
 
   it('names an unknown strategy before downloading any bars', async () => {
-    const getBars = jest.fn(async (): Promise<Bar[]> => [createBar(0)]);
+    const getBars = jest.fn(async (): Promise<Bars> => createAaplBars());
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const handlers = loadHandlers({ getBars });
 
@@ -318,7 +324,7 @@ describe('handlers', () => {
   });
 
   it('does not start loading bars if Stop was pressed while selecting symbols', async () => {
-    const getBars = jest.fn(async () => [createBar(0)]);
+    const getBars = jest.fn(async () => createAaplBars());
     const handlers = loadHandlers({ getBars });
     const res = createResponse();
     const backtest = startRun(handlers, createAutoSymbolsRequest(), res, false);
@@ -329,7 +335,7 @@ describe('handlers', () => {
   });
 
   it('stops when the client disconnects while the backtest waits to send bars', async () => {
-    const barHistory = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
+    const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const handlers = loadHandlers(barHistory);
 
@@ -345,33 +351,33 @@ describe('handlers', () => {
   });
 
   it('ends the response cleanly when Stop interrupts a backtest waiting to send bars', async () => {
-    const handlers = loadHandlers({ getBars: async () => [createBar(0)] });
+    const handlers = loadHandlers({ getBars: async () => createAaplBars() });
 
     const res = createResponse(() => false);
     const running = runBacktest(handlers, Exchange.Alpaca, 'AAPL', res);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(res.write).toHaveBeenCalledWith(BARS_LINE);
+    expect(res.write).toHaveBeenCalledWith(ENCODED_BARS);
     stopRun(handlers, res.headers.get('X-Run-Id'));
     await running;
     expect(res.write).toHaveBeenCalledTimes(1);
   });
 
   it('backtests the bars with the strategy and the params sent by the client and sends the result', async () => {
-    const barHistory = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
+    const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const handlers = loadHandlers(barHistory);
-    const write = jest.fn((_barsLine: Uint8Array): boolean => true);
+    const write = jest.fn((_encodedBars: Uint8Array): boolean => true);
 
     const res = createResponse(write);
     await runBacktest(handlers, Exchange.Alpaca, 'AAPL', res, { size: 7 });
     expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0);
-    expect(createBacktestPool.mock.results[0].value).toMatchObject({ tickersAtStart: [[createBar(0)]] });
+    expect(createBacktestPool.mock.results[0].value).toMatchObject({ tickersAtStart: [createAaplBars()] });
     expect(runBacktests).toHaveBeenCalledWith({ size: 7 }, res, undefined);
-    expect(write).toHaveBeenCalledWith(BARS_LINE);
+    expect(write).toHaveBeenCalledWith(ENCODED_BARS);
   });
 
   it('passes the auto params ranges to the backtest pool', async () => {
-    const barHistory = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
+    const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const handlers = loadHandlers(barHistory);
     const req: any = createRequest(Exchange.Alpaca, 'AAPL');
@@ -384,7 +390,7 @@ describe('handlers', () => {
   });
 
   it('lets go of the bars once the backtest pool has its own copy, so they do not take up memory during the run', async () => {
-    const barHistory = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
+    const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const handlers = loadHandlers(barHistory);
 
@@ -393,26 +399,13 @@ describe('handlers', () => {
   });
 
   it('starts live with the params sent by the client', async () => {
-    const barHistory = { getBars: async (): Promise<Bar[]> => [createBar(0)] };
+    const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     const handlers = loadHandlers(barHistory);
     const run = jest.spyOn(liveClass.prototype, 'run').mockResolvedValue(undefined);
     const res: EventEmitter = createResponse(() => true);
 
     await startRun(handlers, createRequest(Exchange.Alpaca, 'AAPL', { size: 7 }), res, true);
-    expect(run).toHaveBeenCalledWith([[createBar(0)]], strategyModulePath, { size: 7 }, 0, res);
+    expect(run).toHaveBeenCalledWith([createAaplBars()], strategyModulePath, { size: 7 }, 0, res);
   });
 });
-
-function createBar(openTime: number): Bar {
-  return {
-    symbol: 'AAPL',
-    exchange: Exchange.Alpaca,
-    timeframe: Timeframe._1Hour,
-    times: { open: openTime },
-    prices: { open: 10, high: 10, low: 10, close: 10 },
-    volume: 100,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
-}
