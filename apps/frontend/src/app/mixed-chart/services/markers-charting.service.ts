@@ -116,26 +116,23 @@ export class MarkersChartingService {
     this.pivotPointMarkers = [];
     this.compactPivotPointMarkers = [];
 
-    bars.getIndices().forEach((i: number) => {
-      const pivotPoint: PivotPoint | undefined = bars.pivotPoints.get(i);
-      if (!pivotPoint) return;
-
-      const marker: SeriesMarker<Time> = this.getPivotPointMarker(pivotPoint, getBarTime(bars, i));
+    bars.pivotPoints.getIndices().forEach((i: number) => {
+      const marker: SeriesMarker<Time> = this.getPivotPointMarker(bars.pivotPoints.get(i)!, getBarTime(bars, i));
       this.pivotPointMarkers.push(marker);
       this.compactPivotPointMarkers.push(this.getCompactMarker(bars, i, marker.position === 'belowBar', marker.color));
     });
   }
 
   private setSignalMarkers(bars: Bars): void {
-    this.signalMarkers = bars.getIndices().flatMap((i: number) => this.getBarSignalMarkers(bars, i));
+    this.signalMarkers = bars.signals.getIndices().flatMap((i: number) => this.getBarSignalMarkers(bars, i));
     this.linkExitSignalMarkersToEntries();
     this.signalMarkerPlaceholders = this.signalMarkers.map((m: ChartSignalMarker) => this.getSignalMarkerPlaceholder(m));
-    const signalBarIndices: number[] = bars.getIndices().filter((i: number) => bars.getSignals(i).length > 0);
+    const signalBarIndices: number[] = bars.signals.getIndices().filter((i: number) => bars.getSignals(i).length > 0);
     this.compactSignalMarkers = signalBarIndices.map((i: number) => this.getCompactSignalMarker(bars, i));
   }
 
   private setSignalPriceLines(bars: Bars): void {
-    this.signalPriceLines = bars.getIndices().flatMap((i: number) => this.getBarSignalPriceLines(bars, i));
+    this.signalPriceLines = bars.signals.getIndices().flatMap((i: number) => this.getBarSignalPriceLines(bars, i));
   }
 
   private linkExitSignalMarkersToEntries(): void {
@@ -151,9 +148,9 @@ export class MarkersChartingService {
   }
 
   private setTrendLines(bars: Bars): void {
-    const segments: ChartTrendLineSegment[] = bars
+    const segments: ChartTrendLineSegment[] = bars.trendLines
       .getIndices()
-      .flatMap((i: number) => (bars.trendLines.get(i) ?? []).map((trendLine: TrendLine) => this.getTrendLineSegment(trendLine, i, bars)));
+      .flatMap((i: number) => bars.trendLines.get(i)!.map((trendLine: TrendLine) => this.getTrendLineSegment(trendLine, i, bars)));
 
     this.trendLinesPrimitive.setSegments(segments);
   }

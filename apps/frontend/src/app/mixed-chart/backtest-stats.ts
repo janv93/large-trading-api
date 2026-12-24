@@ -14,7 +14,7 @@ export function calculateBacktestStats(bars: Bars, includeTradingCosts: boolean)
   let bucketDrawdown: number = 0;
   let bucketTrades: number = 0;
 
-  bars.getIndices().forEach((index: number) => {
+  for (let index = 0; index < bars.count; index++) {
     const profit: number = getBarProfit(bars, index, includeTradingCosts);
     highestProfit = Math.max(highestProfit, profit);
     bucketDrawdown = Math.max(bucketDrawdown, highestProfit - profit);
@@ -35,7 +35,7 @@ export function calculateBacktestStats(bars: Bars, includeTradingCosts: boolean)
       bucketDrawdown = 0;
       bucketTrades = 0;
     }
-  });
+  }
 
   const finalProfit: number = getBarProfit(bars, bars.index, includeTradingCosts);
 

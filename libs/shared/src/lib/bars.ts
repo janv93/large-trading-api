@@ -108,6 +108,10 @@ export class ObjectColumn<T> {
     this.objects.set(i, object);
   }
 
+  public getIndices(): number[] {
+    return [...this.objects.keys()].filter((i) => i <= this.bars.index).sort((a, b) => a - b);
+  }
+
   public getEntries(): [number, T][] {
     return [...this.objects];
   }

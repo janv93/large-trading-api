@@ -122,6 +122,17 @@ describe('bars', () => {
     expect(bars.getSignals(1)).toEqual([]);
   });
 
+  it('returns the bars with an object in order of time and only up to the current one', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    bars.signals.set(2, [{ signal: Signal.Sell, price: 12, size: 1 }]);
+    bars.signals.set(0, [{ signal: Signal.Buy, price: 10, size: 1 }]);
+    expect(bars.signals.getIndices()).toEqual([0, 2]);
+
+    bars.restart();
+    bars.next();
+    expect(bars.signals.getIndices()).toEqual([0]);
+  });
+
   it('returns the newest bars with everything that belongs to them', () => {
     const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
     const BUY = { signal: Signal.Buy, price: 11, size: 1 };
