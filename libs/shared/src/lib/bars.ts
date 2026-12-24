@@ -254,13 +254,18 @@ export class Bars implements ExchangeSymbol {
   }
 
   public merge(changedBars: Bars): Bars {
+    const mergedBars: Bars = this.select(this.getIndices());
+    mergedBars.update(changedBars);
+    return mergedBars;
+  }
+
+  public update(changedBars: Bars): void {
     const changedIndices: number[] = changedBars.getIndices();
     let count: number = this.count;
     const targetIndices: number[] = changedIndices.map((i) => this.findIndex(changedBars.openTimes.at(i)) ?? count++);
-    const mergedBars = new Bars(this, this.timeframe, count);
-    mergedBars.copyBars(this, this.getIndices(), this.getIndices());
-    mergedBars.copyBars(changedBars, changedIndices, targetIndices);
-    return mergedBars;
+    this.count = count;
+    this.index = count - 1;
+    this.copyBars(changedBars, changedIndices, targetIndices);
   }
 
   public getChangedIndices(previousBars: Bars): number[] {

@@ -55,7 +55,8 @@ class BarHistory {
       await database.writeBars(finalBars);
       await database.updateLastBarFetchTime(symbol, timeframe, exchange, downloadStartTime, feed);
       this.lastBarFetchTimes.set(barFetchTimeKey, downloadStartTime);
-      bars = bars.merge(fetchLatest ? missingBars : finalBars).getNewestBars(newestBarCount);
+      bars.update(fetchLatest ? missingBars : finalBars);
+      bars = bars.getNewestBars(newestBarCount);
     }
 
     if (exchange !== Exchange.Alpaca) await this.exchanges[exchange].addFundingRates(bars);

@@ -74,7 +74,7 @@ export default class LiveWorkerLifecycle {
     const changedIndices: number[] = this.bars.getChangedIndices(this.sentBars);
     if (!changedIndices.length) return undefined;
     const encodedBars: Uint8Array = encodeBars(this.bars.select(changedIndices));
-    this.sentBars = this.sentBars.merge(decodeBars(encodedBars));
+    this.sentBars.update(decodeBars(encodedBars));
     return encodedBars;
   }
 

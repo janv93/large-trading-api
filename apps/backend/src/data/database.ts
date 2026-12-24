@@ -69,11 +69,11 @@ class Database extends Base {
 
     try {
       const newestBlock: BarBlock | null = await this.barBlock.findOne(filter).sort({ firstOpenTime: -1 }).lean<BarBlock>();
-      const newestBlockBars: Bars = createBarsFromBlocks(bars, timeframe, newestBlock ? [newestBlock] : []);
+      const barsToWrite: Bars = createBarsFromBlocks(bars, timeframe, newestBlock ? [newestBlock] : []);
       const newBarIndices: number[] = bars.getIndices().filter((i) => !newestBlock || bars.openTimes.at(i) > newestBlock.lastOpenTime);
-      const newBars: Bars = bars.select(newBarIndices);
+      barsToWrite.update(bars.select(newBarIndices));
 
-      const bulkWriteOperations = createBarBlocks(newestBlockBars.merge(newBars)).map((block: BarBlock) => ({
+      const bulkWriteOperations = createBarBlocks(barsToWrite).map((block: BarBlock) => ({
         replaceOne: {
           filter: { ...filter, firstOpenTime: block.firstOpenTime },
           replacement: block,
@@ -82,7 +82,7 @@ class Database extends Base {
       }));
 
       await this.barBlock.bulkWrite(bulkWriteOperations, { ordered: true });
-      this.log(`Wrote ${newBars.count} bars for ${symbol}`);
+      this.log(`Wrote ${newBarIndices.length} bars for ${symbol}`);
     } catch (err) {
       this.logErr('Failed to write bars: ', err);
       throw err;
@@ -119,7 +119,8 @@ class Database extends Base {
   }
 
   public async readFundingPayments(exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
-    const documents = await this.fundingPayment.find({ exchange, symbol, time: { $gte: startTime, $lte: endTime } }).sort({ time: 1 });
+    const filter = { exchange, symbol, time: { $gte: startTime, $lte: endTime } };
+    const documents = await this.fundingPayment.find(filter).sort({ time: 1 }).lean();
     return documents.map((document) => ({ time: document.time, rate: document.rate }));
   }
 

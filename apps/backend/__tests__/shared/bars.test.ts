@@ -110,6 +110,19 @@ describe('bars', () => {
     expect(bars.closePrices.slice(0, 3)).toEqual([10, 11, 13]);
   });
 
+  it('updates its bars in place with changed and new bars', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(180_000, 13)]);
+    const changedBars: Bars = createBars([createBar(60_000, 20), createBar(240_000, 30)]);
+    changedBars.getIndicator(Indicator.Rsi).set(1, 50);
+    bars.update(changedBars);
+
+    expect(getOpenTimes(bars)).toEqual([0, 60_000, 180_000, 240_000]);
+    expect(bars.closePrices.slice(0, 4)).toEqual([10, 20, 13, 30]);
+    expect(bars.getIndicator(Indicator.Rsi).has(1)).toBe(false);
+    expect(bars.getIndicator(Indicator.Rsi).at(3)).toBe(50);
+    expect(bars.index).toBe(3);
+  });
+
   it('finds every bar that changed in any value', () => {
     const previousBars: Bars = createBars([0, 1, 2, 3, 4].map((i) => createBar(i * 60_000, 10)));
     const bars: Bars = previousBars.select(previousBars.getIndices());
