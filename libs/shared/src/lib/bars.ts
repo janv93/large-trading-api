@@ -263,13 +263,13 @@ export class Bars implements ExchangeSymbol {
   }
 
   public getNewestBars(newestBarCount: number): Bars {
-    return this.count > newestBarCount ? this.select(this.getIndices().slice(-newestBarCount)) : this;
+    return this.count > newestBarCount ? this.getBarsFrom(this.count - newestBarCount) : this;
   }
 
   public getBarsSince(startTime: number): Bars {
     let firstIndex = 0;
     while (firstIndex < this.count && this.openTimes.at(firstIndex) < startTime) firstIndex++;
-    return firstIndex > 0 ? this.select(this.getIndices().slice(firstIndex)) : this;
+    return firstIndex > 0 ? this.getBarsFrom(firstIndex) : this;
   }
 
   public getSortedUniqueBars(): Bars {
@@ -286,7 +286,7 @@ export class Bars implements ExchangeSymbol {
   }
 
   public merge(changedBars: Bars): Bars {
-    const mergedBars: Bars = this.select(this.getIndices());
+    const mergedBars: Bars = this.getBarsFrom(0);
     mergedBars.update(changedBars);
     return mergedBars;
   }
@@ -326,6 +326,21 @@ export class Bars implements ExchangeSymbol {
     }
 
     return undefined;
+  }
+
+  private getBarsFrom(firstIndex: number): Bars {
+    const bars = new Bars(this, this.timeframe, this.count - firstIndex);
+
+    this.numberColumns.forEach((column) => {
+      if (!column.isEmpty) bars.getNumberColumn(column.name, column.period).setValues(column.getValues().slice(firstIndex));
+    });
+
+    this.objectColumns.forEach((column, columnIndex) => {
+      const laterEntries: [number, unknown][] = column.getEntries().filter(([i]) => i >= firstIndex);
+      laterEntries.forEach(([i, object]) => bars.objectColumns[columnIndex].set(i - firstIndex, object));
+    });
+
+    return bars;
   }
 
   private copyBars(sourceBars: Bars, sourceIndices: number[], targetIndices: number[]): void {

@@ -11,15 +11,18 @@ export function drawChangedPoints(
   const firstChangedIndex: number | undefined = changedIndices.find((i) => !isSamePoint(drawnBars, bars, i, getPoint));
   if (firstChangedIndex === undefined) return;
 
-  const laterDrawnIndices: number[] = drawnBars.getIndices().slice(firstChangedIndex + 1);
-  series.pop(laterDrawnIndices.filter((i) => getPoint(drawnBars, i)).length);
+  let laterPointCount = 0;
 
-  const changedAndLaterIndices: number[] = bars.getIndices().slice(firstChangedIndex);
+  for (let i = firstChangedIndex + 1; i < drawnBars.count; i++) {
+    if (getPoint(drawnBars, i)) laterPointCount++;
+  }
 
-  changedAndLaterIndices.forEach((i) => {
+  series.pop(laterPointCount);
+
+  for (let i = firstChangedIndex; i < bars.count; i++) {
     const point: DataItem<Time> | undefined = getPoint(bars, i);
     if (point) series.update(point);
-  });
+  }
 }
 
 function isSamePoint(drawnBars: Bars, bars: Bars, i: number, getPoint: (bars: Bars, i: number) => DataItem<Time> | undefined): boolean {
