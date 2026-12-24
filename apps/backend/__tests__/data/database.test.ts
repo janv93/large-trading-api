@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { AlpacaFeed, Bar, Bars, Exchange, ExchangeSymbol, Timeframe } from '@shared';
 import { BarBlock } from '@interfaces';
+import { clock } from '@utils';
 import mongoose from 'mongoose';
 import { createBarBlocks, createBarsFromBlocks } from '../../src/data/bar-blocks';
 import database from '../../src/data/database';
@@ -94,13 +95,18 @@ describe('bar storage', () => {
     expect(bulkWrite).not.toHaveBeenCalled();
   });
 
-  it('reads the newest bars in order, from no more blocks than they can be spread over', async () => {
-    const rows: Bar[] = createRows(0, 3500);
+  function mockStoredBars(rows: Bar[]): any {
     const blocks: BarBlock[] = createBarBlocks(createBars(rows));
 
-    const find = jest.spyOn(barBlock.collection, 'find').mockImplementation(((_filter: unknown, { limit }: { limit: number }) => ({
+    return jest.spyOn(barBlock.collection, 'find').mockImplementation(((_filter: unknown, { limit }: { limit: number }) => ({
       toArray: async () => [...blocks].reverse().slice(0, limit),
     })) as any);
+  }
+
+  it('reads the newest bars in order, from no more blocks than they can be spread over', async () => {
+    const rows: Bar[] = createRows(20_000_000, 3500);
+    const find = mockStoredBars(rows);
+    jest.spyOn(clock, 'now').mockReturnValue(rows[3499].openTime);
 
     const bars: Bars = await database.readBars('BTCUSDT', Timeframe._1Minute, Exchange.Binance, 2000);
 
@@ -111,6 +117,24 @@ describe('bar storage', () => {
 
     expect(getRows(bars)).toEqual(rows.slice(-2000));
     expect([bars.exchange, bars.symbol, bars.timeframe]).toEqual([Exchange.Binance, 'BTCUSDT', Timeframe._1Minute]);
+  });
+
+  it('leaves out outdated bars of a block that also has newer bars, so stored bars start like a new download', async () => {
+    const rows: Bar[] = createRows(20_000_000, 3500);
+    mockStoredBars(rows);
+    jest.spyOn(clock, 'now').mockReturnValue(rows[1300].openTime + 100_000 * 60_000);
+
+    const bars: Bars = await database.readBars('BTCUSDT', Timeframe._1Minute, Exchange.Binance, 100_000);
+
+    expect(getRows(bars)).toEqual(rows.slice(1300));
+  });
+
+  it('reads no bars when all stored bars are outdated', async () => {
+    const rows: Bar[] = createRows(20_000_000, 10);
+    mockStoredBars(rows);
+    jest.spyOn(clock, 'now').mockReturnValue(rows[9].openTime + 100_001 * 60_000);
+
+    expect((await database.readBars('BTCUSDT', Timeframe._1Minute, Exchange.Binance, 100_000)).count).toBe(0);
   });
 
   it('deletes the download times of a symbol before its bars, so that no old time can make a new history look complete', async () => {

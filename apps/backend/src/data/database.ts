@@ -103,7 +103,10 @@ class Database extends Base {
         .limit(calcMaxBlockCount(newestBarCount))
         .lean<BarBlock[]>();
 
-      const bars: Bars = createBarsFromBlocks({ exchange, symbol, feed }, timeframe, blocks.reverse()).getNewestBars(newestBarCount);
+      const startTime: number = calcStartTime(timeframe);
+      const storedBars: Bars = createBarsFromBlocks({ exchange, symbol, feed }, timeframe, blocks.reverse());
+      const barIndices: number[] = storedBars.getIndices().filter((i) => storedBars.openTimes.at(i) >= startTime);
+      const bars: Bars = storedBars.select(barIndices.slice(-newestBarCount));
 
       if (bars.count) {
         this.log(`Read ${bars.count} bars for symbol ${symbol}`);
