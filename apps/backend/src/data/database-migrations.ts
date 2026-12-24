@@ -1,6 +1,6 @@
 import { BarBlock } from '@interfaces';
 import { DeleteResult, UpdateResult } from 'mongodb';
-import { AlpacaFeed, Bars, Exchange } from '@shared';
+import { AlpacaFeed, Bar, BarPrices, Bars, Exchange } from '@shared';
 import mongoose from 'mongoose';
 import Base from '../base';
 import { createBarBlocks, createBarsFromBlocks } from './bar-blocks';
@@ -99,18 +99,22 @@ export default class DatabaseMigrations extends Base {
 
   private async readBars({ exchange, symbol, feed, timeframe }: any): Promise<Bars> {
     const bars = new Bars({ exchange, symbol, feed: feed ?? undefined }, timeframe);
-    const storedFeed = feed === AlpacaFeed.Sip ? { $in: [feed, null] } : feed; // old SIP bars have no feed
-    const documents = this.bars.find({ exchange, symbol, feed: storedFeed, timeframe }).sort({ openTime: 1, feed: -1 });
+    const sipOrMissing = { $in: [AlpacaFeed.Sip, null] };
+    const storedFeed = feed === AlpacaFeed.Sip ? sipOrMissing : feed;
+    const documents = this.bars.find({ exchange, symbol, feed: storedFeed, timeframe }).sort({ openTime: 1 });
 
-    for await (const { openTime, openPrice, closePrice, highPrice, lowPrice, volume, numberOfTrades } of documents) {
-      const isDuplicate: boolean = bars.count > 0 && openTime === bars.openTimes.at(bars.index);
-      if (isDuplicate) continue;
-
-      const prices = { open: openPrice, close: closePrice, high: highPrice, low: lowPrice };
-      bars.add({ openTime, prices, volume, tradeCount: numberOfTrades ?? undefined, fundingRate: 0 });
+    while (await documents.hasNext()) {
+      const bar: Bar = this.createBar(await documents.next());
+      const isDuplicate: boolean = bars.count > 0 && bar.openTime === bars.openTimes.at(bars.index);
+      if (!isDuplicate) bars.add(bar);
     }
 
     return bars;
+  }
+
+  private createBar({ openTime, openPrice, closePrice, highPrice, lowPrice, volume, numberOfTrades }: any): Bar {
+    const prices: BarPrices = { open: openPrice, close: closePrice, high: highPrice, low: lowPrice };
+    return { openTime, prices, volume, tradeCount: numberOfTrades ?? undefined, fundingRate: 0 };
   }
 
   private async hasCollection(collectionName: string): Promise<boolean> {

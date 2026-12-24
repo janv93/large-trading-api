@@ -169,8 +169,21 @@ describe('database migrations', () => {
     let storedBlocks: BarBlock[];
     let dropOldBars: jest.Mock<any>;
 
-    function mockDocuments(documents: object[]): jest.SpiedFunction<any> {
-      return jest.spyOn(oldBars, 'find').mockReturnValue({ sort: () => documents });
+    function createDocuments({ symbol, feed }: ExchangeSymbol): any[] {
+      return DOCUMENTS.map((document) => ({ ...document, symbol, feed: feed ?? null }));
+    }
+
+    function mockDocuments(documents: any[]): void {
+      jest.spyOn(oldBars, 'find').mockImplementation(({ symbol, feed }: any) => {
+        const feeds: (string | null)[] = feed?.$in ?? [feed];
+        const matches: any[] = documents.filter((document) => document.symbol === symbol && feeds.includes(document.feed));
+        return { sort: ({ openTime }: any) => createCursor(matches.sort((a, b) => openTime * (a.openTime - b.openTime))) };
+      });
+    }
+
+    function createCursor(documents: any[]): object {
+      const remainingDocuments: any[] = [...documents];
+      return { hasNext: async () => remainingDocuments.length > 0, next: async () => remainingDocuments.shift() };
     }
 
     function mockCollections(): void {
@@ -182,7 +195,7 @@ describe('database migrations', () => {
       jest
         .spyOn(oldBars, 'aggregate')
         .mockReturnValue({ toArray: async () => TICKERS.map((ticker) => ({ _id: { feed: null, ...ticker } })) });
-      mockDocuments(DOCUMENTS);
+      mockDocuments(TICKERS.flatMap(createDocuments).reverse());
       jest.spyOn(barBlock, 'init').mockResolvedValue(barBlock);
 
       jest.spyOn(barBlock.collection, 'deleteMany').mockImplementation(async ({ symbol }: any) => {
@@ -240,7 +253,8 @@ describe('database migrations', () => {
 
     it('stores duplicate bars only once', async () => {
       mockCollections();
-      mockDocuments(DOCUMENTS.flatMap((document) => [document, { ...document, openPrice: 0 }, { ...document, openPrice: 0 }]));
+      const documents: any[] = TICKERS.flatMap(createDocuments);
+      mockDocuments(documents.flatMap((document) => [document, { ...document, openPrice: 0 }, { ...document, openPrice: 0 }]));
 
       await database.runMigrations();
 
@@ -253,15 +267,32 @@ describe('database migrations', () => {
 
     it('adds the bars of a stock without a feed to its SIP bars', async () => {
       mockCollections();
-      const findOldBars = mockDocuments(DOCUMENTS);
-
-      jest.spyOn(oldBars, 'aggregate').mockReturnValue({
-        toArray: async () => [{ _id: { ...TICKERS[0], feed: AlpacaFeed.Sip } }, { _id: TICKERS[0] }],
-      });
+      const sipTicker = { ...TICKERS[0], feed: AlpacaFeed.Sip };
+      const olderDocuments: any[] = createDocuments({ ...sipTicker, feed: undefined }).slice(0, 900);
+      const newerDocuments: any[] = createDocuments(sipTicker).slice(600);
+      mockDocuments([...newerDocuments, ...olderDocuments, ...createDocuments(TICKERS[0]).slice(0, 1)]);
+      jest.spyOn(oldBars, 'aggregate').mockReturnValue({ toArray: async () => [{ _id: sipTicker }] });
 
       await database.runMigrations();
 
-      expect(findOldBars.mock.calls.map(([filter]: any[]) => filter.feed)).toEqual([{ $in: [AlpacaFeed.Sip, null] }, AlpacaFeed.Iex]);
+      const feed = { $cond: [{ $eq: ['$exchange', Exchange.Alpaca] }, { $ifNull: ['$feed', AlpacaFeed.Sip] }, null] };
+      const ticker = { exchange: '$exchange', symbol: '$symbol', feed, timeframe: '$timeframe' };
+      expect(oldBars.aggregate).toHaveBeenCalledWith([{ $group: { _id: ticker } }], expect.anything());
+      expect(storedBlocks.map((block) => block.feed)).toEqual([AlpacaFeed.Sip, AlpacaFeed.Sip]);
+      const bars: Bars = createBarsFromBlocks(sipTicker, Timeframe._1Minute, storedBlocks);
+      expect([...bars.openTimes.getValues()]).toEqual(DOCUMENTS.map((document) => document.openTime));
+    });
+
+    it('keeps the single bars when a property is missing in every stored block', async () => {
+      mockCollections();
+
+      jest.spyOn(barBlock.collection, 'insertMany').mockImplementation(async (blocks: any) => {
+        storedBlocks.push(...blocks.map(({ tradeCounts, ...block }: any) => block));
+        return { insertedIds: {} };
+      });
+
+      await expect(database.runMigrations()).rejects.toThrow('ALPACA AAPL 1m: the converted bars differ from the original bars');
+      expect(dropOldBars).not.toHaveBeenCalled();
     });
 
     it('uses an existing index', async () => {

@@ -32,7 +32,7 @@ function calcSignal(bars: Bars, macdLineValue: number, fast: number, slow: numbe
   const signals: NumberColumn = bars.getIndicator(Indicator.MacdSignal);
 
   if (!signals.has(index - 1)) {
-    const firstMacdIndex: number = Math.max(fast, slow) - 1;
+    const firstMacdIndex: number = Math.ceil(Math.max(fast, slow)) - 1;
     if (index + 1 < firstMacdIndex + signal) return;
 
     const macdLines: number[] = [];

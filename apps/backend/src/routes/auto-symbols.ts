@@ -25,6 +25,6 @@ async function getTopCryptoPairs(rank: number): Promise<string[]> {
   const cryptoSymbols: string[] = await coinmarketcap.getCryptosByMarketCap(rank);
   const availablePairs: string[] = await binance.getPairs();
   const pairs = binance.symbolsToPairs(cryptoSymbols, availablePairs);
-  const uniquePairs = [...new Set(pairs)]; // different coins can have the same symbol
+  const uniquePairs = [...new Set(pairs)];
   return uniquePairs.filter((pair) => pair !== undefined).slice(0, rank);
 }

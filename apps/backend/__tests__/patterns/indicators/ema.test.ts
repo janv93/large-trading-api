@@ -100,6 +100,19 @@ describe('stepEma', () => {
     expect(emas.at(0)).toBe(100);
   });
 
+  it('starts a period with decimals with the average of its whole bars', () => {
+    const bars: Bars = createBars();
+
+    [10, 20, 40, 75].forEach((price, i) => {
+      bars.add(createBar(i * 60_000, price));
+      stepEma(bars, 2.2);
+    });
+
+    const emas: NumberColumn = bars.getIndicator(Indicator.Ema, 2.2);
+    expect([0, 1, 2].map((i) => getValue(emas, i))).toEqual([undefined, undefined, 15]);
+    expect(emas.at(3)).toBeCloseTo(15 + (75 - 15) * (2 / 3.2));
+  });
+
   it('preserves other indicators and EMA periods', () => {
     const bars: Bars = createBars([createBar(0, 100), createBar(60_000, 110), createBar(120_000, 120)]);
     bars.getIndicator(Indicator.Rsi).set(bars.index, 50);
