@@ -87,7 +87,7 @@ export class MarkersChartingService {
     }
   }
 
-  public highlightSignals(hoveredBarSignals: BacktestSignal[], hoveredMarker: ChartSignalMarker | undefined): void {
+  public highlightSignals(hoveredBarSignals: readonly BacktestSignal[], hoveredMarker: ChartSignalMarker | undefined): void {
     const highlightedMarkerIds: string[] = hoveredMarker
       ? [hoveredMarker.id, ...hoveredMarker.entrySignalMarkerIds, ...hoveredMarker.exitSignalMarkerIds]
       : hoveredBarSignals.flatMap((backtestSignal: BacktestSignal) => this.getEntrySignalMarkerIds(backtestSignal));

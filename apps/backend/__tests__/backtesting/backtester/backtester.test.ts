@@ -1020,6 +1020,16 @@ describe('Backtester', () => {
     );
   });
 
+  it.each([
+    [Signal.Buy, NaN],
+    [Signal.Sell, 0],
+    [Signal.ExitAll, Infinity],
+  ])('throws on a %s signal with price %s', (signal, price) => {
+    const bars: Bars = createBacktestBars([{ ...BASE_BAR, prices: createPrices(100), signals: [{ signal, price, size: 1 }] }]);
+
+    expect(() => runStep(bars, 0)).toThrow(`${signal} signal has price ${price}, but it needs a positive finite price`);
+  });
+
   it('should exit only the targeted position when using Signal.Exit', () => {
     const BASE_PRICES = { open: 1, high: 0, low: 1 };
 

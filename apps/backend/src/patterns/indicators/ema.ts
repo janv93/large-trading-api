@@ -20,6 +20,6 @@ function calcEma(bars: Bars, emas: NumberColumn, period: number, index: number):
   if (emas.has(index - 1)) {
     emas.set(index, calcEmaValue(emas.at(index - 1), bars.closePrices.at(index), period));
   } else {
-    emas.set(index, calcAverage(bars.closePrices.slice(0, period)));
+    emas.set(index, calcAverage(bars.closePrices.slice(0, Math.floor(period))));
   }
 }

@@ -36,10 +36,10 @@ export default class Backtester extends Base {
 
     if (state.barIndex < bars.index) this.updateStateForNewBar(bars, state);
 
-    const signals: BacktestSignal[] = bars.getSignals(bars.index);
+    const signals: readonly BacktestSignal[] = bars.getSignals(bars.index);
     const prices: BarPrices = bars.getPrices(bars.index);
 
-    this.catchBadSignalSizes(signals);
+    this.catchBadSignals(signals);
     this.replaceExitAllSignals(state.positions, signals);
     this.exitPositionsBeforeBarClose(bars, signals, prices, commission, state);
     this.updateTrailingStopLosses(state.positions, prices);
@@ -66,8 +66,14 @@ export default class Backtester extends Base {
     state.barIndex = bars.index;
   }
 
-  private catchBadSignalSizes(signals: BacktestSignal[]): void {
+  private catchBadSignals(signals: readonly BacktestSignal[]): void {
     for (const signal of signals) {
+      if (isTriggeredExitSignal(signal.signal)) continue;
+
+      if (!Number.isFinite(signal.price) || signal.price <= 0) {
+        throw new Error(`${signal.signal} signal has price ${signal.price}, but it needs a positive finite price`);
+      }
+
       if (isExitSignal(signal.signal)) continue;
 
       const size: number | undefined = signal.size;
@@ -80,7 +86,7 @@ export default class Backtester extends Base {
 
   private exitPositionsBeforeBarClose(
     bars: Bars,
-    signals: BacktestSignal[],
+    signals: readonly BacktestSignal[],
     prices: BarPrices,
     commission: number,
     state: Required<BacktesterState>,
@@ -202,7 +208,7 @@ export default class Backtester extends Base {
     }
   }
 
-  private replaceExitAllSignals(positions: Positions, signals: BacktestSignal[]): void {
+  private replaceExitAllSignals(positions: Positions, signals: readonly BacktestSignal[]): void {
     for (const signal of signals) {
       if (signal.signal === Signal.ExitAll) {
         signal.signal = Signal.Exit;
@@ -285,7 +291,7 @@ export default class Backtester extends Base {
     }
   }
 
-  private addNewPositions(positions: Positions, bars: Bars, signals: BacktestSignal[]): BacktestSignal[] {
+  private addNewPositions(positions: Positions, bars: Bars, signals: readonly BacktestSignal[]): BacktestSignal[] {
     const entrySignals: BacktestSignal[] = [];
 
     signals.forEach((signal: BacktestSignal, signalIndex: number) => {

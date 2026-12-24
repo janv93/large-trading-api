@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bars, Indicator, Signal } from '@shared';
+import { Bars, Indicator, Signal, decodeBars, encodeBars } from '@shared';
 import { createBar, createBars, createPrices, getOpenTimes, getRows, getValue } from '../bar-helpers';
 
 describe('bars', () => {
@@ -31,6 +31,30 @@ describe('bars', () => {
     expect(() => bars.getSignals(2)).toThrow(new RangeError('signals cannot be read for bar 2 at bar 1'));
   });
 
+  it('shows only the bars up to the current one', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11), createBar(120_000, 12)]);
+    bars.restart();
+    expect(bars.count).toBe(0);
+    bars.next();
+    bars.next();
+
+    expect(bars.count).toBe(2);
+    expect(bars.getIndices()).toEqual([0, 1]);
+    expect([...bars.closePrices.getValues()]).toEqual([10, 11]);
+    expect(getRows(decodeBars(encodeBars(bars)))).toEqual([createBar(0, 10), createBar(60_000, 11)]);
+    expect(bars.next()).toBe(true);
+    expect(bars.count).toBe(3);
+  });
+
+  it('does not allow setting anything for a later bar', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11)]);
+    bars.restart();
+    bars.next();
+
+    expect(() => bars.closePrices.set(1, 5)).toThrow(new RangeError('closePrices cannot be set for bar 1 at bar 0'));
+    expect(() => bars.signals.set(1, [])).toThrow(new RangeError('signals cannot be set for bar 1 at bar 0'));
+  });
+
   it('does not accept a bar that is not newer than the last one', () => {
     const bars: Bars = createBars([createBar(60_000, 10)]);
 
@@ -60,6 +84,12 @@ describe('bars', () => {
     expect(bars.getIndicator(Indicator.Ema, 5).at(0)).toBe(1);
     expect(bars.getIndicator(Indicator.Ema, 10).at(0)).toBe(2);
     expect(bars.getIndicator(Indicator.Sma, 5).at(0)).toBe(3);
+  });
+
+  it('does not accept an indicator with the name of a bar property', () => {
+    const bars: Bars = createBars([createBar(0, 10)]);
+
+    expect(() => bars.getIndicator('volumes', 20)).toThrow('An indicator cannot have the name volumes of a bar property');
   });
 
   it('keeps every bar while it grows and leaves out unknown trade counts', () => {

@@ -43,12 +43,13 @@ export class NumberColumn {
   }
 
   public set(i: number, value: number): void {
-    if (i >= this.values.length) this.grow(i + 1);
+    if (i > this.bars.index) throw new RangeError(`${this.name} cannot be set for bar ${i} at bar ${this.bars.index}`);
+    if (i >= this.values.length) this.grow();
     this.values[i] = value;
   }
 
   public getValues(): Float64Array {
-    if (this.values.length < this.bars.count) this.grow(this.bars.count);
+    if (this.values.length < this.bars.count) this.grow();
     return this.values.subarray(0, this.bars.count);
   }
 
@@ -73,8 +74,8 @@ export class NumberColumn {
     return new RangeError(`${this.name} cannot be read for bar ${i} at bar ${this.bars.index}`);
   }
 
-  private grow(minimumLength: number): void {
-    const largerValues = new Float64Array(Math.max(minimumLength, this.bars.count, 2 * this.values.length));
+  private grow(): void {
+    const largerValues = new Float64Array(Math.max(this.bars.totalCount, 2 * this.values.length));
     largerValues.set(this.values);
     largerValues.fill(NaN, this.values.length);
     this.values = largerValues;
@@ -95,6 +96,7 @@ export class ObjectColumn<T> {
   }
 
   public set(i: number, object: T): void {
+    if (i > this.bars.index) throw new RangeError(`${this.name} cannot be set for bar ${i} at bar ${this.bars.index}`);
     this.objects.set(i, object);
   }
 
@@ -168,12 +170,16 @@ export class Bars implements ExchangeSymbol {
   constructor(
     { exchange, symbol, feed }: ExchangeSymbol,
     public readonly timeframe: Timeframe,
-    public count: number = 0,
+    public totalCount: number = 0,
   ) {
     this.exchange = exchange;
     this.symbol = symbol;
     this.feed = feed;
-    this.index = count - 1;
+    this.index = totalCount - 1;
+  }
+
+  public get count(): number {
+    return this.index + 1;
   }
 
   public get numberColumns(): NumberColumn[] {
@@ -185,7 +191,7 @@ export class Bars implements ExchangeSymbol {
   }
 
   public next(): boolean {
-    if (this.index === this.count - 1) return false;
+    if (this.count === this.totalCount) return false;
     this.index++;
     return true;
   }
@@ -195,9 +201,9 @@ export class Bars implements ExchangeSymbol {
   }
 
   public add({ openTime, prices, volume, tradeCount, fundingRate }: Bar): void {
-    const isNewestBar: boolean = this.count === 0 || openTime > this.openTimes.at(this.count - 1);
+    const isNewestBar: boolean = this.totalCount === 0 || openTime > this.openTimes.at(this.totalCount - 1);
     if (!isNewestBar) throw new Error(`${this.symbol}: the bar at ${openTime} is not newer than the last bar`);
-    this.index = this.count++;
+    this.index = this.totalCount++;
     this.openTimes.set(this.index, openTime);
     this.setPrices(this.index, prices);
     this.volumes.set(this.index, volume);
@@ -226,7 +232,7 @@ export class Bars implements ExchangeSymbol {
     this.lowPrices.set(i, low);
   }
 
-  public getSignals(i: number): BacktestSignal[] {
+  public getSignals(i: number): readonly BacktestSignal[] {
     return this.signals.get(i) ?? [];
   }
 
@@ -261,10 +267,10 @@ export class Bars implements ExchangeSymbol {
 
   public update(changedBars: Bars): void {
     const changedIndices: number[] = changedBars.getIndices();
-    let count: number = this.count;
-    const targetIndices: number[] = changedIndices.map((i) => this.findIndex(changedBars.openTimes.at(i)) ?? count++);
-    this.count = count;
-    this.index = count - 1;
+    let totalCount: number = this.totalCount;
+    const targetIndices: number[] = changedIndices.map((i) => this.findIndex(changedBars.openTimes.at(i)) ?? totalCount++);
+    this.totalCount = totalCount;
+    this.index = totalCount - 1;
     this.copyBars(changedBars, changedIndices, targetIndices);
   }
 
@@ -279,7 +285,7 @@ export class Bars implements ExchangeSymbol {
 
   private findIndex(openTime: number): number | undefined {
     let lowIndex: number = 0;
-    let highIndex: number = this.count - 1;
+    let highIndex: number = this.totalCount - 1;
 
     while (lowIndex <= highIndex) {
       const middleIndex: number = Math.floor((lowIndex + highIndex) / 2);
@@ -313,6 +319,8 @@ export class Bars implements ExchangeSymbol {
   }
 
   private addIndicator(name: string, period?: number): NumberColumn {
+    const isBarProperty: boolean = this.barColumns.some((column) => column.name === name);
+    if (isBarProperty) throw new Error(`An indicator cannot have the name ${name} of a bar property`);
     const indicator = new NumberColumn(this, name, period);
     this.indicators.push(indicator);
     return indicator;

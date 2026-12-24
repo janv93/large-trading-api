@@ -109,7 +109,7 @@ export default class LiveWorkerLifecycle {
     this.backtesterInstance.stepCalcBacktestPerformance(this.bars, this.backtesterState, this.commission);
   }
 
-  private deduplicateSignals(signals: BacktestSignal[]): BacktestSignal[] {
+  private deduplicateSignals(signals: readonly BacktestSignal[]): BacktestSignal[] {
     const identifiers = new Set<string>();
 
     return signals.filter((signal: BacktestSignal) => {

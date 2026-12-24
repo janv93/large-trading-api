@@ -280,7 +280,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
   private handleCrosshairMove(param: MouseEventParams<Time>): void {
     const isOnBar: boolean = param.logical !== undefined && param.logical < this.bars().count;
-    const hoveredBarSignals: BacktestSignal[] = isOnBar ? this.bars().getSignals(param.logical!) : [];
+    const hoveredBarSignals: readonly BacktestSignal[] = isOnBar ? this.bars().getSignals(param.logical!) : [];
     const hoveredMarker: ChartSignalMarker | undefined = this.markersCharting.getSignalMarkerAt(param.point);
     this.hoveredSignalSize.set(hoveredMarker?.size);
     this.indicatorSeries.setHoveredSeries(hoveredMarker ? undefined : param.hoveredSeries);

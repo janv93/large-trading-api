@@ -6,7 +6,7 @@ export default class Positions {
   public readonly entryPrices: number[] = [];
   public readonly currentPrices: number[] = [];
   public readonly highestPrices: number[] = []; // starts at 0 because we can't evaluate intra bar if the high was reached after the entryPrice
-  public readonly lowestPrices: number[] = []; // as above
+  public readonly lowestPrices: number[] = []; // starts at Infinity for the same reason
   public readonly liquidationPrices: number[] = [];
   public readonly takeProfitPrices: number[] = [];
   public readonly stopLossPrices: number[] = [];

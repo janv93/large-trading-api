@@ -8,7 +8,7 @@ function createBarsWithPrices(prices: BarPrices[]): Bars {
   return createBars(prices.map((barPrices, i) => ({ openTime: i * 60_000, prices: barPrices, volume: 0, fundingRate: 0 })));
 }
 
-function runStrategy(patterns: BarCandlestickPatterns): { signals: BacktestSignal[]; state: any } {
+function runStrategy(patterns: BarCandlestickPatterns): { signals: readonly BacktestSignal[]; state: any } {
   jest.spyOn(CandlestickPatternsController.prototype, 'stepCandlestickPatterns').mockImplementationOnce((bars: Bars) => {
     bars.candlestickPatterns.set(bars.index - 1, patterns);
   });
