@@ -206,6 +206,19 @@ describe('handlers', () => {
     ]);
   });
 
+  it('selects a crypto pair only once when different coins have the same symbol', async () => {
+    getCryptosByMarketCap.mockResolvedValueOnce(['BTC', 'BTC', 'ETH']);
+    const getBars = jest.fn(async (_exchangeSymbol: ExchangeSymbol) => createAaplBars());
+    const handlers = loadHandlers({ getBars });
+    const req: any = createAutoSymbolsRequest();
+    req.body.rank = 2;
+
+    await startRun(handlers, req, createResponse(), false);
+
+    const pairs = getBars.mock.calls.map(([exchangeSymbol]) => exchangeSymbol).filter(({ exchange }) => exchange === Exchange.Binance);
+    expect(pairs.map(({ symbol }) => symbol)).toEqual(['BTCUSDT', 'ETHUSDT']);
+  });
+
   it.each([false, true])('uses IEX for live stocks (autoSymbols = %s)', async (autoSymbols) => {
     const getBars = jest.fn(async (_exchangeSymbol: ExchangeSymbol) => createAaplBars());
     const handlers = loadHandlers({ getBars });

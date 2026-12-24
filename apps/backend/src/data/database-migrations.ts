@@ -21,7 +21,7 @@ export default class DatabaseMigrations extends Base {
     await this.renameCmcTickersCollectionToCmcSymbols();
     await this.updateCmcTickersFieldToSymbols();
     await this.deleteBarFetchTimesTakenAtDownloadEnd();
-    await this.setMissingAlpacaFeeds();
+    await this.setMissingAlpacaFeedsOfBarFetchTimes();
     await this.convertBarsToBlocks();
   }
 
@@ -49,21 +49,8 @@ export default class DatabaseMigrations extends Base {
     if (result.deletedCount > 0) this.log(`Deleted ${result.deletedCount} bar fetch times taken at the end of their download`);
   }
 
-  private async setMissingAlpacaFeeds(): Promise<void> {
-    const filter = { exchange: Exchange.Alpaca, feed: null };
-    const update = { $set: { feed: AlpacaFeed.Sip } };
-    const symbolsWithoutFeed: string[] = await this.bars.distinct('symbol', filter);
-    this.startProgress(symbolsWithoutFeed.length);
-
-    await Promise.all(
-      symbolsWithoutFeed.map(async (symbol: string) => {
-        await this.bars.updateMany({ ...filter, symbol }, update);
-        this.addProgress(1);
-      }),
-    );
-
-    this.endProgress();
-    await this.barFetchTimes.updateMany(filter, update);
+  private async setMissingAlpacaFeedsOfBarFetchTimes(): Promise<void> {
+    await this.barFetchTimes.updateMany({ exchange: Exchange.Alpaca, feed: null }, { $set: { feed: AlpacaFeed.Sip } });
   }
 
   private async convertBarsToBlocks(): Promise<void> {
@@ -72,10 +59,10 @@ export default class DatabaseMigrations extends Base {
     await this.barBlock.init();
     await this.createBarIndex();
 
+    const feed = { $cond: [{ $eq: ['$exchange', Exchange.Alpaca] }, { $ifNull: ['$feed', AlpacaFeed.Sip] }, null] };
+
     const tickers = await this.bars
-      .aggregate([{ $group: { _id: { exchange: '$exchange', symbol: '$symbol', feed: '$feed', timeframe: '$timeframe' } } }], {
-        allowDiskUse: true,
-      })
+      .aggregate([{ $group: { _id: { exchange: '$exchange', symbol: '$symbol', feed, timeframe: '$timeframe' } } }], { allowDiskUse: true })
       .toArray();
 
     this.startProgress(tickers.length);
@@ -91,51 +78,14 @@ export default class DatabaseMigrations extends Base {
   }
 
   private async createBarIndex(): Promise<void> {
-    const INDEX = { exchange: 1, symbol: 1, feed: 1, timeframe: 1, openTime: 1 };
-
-    try {
-      await this.bars.createIndex(INDEX, { unique: true });
-    } catch (err: any) {
-      const isDuplicateKeyError: boolean = err.code === 11000;
-      if (!isDuplicateKeyError) throw err;
-      await this.deleteDuplicateBars();
-      await this.bars.createIndex(INDEX, { unique: true });
-    }
-  }
-
-  private async deleteDuplicateBars(): Promise<void> {
-    this.log('Deleting duplicate bars');
-
-    const duplicateGroups = await this.bars
-      .aggregate(
-        [
-          {
-            $group: {
-              _id: { exchange: '$exchange', symbol: '$symbol', feed: '$feed', timeframe: '$timeframe', openTime: '$openTime' },
-              ids: { $push: '$_id' },
-            },
-          },
-          { $match: { 'ids.1': { $exists: true } } },
-        ],
-        { allowDiskUse: true },
-      )
-      .toArray();
-
-    const deleteOperations = duplicateGroups.map((group) => ({ deleteMany: { filter: { _id: { $in: group.ids.slice(1) } } } }));
-    await this.bars.bulkWrite(deleteOperations);
-    this.log(`Deleted duplicates of ${duplicateGroups.length} bars`);
+    const INDEX_NAME = 'exchange_1_symbol_1_feed_1_timeframe_1_openTime_1';
+    if (await this.bars.indexExists(INDEX_NAME)) return;
+    await this.bars.createIndex({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, openTime: 1 }, { name: INDEX_NAME });
   }
 
   private async convertTickerToBlocks({ exchange, symbol, feed, timeframe }: any): Promise<void> {
-    const filter = { exchange, symbol, feed: feed ?? null, timeframe };
-    const bars = new Bars({ exchange, symbol, feed }, timeframe);
-    const barDocuments = await this.bars.find(filter).sort({ openTime: 1 }).toArray();
-
-    barDocuments.forEach(({ openTime, openPrice, closePrice, highPrice, lowPrice, volume, numberOfTrades }) => {
-      const prices = { open: openPrice, close: closePrice, high: highPrice, low: lowPrice };
-      bars.add({ openTime, prices, volume, tradeCount: numberOfTrades ?? undefined, fundingRate: 0 });
-    });
-
+    const filter = { exchange, symbol, feed, timeframe };
+    const bars: Bars = await this.readBars(filter);
     await this.barBlock.deleteMany(filter);
     await this.barBlock.insertMany(createBarBlocks(bars));
 
@@ -145,6 +95,22 @@ export default class DatabaseMigrations extends Base {
     if (storedBars.count !== bars.count || storedBars.getChangedIndices(bars).length) {
       throw new Error(`${exchange} ${symbol} ${timeframe}: the converted bars differ from the original bars, which were kept`);
     }
+  }
+
+  private async readBars({ exchange, symbol, feed, timeframe }: any): Promise<Bars> {
+    const bars = new Bars({ exchange, symbol, feed: feed ?? undefined }, timeframe);
+    const storedFeed = feed === AlpacaFeed.Sip ? { $in: [feed, null] } : feed; // old SIP bars have no feed
+    const documents = this.bars.find({ exchange, symbol, feed: storedFeed, timeframe }).sort({ openTime: 1, feed: -1 });
+
+    for await (const { openTime, openPrice, closePrice, highPrice, lowPrice, volume, numberOfTrades } of documents) {
+      const isDuplicate: boolean = bars.count > 0 && openTime === bars.openTimes.at(bars.index);
+      if (isDuplicate) continue;
+
+      const prices = { open: openPrice, close: closePrice, high: highPrice, low: lowPrice };
+      bars.add({ openTime, prices, volume, tradeCount: numberOfTrades ?? undefined, fundingRate: 0 });
+    }
+
+    return bars;
   }
 
   private async hasCollection(collectionName: string): Promise<boolean> {

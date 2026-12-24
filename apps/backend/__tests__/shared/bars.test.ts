@@ -153,6 +153,15 @@ describe('bars', () => {
     expect(bars.index).toBe(3);
   });
 
+  it('takes only as much memory as its bars need after an update', () => {
+    const bars: Bars = createBars(Array.from({ length: 1000 }, (_, i) => createBar(i, 10))).select(
+      Array.from({ length: 999 }, (_, i) => i),
+    );
+    bars.update(createBars([createBar(2000, 10)]));
+
+    expect(bars.closePrices.getValues().buffer.byteLength).toBe(1000 * Float64Array.BYTES_PER_ELEMENT);
+  });
+
   it('finds every bar that changed in any value', () => {
     const previousBars: Bars = createBars([0, 1, 2, 3, 4].map((i) => createBar(i * 60_000, 10)));
     const bars: Bars = previousBars.select(previousBars.getIndices());

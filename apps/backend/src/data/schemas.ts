@@ -56,6 +56,7 @@ export const barBlockSchema = new mongoose.Schema({
 });
 
 barBlockSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, firstOpenTime: 1 }, { unique: true });
+barBlockSchema.index({ timeframe: 1, lastOpenTime: 1 });
 
 export const fundingPaymentSchema = new mongoose.Schema({
   exchange: {

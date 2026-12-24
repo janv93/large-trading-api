@@ -136,13 +136,10 @@ describe('database migrations', () => {
     jest.spyOn(cmcSymbols.collection, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
     jest.spyOn(barFetchTimes.collection, 'deleteMany').mockResolvedValue({ deletedCount: 0 });
     jest.spyOn(barFetchTimes.collection, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
-    jest.spyOn(oldBars, 'distinct').mockResolvedValue([]);
   }
 
   it('migrates CMC symbols and legacy SIP feeds, and deletes only old download timestamps', async () => {
     mockOtherMigrations([]);
-    const readSymbols = jest.spyOn(oldBars, 'distinct').mockResolvedValue(['AAPL', 'MSFT']);
-    const updateBars = jest.spyOn(oldBars, 'updateMany').mockResolvedValue({ modifiedCount: 0 });
 
     await database.runMigrations();
 
@@ -150,17 +147,6 @@ describe('database migrations', () => {
     expect(barFetchTimes.collection.deleteMany).toHaveBeenCalledWith({ createdAt: { $exists: true } });
     const legacyStocks = { exchange: Exchange.Alpaca, feed: null };
     const setSip = { $set: { feed: AlpacaFeed.Sip } };
-    expect(readSymbols).toHaveBeenCalledWith('symbol', legacyStocks);
-
-    expect(updateBars.mock.calls).toEqual([
-      [{ ...legacyStocks, symbol: 'AAPL' }, setSip],
-      [{ ...legacyStocks, symbol: 'MSFT' }, setSip],
-    ]);
-
-    const writeToTerminal = jest.mocked(process.stdout.write);
-    const shownPercentages = writeToTerminal.mock.calls.map(([text]: any[]) => text.match(/\d+%/)?.[0]);
-    const progressBarRemoved = undefined;
-    expect(shownPercentages).toEqual(['0%', '50%', '99%', progressBarRemoved]);
     expect(barFetchTimes.collection.updateMany).toHaveBeenCalledWith(legacyStocks, setSip, expect.anything());
   });
 
@@ -183,13 +169,20 @@ describe('database migrations', () => {
     let storedBlocks: BarBlock[];
     let dropOldBars: jest.Mock<any>;
 
+    function mockDocuments(documents: object[]): jest.SpiedFunction<any> {
+      return jest.spyOn(oldBars, 'find').mockReturnValue({ sort: () => documents });
+    }
+
     function mockCollections(): void {
       mockOtherMigrations(['bars']);
       storedBlocks = [];
       dropOldBars = jest.spyOn(oldBars, 'drop').mockResolvedValue(true) as any;
+      jest.spyOn(oldBars, 'indexExists').mockResolvedValue(false);
       jest.spyOn(oldBars, 'createIndex').mockResolvedValue('index');
-      jest.spyOn(oldBars, 'aggregate').mockReturnValue({ toArray: async () => TICKERS.map((ticker) => ({ _id: ticker })) });
-      jest.spyOn(oldBars, 'find').mockReturnValue({ sort: () => ({ toArray: async () => DOCUMENTS }) });
+      jest
+        .spyOn(oldBars, 'aggregate')
+        .mockReturnValue({ toArray: async () => TICKERS.map((ticker) => ({ _id: { feed: null, ...ticker } })) });
+      mockDocuments(DOCUMENTS);
       jest.spyOn(barBlock, 'init').mockResolvedValue(barBlock);
 
       jest.spyOn(barBlock.collection, 'deleteMany').mockImplementation(async ({ symbol }: any) => {
@@ -245,22 +238,39 @@ describe('database migrations', () => {
       expect(dropOldBars).not.toHaveBeenCalled();
     });
 
-    it('deletes duplicate bars first', async () => {
+    it('stores duplicate bars only once', async () => {
       mockCollections();
-      const bulkWrite = jest.spyOn(oldBars, 'bulkWrite').mockResolvedValue({});
-
-      const createIndex = jest
-        .spyOn(oldBars, 'createIndex')
-        .mockRejectedValueOnce(Object.assign(new Error('duplicate key'), { code: 11000 }))
-        .mockResolvedValue('index');
-
-      jest.spyOn(oldBars, 'aggregate').mockReturnValueOnce({ toArray: async () => [{ ids: ['kept', 'duplicate 1', 'duplicate 2'] }] });
+      mockDocuments(DOCUMENTS.flatMap((document) => [document, { ...document, openPrice: 0 }, { ...document, openPrice: 0 }]));
 
       await database.runMigrations();
 
-      expect(bulkWrite).toHaveBeenCalledWith([{ deleteMany: { filter: { _id: { $in: ['duplicate 1', 'duplicate 2'] } } } }]);
-      expect(createIndex).toHaveBeenCalledTimes(2);
+      const blocks: BarBlock[] = storedBlocks.filter((block) => block.symbol === 'AAPL');
+      const bars: Bars = createBarsFromBlocks(TICKERS[0], Timeframe._1Minute, blocks);
+      expect([...bars.openTimes.getValues()]).toEqual(DOCUMENTS.map((document) => document.openTime));
+      expect([...bars.openPrices.getValues()]).toEqual(DOCUMENTS.map((document) => document.openPrice));
       expect(dropOldBars).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds the bars of a stock without a feed to its SIP bars', async () => {
+      mockCollections();
+      const findOldBars = mockDocuments(DOCUMENTS);
+
+      jest.spyOn(oldBars, 'aggregate').mockReturnValue({
+        toArray: async () => [{ _id: { ...TICKERS[0], feed: AlpacaFeed.Sip } }, { _id: TICKERS[0] }],
+      });
+
+      await database.runMigrations();
+
+      expect(findOldBars.mock.calls.map(([filter]: any[]) => filter.feed)).toEqual([{ $in: [AlpacaFeed.Sip, null] }, AlpacaFeed.Iex]);
+    });
+
+    it('uses an existing index', async () => {
+      mockCollections();
+      jest.spyOn(oldBars, 'indexExists').mockResolvedValue(true);
+
+      await database.runMigrations();
+
+      expect(oldBars.createIndex).not.toHaveBeenCalled();
     });
   });
 });

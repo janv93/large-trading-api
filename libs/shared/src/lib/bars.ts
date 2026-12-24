@@ -44,12 +44,12 @@ export class NumberColumn {
 
   public set(i: number, value: number): void {
     if (i > this.bars.index) throw new RangeError(`${this.name} cannot be set for bar ${i} at bar ${this.bars.index}`);
-    if (i >= this.values.length) this.grow();
+    if (i >= this.values.length) this.extend(Math.max(this.bars.totalCount, 2 * this.values.length));
     this.values[i] = value;
   }
 
   public getValues(): Float64Array {
-    if (this.values.length < this.bars.count) this.grow();
+    if (this.values.length < this.bars.count) this.extend(this.bars.totalCount);
     return this.values.subarray(0, this.bars.count);
   }
 
@@ -74,11 +74,11 @@ export class NumberColumn {
     return new RangeError(`${this.name} cannot be read for bar ${i} at bar ${this.bars.index}`);
   }
 
-  private grow(): void {
-    const largerValues = new Float64Array(Math.max(this.bars.totalCount, 2 * this.values.length));
-    largerValues.set(this.values);
-    largerValues.fill(NaN, this.values.length);
-    this.values = largerValues;
+  private extend(length: number): void {
+    const extendedValues = new Float64Array(length);
+    extendedValues.set(this.values);
+    extendedValues.fill(NaN, this.values.length);
+    this.values = extendedValues;
   }
 }
 
@@ -306,8 +306,11 @@ export class Bars implements ExchangeSymbol {
     sourceBars.numberColumns.forEach((sourceColumn) => {
       if (sourceColumn.isEmpty) return;
       const sourceValues: Float64Array = sourceColumn.getValues();
-      const targetColumn: NumberColumn = this.getNumberColumn(sourceColumn.name, sourceColumn.period);
-      sourceIndices.forEach((sourceIndex, i) => targetColumn.set(targetIndices[i], sourceValues[sourceIndex]));
+      const targetValues: Float64Array = this.getNumberColumn(sourceColumn.name, sourceColumn.period).getValues();
+
+      sourceIndices.forEach((sourceIndex, i) => {
+        targetValues[targetIndices[i]] = sourceValues[sourceIndex];
+      });
     });
 
     sourceBars.objectColumns.forEach((sourceColumn, columnIndex) => {
