@@ -70,8 +70,8 @@ class Database extends Base {
     try {
       const newestBlock: BarBlock | null = await this.barBlock.findOne(filter).sort({ firstOpenTime: -1 }).lean<BarBlock>();
       const barsToWrite: Bars = createBarsFromBlocks(bars, timeframe, newestBlock ? [newestBlock] : []);
-      const newBarIndices: number[] = bars.getIndices().filter((i) => !newestBlock || bars.openTimes.at(i) > newestBlock.lastOpenTime);
-      barsToWrite.update(bars.select(newBarIndices));
+      const newBars: Bars = newestBlock ? bars.getBarsSince(newestBlock.lastOpenTime + 1) : bars;
+      barsToWrite.update(newBars);
 
       const bulkWriteOperations = createBarBlocks(barsToWrite).map((block: BarBlock) => ({
         replaceOne: {
@@ -82,7 +82,7 @@ class Database extends Base {
       }));
 
       await this.barBlock.bulkWrite(bulkWriteOperations, { ordered: true });
-      this.log(`Wrote ${newBarIndices.length} bars for ${symbol}`);
+      this.log(`Wrote ${newBars.count} bars for ${symbol}`);
     } catch (err) {
       this.logErr('Failed to write bars: ', err);
       throw err;

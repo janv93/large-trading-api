@@ -94,10 +94,7 @@ class BarHistory {
     const exchangeClient: BaseExchange = this.exchanges[exchange];
     const downloadedBars: Bars = await exchangeClient.fetchBarsFromStartUntilNow(symbol, startTime, timeframe, feed);
     // The exchange can repeat the last stored bar at the start of the download.
-    const newBarIndices: number[] = downloadedBars
-      .getIndices()
-      .filter((i) => lastStoredOpenTime === undefined || downloadedBars.openTimes.at(i) > lastStoredOpenTime);
-    return downloadedBars.select(newBarIndices);
+    return lastStoredOpenTime === undefined ? downloadedBars : downloadedBars.getBarsSince(lastStoredOpenTime + 1);
   }
 }
 
