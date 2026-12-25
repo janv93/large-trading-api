@@ -1,6 +1,6 @@
 ﻿import { beforeEach, describe, expect, it } from '@jest/globals';
 import { BacktestSignal, Bar, Bars, Signal } from '@shared';
-import { BacktesterState } from '@interfaces';
+import { BacktesterPosition, BacktesterState } from '@interfaces';
 import Backtester from '../../../src/backtesting/backtester/backtester';
 import { createBars, createPrices } from '../../bar-helpers';
 
@@ -974,7 +974,7 @@ describe('Backtester', () => {
     const state: BacktesterState = runStep(bars, 0);
 
     expect(bars.getSignals(0)).toHaveLength(2);
-    expect(state.positions!.count).toBe(0);
+    expect(state.positions).toEqual([]);
   });
 
   it('exits the referenced position when an entry signal with size 0 comes before it in the same bar', () => {
@@ -1068,9 +1068,7 @@ describe('Backtester', () => {
     expect(bars.activePositionSizes.at(2)).toBeCloseTo(1.5); // only B remains active (size = 1 * (1 + 0.5))
     expect(bars.profitsWithCosts.at(3)).toBe(3); // B exited (300→400, +50%)
     expect(bars.activePositionSizes.at(3)).toBe(0);
-    expect(state.positions!.count).toBe(1);
-    expect(state.positions!.exitBarIndices[0]).toBe(3);
-    expect(state.positions!.exitSignalIndices[0]).toBe(0);
+    expect(state.positions!.map((p) => p.exitSignalReference)).toEqual([{ barIndex: 3, signalIndex: 0 }]);
   });
 
   it('keeps one position per entry reference while repeatedly evaluating the same bar', () => {
@@ -1095,8 +1093,8 @@ describe('Backtester', () => {
     bars.setPrices(0, createPrices(110));
     backtester.stepCalcBacktestPerformance(bars, state, 0.01);
 
-    expect(state.positions!.count).toBe(1);
-    expect(state.positions!.isExited(0)).toBe(false);
+    expect(state.positions).toHaveLength(1);
+    expect(state.positions![0].exited).toBe(false);
     expect(bars.profitsWithCosts.at(0)).toBeCloseTo(0.09);
 
     bars.setPrices(0, createPrices(89));
@@ -1104,10 +1102,9 @@ describe('Backtester', () => {
     bars.setPrices(0, createPrices(100));
     backtester.stepCalcBacktestPerformance(bars, state, 0.01);
 
-    expect(state.positions!.count).toBe(1);
-    expect(state.positions!.isExited(0)).toBe(true);
-    expect(state.positions!.exitBarIndices[0]).toBe(0);
-    expect(state.positions!.exitSignalIndices[0]).toBe(1);
+    expect(state.positions).toHaveLength(1);
+    expect(state.positions![0].exited).toBe(true);
+    expect(state.positions![0].exitSignalReference).toEqual({ barIndex: 0, signalIndex: 1 });
     expect(bars.activePositionSizes.at(0)).toBe(0);
   });
 
@@ -1140,7 +1137,8 @@ describe('Backtester', () => {
       { barIndex: 0, signalIndex: 1 },
     ]);
 
-    expect(state.positions!.getActiveEntrySignalReferences()).toEqual([{ barIndex: 1, signalIndex: 1 }]);
+    const activePositions: BacktesterPosition[] = state.positions!.filter((p) => !p.exited);
+    expect(activePositions.map((p) => p.entrySignalReference)).toEqual([{ barIndex: 1, signalIndex: 1 }]);
   });
 
   it('charges the funding of a bar in the next bar to the positions active at its start on their value at its open', () => {

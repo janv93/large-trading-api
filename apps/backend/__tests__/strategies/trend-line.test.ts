@@ -56,7 +56,7 @@ describe('trend-line breakthrough strategy', () => {
 
     if (entryPrice === undefined) {
       expect(bars.getSignals(70)).toEqual([]);
-      expect(backtesterState.positions!.count).toBe(0);
+      expect(backtesterState.positions).toEqual([]);
 
       const pullbackPrice: number = signal === Signal.Buy ? 100.1 : 99.9;
       bars.setPrices(70, createPrices(pullbackPrice));
@@ -64,14 +64,14 @@ describe('trend-line breakthrough strategy', () => {
       backtester.stepCalcBacktestPerformance(bars, backtesterState, 0);
 
       expect(bars.getSignals(70)).toEqual([]);
-      expect(backtesterState.positions!.count).toBe(0);
+      expect(backtesterState.positions).toEqual([]);
       return;
     }
 
     expect(bars.getSignals(70)).toHaveLength(1);
     expect(bars.getSignals(70)[0]).toMatchObject({ signal, price: entryPrice, size: 0.4 });
-    expect(backtesterState.positions!.count).toBe(1);
-    expect(backtesterState.positions!.entryPrices[0]).toBe(entryPrice);
+    expect(backtesterState.positions).toHaveLength(1);
+    expect(backtesterState.positions![0].entryPrice).toBe(entryPrice);
 
     bars.setPrices(70, createPrices(entryPrice));
     strategy.stepSetSignals(bars, state, { percentOfProfit: 0.5 });
@@ -79,7 +79,7 @@ describe('trend-line breakthrough strategy', () => {
 
     expect(bars.getSignals(70)).toHaveLength(1);
     expect(bars.getSignals(70)[0].price).toBe(entryPrice);
-    expect(backtesterState.positions!.count).toBe(1);
+    expect(backtesterState.positions).toHaveLength(1);
     expect(bars.profitsWithCosts.at(70)).toBe(0);
   });
 
