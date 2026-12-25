@@ -61,7 +61,7 @@ export default class Backtester extends Base {
   // remove exited positions only when the next bar starts, because live runs a bar again on every tick, which would enter the positions entered in it again, and the next bar charges its funding to them
   private updateStateForNewBar(bars: Bars, state: Required<BacktesterState>): void {
     state.profitWithCosts -= this.calcFundingCost(state.positions, bars, bars.index - 1);
-    state.positions = state.positions.filter((p) => !p.exited);
+    if (state.positions.some((p) => p.exited)) state.positions = state.positions.filter((p) => !p.exited);
     state.barIndex = bars.index;
   }
 
