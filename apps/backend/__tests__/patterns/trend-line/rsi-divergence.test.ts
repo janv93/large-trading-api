@@ -36,7 +36,7 @@ describe('stepRsiDivergence', () => {
     bars.add(createBar(360_000, 100));
     const currentLine: TrendLine = createTrendLine(0, 6);
     state.confirmedTrendLines!.push(currentLine);
-    bars.trendLines.get(0)!.push(currentLine);
+    bars.trendLines.set(0, [...bars.trendLines.get(0)!, currentLine]);
 
     for (let i = 0; i < 2; i++) {
       expect(controller.stepRsiDivergence(bars, state, 0.5)).toBeUndefined();

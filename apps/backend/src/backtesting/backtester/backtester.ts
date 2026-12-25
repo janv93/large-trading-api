@@ -35,11 +35,11 @@ export default class Backtester extends Base {
 
     if (state.barIndex < bars.index) this.updateStateForNewBar(bars, state);
 
-    const signals: readonly BacktestSignal[] = bars.getSignals(bars.index);
+    const strategySignals: readonly BacktestSignal[] = bars.getSignals(bars.index);
     const prices: BarPrices = bars.getPrices(bars.index);
 
-    this.catchBadSignals(signals);
-    this.replaceExitAllSignals(state.positions, signals);
+    this.catchBadSignals(strategySignals);
+    const signals: readonly BacktestSignal[] = this.replaceExitAllSignals(bars, strategySignals, state.positions);
     this.exitPositionsBeforeBarClose(bars, signals, prices, commission, state);
     this.updateTrailingStopLosses(state.positions, prices);
 
@@ -192,13 +192,21 @@ export default class Backtester extends Base {
     return exitSignals.find((exitSignal) => this.referencesPosition(exitSignal, position));
   }
 
-  private replaceExitAllSignals(positions: BacktesterPosition[], signals: readonly BacktestSignal[]): void {
-    for (const signal of signals) {
-      if (signal.signal === Signal.ExitAll) {
-        signal.signal = Signal.Exit;
-        signal.entrySignalReferences = positions.filter((p) => !p.exited).map((p) => p.entrySignalReference);
-      }
-    }
+  private replaceExitAllSignals(
+    bars: Bars,
+    signals: readonly BacktestSignal[],
+    positions: BacktesterPosition[],
+  ): readonly BacktestSignal[] {
+    if (!signals.some((s) => s.signal === Signal.ExitAll)) return signals;
+
+    const entrySignalReferences: SignalReference[] = positions.filter((p) => !p.exited).map((p) => p.entrySignalReference);
+
+    const replacedSignals: BacktestSignal[] = signals.map((s) => {
+      return s.signal === Signal.ExitAll ? { ...s, signal: Signal.Exit, entrySignalReferences } : s;
+    });
+
+    bars.signals.set(bars.index, replacedSignals);
+    return replacedSignals;
   }
 
   private referencesPosition(signal: BacktestSignal, position: BacktesterPosition): boolean {

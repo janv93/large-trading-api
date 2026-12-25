@@ -1,6 +1,6 @@
 export class LinearFunction {
-  public m: number;
-  public b: number;
+  public readonly m: number;
+  public readonly b: number;
 
   constructor(mOrX1: number, bOrY1: number, x2?: number, y2?: number) {
     if (x2 !== undefined && y2 !== undefined) {

@@ -50,7 +50,7 @@ export class NumberColumn {
     if (isChanged) this.bars.reportChange(i);
   }
 
-  public getValues(): Float64Array {
+  public getValues(): Readonly<Float64Array> {
     const values: Float64Array = this.values.length < this.bars.count ? this.getExtendedValues(this.bars.count) : this.values;
     return values.subarray(0, this.bars.count);
   }
@@ -100,7 +100,7 @@ export class ObjectColumn<T> {
     public readonly name: string,
   ) {}
 
-  public get(i: number): T | undefined {
+  public get(i: number): Readonly<T> | undefined {
     if (i > this.bars.index) throw new RangeError(`${this.name} cannot be read for bar ${i} at bar ${this.bars.index}`);
     return this.objects.get(i);
   }

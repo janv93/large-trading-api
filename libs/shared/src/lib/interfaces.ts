@@ -145,33 +145,33 @@ export interface BarsHeaderNumberColumn {
 }
 
 export interface BacktestSignal {
-  uniqueIdentifier?: string; // only needed for live mode, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
-  signal: Signal;
-  price: number;
-  size?: number; // not required if exit
-  positionExitTrigger?: PositionExitTrigger;
-  entrySignalReferences?: SignalReference[]; // only for exits to refer to the position which is exited
+  readonly uniqueIdentifier?: string; // only needed for live mode, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
+  readonly signal: Signal;
+  readonly price: number;
+  readonly size?: number; // not required if exit
+  readonly positionExitTrigger?: PositionExitTrigger;
+  readonly entrySignalReferences?: readonly SignalReference[]; // only for exits to refer to the position which is exited
 }
 
 export interface SignalReference {
-  barIndex: number;
-  signalIndex: number; // index of the signal in the bar's backtest signals array in case there are multiple signals in the same bar
+  readonly barIndex: number;
+  readonly signalIndex: number; // index of the signal in the bar's backtest signals array in case there are multiple signals in the same bar
 }
 
 export interface PositionExitTrigger {
-  tpSl?: TakeProfitStopLoss;
-  tSl?: TrailingStopLoss;
+  readonly tpSl?: TakeProfitStopLoss;
+  readonly tSl?: TrailingStopLoss;
 }
 
 export interface TakeProfitStopLoss {
-  takeProfit: number;
-  stopLoss: number;
-  asVolatilityFactor?: boolean; // if true, tp/sl are multiplied by (ATR / price) of the completed bars before entry
+  readonly takeProfit: number;
+  readonly stopLoss: number;
+  readonly asVolatilityFactor?: boolean; // if true, tp/sl are multiplied by (ATR / price) of the completed bars before entry
 }
 
 export interface TrailingStopLoss {
-  stopLoss: number; // if percentOfProfit is set, this serves as minimum stopLoss
-  percentOfProfit?: number; // use percent of peak profit as stop loss
+  readonly stopLoss: number; // if percentOfProfit is set, this serves as minimum stopLoss
+  readonly percentOfProfit?: number; // use percent of peak profit as stop loss
 }
 
 export interface PivotPoint {
@@ -188,7 +188,7 @@ export interface MarketStructureStats {
 export interface RsiDivergenceData {
   regular?: number;
   hidden?: number;
-  originTrendLines: TrendLine[];
+  originTrendLines: readonly TrendLine[];
 }
 
 export interface TrendLine {

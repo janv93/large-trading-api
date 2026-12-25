@@ -59,7 +59,7 @@ class CumulativeStrategy {
     const price: number = bars.closePrices.at(i);
     const pattern = this.activeCalls === 1 ? { hammer: true } : { doji: true };
     const previousDivergence: RsiDivergenceData | undefined = bars.rsiDivergences.get(i);
-    const previousBreakthroughs: TrendLine[] = bars.trendLineBreakthroughs.get(i) ?? [];
+    const previousBreakthroughs: readonly TrendLine[] = bars.trendLineBreakthroughs.get(i) ?? [];
 
     bars.candlestickPatterns.set(i, { ...bars.candlestickPatterns.get(i), ...pattern });
 

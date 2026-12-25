@@ -30,7 +30,7 @@ export default abstract class TrendLineBase extends Base {
 
       if (this.isPriceCrossingTrendLine(bars, trendLine, i)) {
         const brokenTrendLine: TrendLine = { ...trendLine, breakThroughIndex: i };
-        const breakthroughs: TrendLine[] = bars.trendLineBreakthroughs.get(i) ?? [];
+        const breakthroughs: readonly TrendLine[] = bars.trendLineBreakthroughs.get(i) ?? [];
 
         if (!breakthroughs.some((line) => this.isSameTrendLine(line, trendLine))) {
           bars.trendLineBreakthroughs.set(i, [...breakthroughs, brokenTrendLine]);
@@ -89,7 +89,7 @@ export default abstract class TrendLineBase extends Base {
 
   protected confirmTrendLine(bars: Bars, state: TrendLineStepState | TrendLinesFromPivotPointsStepState, trendLine: TrendLine): void {
     if (this.hasConfirmedTrendLine(state, trendLine)) return;
-    const trendLines: TrendLine[] = bars.trendLines.get(trendLine.startIndex) ?? [];
+    const trendLines: readonly TrendLine[] = bars.trendLines.get(trendLine.startIndex) ?? [];
     bars.trendLines.set(trendLine.startIndex, [...trendLines, trendLine]);
     state.confirmedTrendLines!.push(trendLine);
   }
@@ -110,7 +110,7 @@ export default abstract class TrendLineBase extends Base {
   }
 
   protected removeTrendLine(bars: Bars, trendLine: TrendLine): void {
-    const trendLines: TrendLine[] = bars.trendLines.get(trendLine.startIndex) ?? [];
+    const trendLines: readonly TrendLine[] = bars.trendLines.get(trendLine.startIndex) ?? [];
     bars.trendLines.set(
       trendLine.startIndex,
       trendLines.filter((line) => !this.isSameTrendLine(line, trendLine)),
