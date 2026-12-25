@@ -223,7 +223,8 @@ class BarReferenceStrategy {
     }
 
     this.referencesMatched &&= state.pivotPoint === bars.pivotPoints.get(0) && this.bars === bars && this.state === state;
-    state.pivotPoint.space = bars.count;
+    state.pivotPoint = { ...state.pivotPoint, space: bars.count };
+    bars.pivotPoints.set(0, state.pivotPoint);
   }
 }
 

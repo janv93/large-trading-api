@@ -29,14 +29,15 @@ export default abstract class TrendLineBase extends Base {
       if (i < rangeStart) continue;
 
       if (this.isPriceCrossingTrendLine(bars, trendLine, i)) {
+        const brokenTrendLine: TrendLine = { ...trendLine, breakThroughIndex: i };
         const breakthroughs: TrendLine[] = bars.trendLineBreakthroughs.get(i) ?? [];
 
         if (!breakthroughs.some((line) => this.isSameTrendLine(line, trendLine))) {
-          bars.trendLineBreakthroughs.set(i, [...breakthroughs, trendLine]);
-          newBreakthroughs.push(trendLine);
+          bars.trendLineBreakthroughs.set(i, [...breakthroughs, brokenTrendLine]);
+          newBreakthroughs.push(brokenTrendLine);
         }
 
-        trendLine.breakThroughIndex = i;
+        this.replaceTrendLine(bars, state, brokenTrendLine);
       }
     }
 
@@ -134,6 +135,12 @@ export default abstract class TrendLineBase extends Base {
 
   protected getBufferLength(trendLine: TrendLine): number {
     return Math.round(trendLine.length * this.BUFFER_PERCENTAGE);
+  }
+
+  private replaceTrendLine(bars: Bars, state: TrendLineStepState | TrendLinesFromPivotPointsStepState, trendLine: TrendLine): void {
+    const getCurrentTrendLine = (line: TrendLine): TrendLine => (this.isSameTrendLine(line, trendLine) ? trendLine : line);
+    bars.trendLines.set(trendLine.startIndex, bars.trendLines.get(trendLine.startIndex)!.map(getCurrentTrendLine));
+    state.confirmedTrendLines = state.confirmedTrendLines!.map(getCurrentTrendLine);
   }
 
   private getPrice(bars: Bars, index: number, position: TrendLinePosition): number {

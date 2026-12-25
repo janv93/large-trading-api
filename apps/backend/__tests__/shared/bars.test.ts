@@ -191,6 +191,48 @@ describe('bars', () => {
     expect(bars.closePrices.getValues().buffer.byteLength).toBe(1000 * Float64Array.BYTES_PER_ELEMENT);
   });
 
+  it('reports every changed bar to all callbacks', () => {
+    const bars: Bars = createBars([createBar(0, 10), createBar(60_000, 11)]);
+    const reportedIndices: Set<number>[] = [new Set(), new Set()];
+    reportedIndices.forEach((indices) => bars.addChangeCallback((index) => indices.add(index)));
+
+    const expectReported = (expectedIndices: number[]): void => {
+      expect(reportedIndices.map((indices) => [...indices])).toEqual([expectedIndices, expectedIndices]);
+      reportedIndices.forEach((indices) => indices.clear());
+    };
+
+    bars.closePrices.set(0, 10);
+    expectReported([]);
+    bars.closePrices.set(0, 12);
+    expectReported([0]);
+    bars.addSignal({ signal: Signal.Buy, price: 11, size: 1 });
+    expectReported([1]);
+    bars.add(createBar(120_000, 13));
+    expectReported([2]);
+    bars.update(createBars([createBar(60_000, 14), createBar(180_000, 15)]));
+    expectReported([1, 3]);
+  });
+
+  it('reports a change after the new value is set', () => {
+    const bars: Bars = createBars([createBar(0, 10)]);
+    const reportedPrices: number[] = [];
+    bars.addChangeCallback((index) => reportedPrices.push(bars.closePrices.at(index)));
+    bars.closePrices.set(0, 12);
+    expect(reportedPrices).toEqual([12]);
+  });
+
+  it('reports no more changes to a deleted callback', () => {
+    const bars: Bars = createBars([createBar(0, 10)]);
+    const reports: string[] = [];
+    const deletedCallback = (index: number): number => reports.push(`deleted ${index}`);
+    const keptCallback = (index: number): number => reports.push(`kept ${index}`);
+    bars.addChangeCallback(deletedCallback);
+    bars.addChangeCallback(keptCallback);
+    bars.deleteChangeCallback(deletedCallback);
+    bars.closePrices.set(0, 12);
+    expect(reports).toEqual(['kept 0']);
+  });
+
   it('finds every bar that changed in any value', () => {
     const previousBars: Bars = createBars([0, 1, 2, 3, 4].map((i) => createBar(i * 60_000, 10)));
     const bars: Bars = previousBars.select(previousBars.getIndices());

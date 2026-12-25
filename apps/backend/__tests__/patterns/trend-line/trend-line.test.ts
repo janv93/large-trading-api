@@ -204,17 +204,22 @@ describe.each([
 
     expect(state.confirmedTrendLines).toContain(completedTrendLine);
     expect(completedTrendLine.function.getY(6)).toBeCloseTo(reflectPrice(102));
-    expect(controller.stepTrendLineBreakthroughs(bars, state, false)).toContain(completedTrendLine);
-    expect(completedTrendLine.breakThroughIndex).toBe(7);
+    const brokenTrendLine: TrendLine = controller
+      .stepTrendLineBreakthroughs(bars, state, false)
+      .find((line) => line.startIndex === 1 && line.endIndex === 6 && line.position === position)!;
+
+    expect(brokenTrendLine).toEqual({ ...completedTrendLine, breakThroughIndex: 7 });
+    expect(completedTrendLine.breakThroughIndex).toBeUndefined();
 
     for (const price of [103, 98, 104]) {
       setTickPrice(bars, reflectPrice(price));
       controller.stepTrendLines(bars, state, 5, 5, false, false);
-      expect(controller.stepTrendLineBreakthroughs(bars, state, false)).not.toContain(completedTrendLine);
-      expect(bars.trendLineBreakthroughs.get(7)).toContain(completedTrendLine);
-      expect(bars.trendLineBreakthroughs.get(7)?.filter((line) => line === completedTrendLine)).toHaveLength(1);
-      expect(bars.trendLines.get(1)).toContain(completedTrendLine);
-      expect(completedTrendLine.function.getY(7)).toBe(breakthroughPrice);
+      expect(controller.stepTrendLineBreakthroughs(bars, state, false)).not.toContainEqual(brokenTrendLine);
+      expect(bars.trendLineBreakthroughs.get(7)).toContain(brokenTrendLine);
+      expect(bars.trendLineBreakthroughs.get(7)?.filter((line) => line.startIndex === 1 && line.endIndex === 6)).toEqual([brokenTrendLine]);
+      expect(bars.trendLines.get(1)).toContain(brokenTrendLine);
+      expect(bars.trendLines.get(1)).not.toContain(completedTrendLine);
+      expect(brokenTrendLine.function.getY(7)).toBe(breakthroughPrice);
     }
   });
 
@@ -295,7 +300,8 @@ describe.each([
 
     bars.add(createBar(bars.count * 60_000, reflectPrice(99)));
     step();
-    expect(controller.stepTrendLineBreakthroughs(bars, state, true)).toContain(confirmedTrendLine);
+    const brokenTrendLine: TrendLine = { ...confirmedTrendLine, breakThroughIndex: 4 };
+    expect(controller.stepTrendLineBreakthroughs(bars, state, true)).toContainEqual(brokenTrendLine);
 
     for (const price of [104, 99, 104, 99]) {
       setTickPrice(bars, reflectPrice(price));
@@ -303,8 +309,8 @@ describe.each([
       expect(controller.stepTrendLineBreakthroughs(bars, state, true)).toEqual([]);
       expect(state.confirmedTrendLines!.filter(matchesLine)).toEqual([]);
       expect(state.pendingTrendLines).toEqual([]);
-      expect(bars.trendLines.get(1)?.filter(matchesLine)).toEqual([confirmedTrendLine]);
-      expect(bars.trendLineBreakthroughs.get(4)?.filter(matchesLine)).toEqual([confirmedTrendLine]);
+      expect(bars.trendLines.get(1)?.filter(matchesLine)).toEqual([brokenTrendLine]);
+      expect(bars.trendLineBreakthroughs.get(4)?.filter(matchesLine)).toEqual([brokenTrendLine]);
     }
   });
 
@@ -354,13 +360,13 @@ describe.each([
 
       bars.setPrices(bars.index, { open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks.at(-1)! });
       bars.add(createBar(bars.count * 60_000, reflectPrice(99)));
-      const breakthroughs: TrendLine[] = step();
-      expect(breakthroughs.includes(pendingTrendLine)).toBe(!lateCrossing);
-      expect(pendingTrendLine.breakThroughIndex).toBe(lateCrossing ? undefined : 58);
-      expect(bars.trendLines.get(9)?.includes(pendingTrendLine) ?? false).toBe(!lateCrossing);
-      expect(state.pendingTrendLines).not.toContain(pendingTrendLine);
-      expect(step()).not.toContain(pendingTrendLine);
-      expect(bars.trendLineBreakthroughs.get(58)?.filter((line) => line === pendingTrendLine) ?? []).toHaveLength(lateCrossing ? 0 : 1);
+      const matchesLine = (line: TrendLine): boolean => line.startIndex === 9 && line.endIndex === 49 && line.position === position;
+      const expectedBreakthroughs: TrendLine[] = lateCrossing ? [] : [{ ...pendingTrendLine, breakThroughIndex: 58 }];
+      expect(step().filter(matchesLine)).toEqual(expectedBreakthroughs);
+      expect(bars.trendLines.get(9)?.filter(matchesLine) ?? []).toEqual(expectedBreakthroughs);
+      expect(state.pendingTrendLines!.filter(matchesLine)).toEqual([]);
+      expect(step().filter(matchesLine)).toEqual([]);
+      expect(bars.trendLineBreakthroughs.get(58)?.filter(matchesLine) ?? []).toEqual(expectedBreakthroughs);
     },
   );
 });

@@ -1,9 +1,9 @@
-import { BacktestSignal, BarPrices, Bars, StrategyParams, decodeBars, encodeBars } from '@shared';
+import { BacktestSignal, BarPrices, Bars, StrategyParams, encodeBars } from '@shared';
 import { BacktesterState, LiveFundingTimeRange, LivePriceTick, StrategyState } from '@interfaces';
 import { calcBarCloseTime, calcNextBarOpenTime, clock } from '@utils';
 
 export default class LiveWorkerLifecycle {
-  private readonly sentBars: Bars;
+  private readonly changedIndices = new Set<number>();
   private readonly strategyState: StrategyState = {};
   private observedPrices?: BarPrices;
   private readonly backtesterState: BacktesterState = {};
@@ -15,7 +15,7 @@ export default class LiveWorkerLifecycle {
     private readonly strategyParams: StrategyParams,
     private readonly commission: number,
   ) {
-    this.sentBars = new Bars(bars, bars.timeframe);
+    this.bars.addChangeCallback((index) => this.changedIndices.add(index));
   }
 
   public async addCompletedBars(completedBars: Bars): Promise<void> {
@@ -71,11 +71,10 @@ export default class LiveWorkerLifecycle {
   }
 
   public getEncodedChangedBars(): Uint8Array | undefined {
-    const changedIndices: number[] = this.bars.getChangedIndices(this.sentBars);
-    if (!changedIndices.length) return undefined;
-    const encodedBars: Uint8Array = encodeBars(this.bars.select(changedIndices));
-    this.sentBars.update(decodeBars(encodedBars));
-    return encodedBars;
+    if (!this.changedIndices.size) return undefined;
+    const changedIndices: number[] = [...this.changedIndices].sort((a, b) => a - b);
+    this.changedIndices.clear();
+    return encodeBars(this.bars.select(changedIndices));
   }
 
   private isActiveBarCompleted(): boolean {

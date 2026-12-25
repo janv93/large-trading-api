@@ -48,7 +48,7 @@ describe('trend-line breakthrough strategy', () => {
     const strategy = new TrendLineBreakthrough();
     strategy.stepSetSignals(bars, state, { percentOfProfit: 0.5 });
 
-    expect(trendLine.breakThroughIndex).toBe(70);
+    expect(bars.trendLines.get(10)).toEqual([{ ...trendLine, breakThroughIndex: 70 }]);
     expect(trendLine.function.getY(70)).toBe(100);
     const backtester = new Backtester();
     const backtesterState: BacktesterState = {};

@@ -45,7 +45,9 @@ export class NumberColumn {
   public set(i: number, value: number): void {
     if (i > this.bars.index) throw new RangeError(`${this.name} cannot be set for bar ${i} at bar ${this.bars.index}`);
     if (i >= this.values.length) this.values = this.getExtendedValues(Math.max(this.bars.totalCount, 2 * this.values.length));
+    const isChanged: boolean = value !== this.values[i];
     this.values[i] = value;
+    if (isChanged) this.bars.reportChange(i);
   }
 
   public getValues(): Float64Array {
@@ -106,6 +108,7 @@ export class ObjectColumn<T> {
   public set(i: number, object: T): void {
     if (i > this.bars.index) throw new RangeError(`${this.name} cannot be set for bar ${i} at bar ${this.bars.index}`);
     this.objects.set(i, object);
+    this.bars.reportChange(i);
   }
 
   public getIndices(): number[] {
@@ -185,6 +188,7 @@ export class Bars implements ExchangeSymbol {
   ];
 
   private readonly indicators: NumberColumn[] = [];
+  private changeCallbacks: ((index: number) => void)[] = [];
 
   constructor(
     { exchange, symbol, feed }: ExchangeSymbol,
@@ -203,6 +207,18 @@ export class Bars implements ExchangeSymbol {
 
   public get numberColumns(): NumberColumn[] {
     return [...this.barColumns, ...this.indicators];
+  }
+
+  public addChangeCallback(callback: (index: number) => void): void {
+    this.changeCallbacks.push(callback);
+  }
+
+  public deleteChangeCallback(callback: (index: number) => void): void {
+    this.changeCallbacks = this.changeCallbacks.filter((c) => c !== callback);
+  }
+
+  public reportChange(index: number): void {
+    for (const callback of this.changeCallbacks) callback(index);
   }
 
   public restart(): void {
@@ -302,6 +318,7 @@ export class Bars implements ExchangeSymbol {
     this.totalCount = totalCount;
     this.index = totalCount - 1;
     this.copyBars(changedBars, changedIndices, targetIndices);
+    for (const index of targetIndices) this.reportChange(index);
   }
 
   public getChangedIndices(previousBars: Bars): number[] {

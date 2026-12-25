@@ -192,14 +192,14 @@ export interface RsiDivergenceData {
 }
 
 export interface TrendLine {
-  function: LinearFunction;
-  startIndex: number;
-  endIndex: number;
-  breakThroughIndex?: number;
-  length: number;
-  slope: Slope;
-  position: TrendLinePosition;
-  againstTrend?: boolean;
+  readonly function: LinearFunction;
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly breakThroughIndex?: number;
+  readonly length: number;
+  readonly slope: Slope;
+  readonly position: TrendLinePosition;
+  readonly againstTrend?: boolean;
 }
 
 export interface BarCandlestickPatterns {
