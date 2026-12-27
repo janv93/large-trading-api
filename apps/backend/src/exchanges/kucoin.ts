@@ -1,4 +1,4 @@
-﻿import { Bar, Exchange, Timeframe } from '@shared';
+﻿import { BarPrices, Bars, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import { NS_PER_MS } from '@constants';
@@ -43,22 +43,21 @@ class Kucoin extends FuturesExchange {
   /**
    * fetch startTime to now timeframes
    */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bars> {
     if (!(await this.isValidSymbol(symbol))) throw new Error('Invalid symbol');
-    const bars: Bar[] = [];
+    const bars = new Bars({ exchange: this.exchange, symbol }, timeframe);
     let nextStartTime: number = startTime;
 
     while (true) {
-      const pageBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStartTime);
-      bars.push(...pageBars);
-      if (pageBars.length < 200) break;
-      nextStartTime = pageBars.at(-1)!.times.open + timeframeToMilliseconds(timeframe);
+      const pageBars: Bars = await this.fetchBars(symbol, timeframe, nextStartTime);
+      bars.append(pageBars);
+      if (pageBars.lengthAtIndex < 200) break;
+      nextStartTime = pageBars.openTimes.at(pageBars.index) + timeframeToMilliseconds(timeframe);
     }
 
-    if (!bars.length) return [];
-    bars.sort((a, b) => a.times.open - b.times.open);
-    this.logReceivedBars(symbol, bars);
-    return bars;
+    const sortedBars: Bars = bars.getSortedUniqueBars();
+    this.logReceivedBars(sortedBars);
+    return sortedBars;
   }
 
   protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
@@ -79,36 +78,25 @@ class Kucoin extends FuturesExchange {
     }
   }
 
-  private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bar[]> {
+  private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bars> {
     const URL = 'https://api-futures.kucoin.com/api/v1/kline/query';
     const queryParams = { granularity: timeframeToMinutes(timeframe), symbol, from: startTime };
     this.log('GET ' + this.createUrl(URL, queryParams));
 
     const requestTime: number = clock.now();
     const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(URL, { params: queryParams }));
-    return this.cutOngoingBar(this.mapBars(symbol, timeframe, this.getCheckedData(response)), requestTime);
+    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, this.getCheckedData(response)), requestTime);
   }
 
-  private mapBars(symbol: string, timeframe: Timeframe, klines: any[]): Bar[] {
-    return klines.map((kline: any) => {
-      return {
-        symbol,
-        exchange: this.exchange,
-        timeframe,
-        times: {
-          open: kline[0],
-        },
-        prices: {
-          open: Number(kline[1]),
-          high: Number(kline[2]),
-          low: Number(kline[3]),
-          close: Number(kline[4]),
-        },
-        volume: Number(kline[5]),
-        fundingRate: 0,
-        backtest: { signals: [] },
-      };
+  private createBars(symbol: string, timeframe: Timeframe, klines: any[]): Bars {
+    const bars = new Bars({ exchange: this.exchange, symbol }, timeframe);
+
+    klines.forEach((kline: any) => {
+      const prices: BarPrices = { open: Number(kline[1]), high: Number(kline[2]), low: Number(kline[3]), close: Number(kline[4]) };
+      bars.add(kline[0], prices, Number(kline[5]));
     });
+
+    return bars;
   }
 
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {

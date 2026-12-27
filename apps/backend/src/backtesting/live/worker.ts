@@ -1,4 +1,4 @@
-import { Bar } from '@shared';
+import { Bars, decodeBars } from '@shared';
 import { LiveFundingTimeRange, LivePriceTick } from '@interfaces';
 import { MessagePort, parentPort, workerData } from 'worker_threads';
 import Backtester from '../backtester/backtester';
@@ -9,15 +9,22 @@ if (!parentPort) {
 }
 
 const priceTickPort: MessagePort = parentPort;
-const { bars, strategyParams, strategyModulePath, commission, barsPort, fundingPort } = workerData;
+const { encodedBars, strategyParams, strategyModulePath, commission, barsPort, fundingPort } = workerData;
 
 const strategyInstance = new (require(strategyModulePath).default)();
 strategyInstance.silent = true;
 const backtesterInstance = new Backtester();
-const lifecycle = new LiveWorkerLifecycle(strategyInstance, backtesterInstance, strategyParams, commission);
+const completedBars: Bars = decodeBars(encodedBars);
+const lifecycle = new LiveWorkerLifecycle(
+  new Bars(completedBars, completedBars.timeframe),
+  strategyInstance,
+  backtesterInstance,
+  strategyParams,
+  commission,
+);
 
 function publishChangedBars(): void {
-  priceTickPort.postMessage(lifecycle.getChangedBars());
+  priceTickPort.postMessage(lifecycle.getEncodedChangedBars());
 }
 
 function requestFromMainThread<T>(requestPort: MessagePort, request: unknown): Promise<T | null> {
@@ -28,14 +35,13 @@ function requestFromMainThread<T>(requestPort: MessagePort, request: unknown): P
 }
 
 async function processPriceTickAfterMissingBars(priceTick: LivePriceTick): Promise<void> {
-  const missingBars: Bar[] | null = lifecycle.hasMissingBarsBefore(priceTick.time)
-    ? await requestFromMainThread<Bar[]>(barsPort, lifecycle.getNextOpenTime())
-    : [];
-
-  if (missingBars) {
-    await lifecycle.addCompletedBars(missingBars);
-    await lifecycle.processPriceTick(priceTick);
+  if (lifecycle.hasMissingBarsBefore(priceTick.time)) {
+    const encodedMissingBars: Uint8Array | null = await requestFromMainThread<Uint8Array>(barsPort, lifecycle.getNextOpenTime());
+    if (!encodedMissingBars) return;
+    await lifecycle.addCompletedBars(decodeBars(encodedMissingBars));
   }
+
+  await lifecycle.processPriceTick(priceTick);
 }
 
 async function handlePriceTick(priceTick: LivePriceTick): Promise<void> {
@@ -47,7 +53,7 @@ async function handlePriceTick(priceTick: LivePriceTick): Promise<void> {
 }
 
 async function run(): Promise<void> {
-  await lifecycle.addCompletedBars(bars);
+  await lifecycle.addCompletedBars(completedBars);
   publishChangedBars();
   priceTickPort.on('message', handlePriceTick);
 }

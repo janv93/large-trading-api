@@ -1,0 +1,28 @@
+import { describe, expect, it } from '@jest/globals';
+import { FRAME_HEADER_BYTES, FrameType, getFrameContentLength, getFrameType } from '@shared';
+import { writeFrame } from '@utils';
+import { PassThrough } from 'stream';
+
+describe('frames', () => {
+  it.each([
+    [FrameType.Heartbeat, new Uint8Array()],
+    [FrameType.Bars, Uint8Array.from({ length: 70_000 }, (_, i) => i)],
+    [FrameType.Error, new TextEncoder().encode('Größe fehlt')],
+  ])('states the type and length of its content (%s)', (type, content) => {
+    const output = new PassThrough();
+    writeFrame(output, type, content);
+    const frame: Buffer = output.read();
+    const header: Buffer = frame.subarray(0, FRAME_HEADER_BYTES);
+
+    expect(getFrameType(header)).toBe(type);
+    expect(getFrameContentLength(header)).toBe(content.length);
+    expect(new Uint8Array(frame.subarray(FRAME_HEADER_BYTES))).toEqual(content);
+  });
+
+  it('tells whether the output can take more', () => {
+    const output = new PassThrough({ highWaterMark: 1000 });
+
+    expect(writeFrame(output, FrameType.Bars, new Uint8Array(100))).toBe(true);
+    expect(writeFrame(output, FrameType.Bars, new Uint8Array(1000))).toBe(false);
+  });
+});

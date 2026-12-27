@@ -1,25 +1,19 @@
-import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
-import { calcBarCloseTime } from '@utils';
+import { AlpacaFeed, Bars, Exchange, Timeframe } from '@shared';
+import { getCompletedBarIndices } from '@utils';
 import Base from '../base';
 
 export default abstract class BaseExchange extends Base {
   abstract readonly exchange: Exchange;
 
-  public abstract fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bar[]>;
+  public abstract fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed?: AlpacaFeed): Promise<Bars>;
 
   public logBarsUpToDate(symbol: string): void {
     this.log(`${symbol} already up to date`);
   }
 
-  protected cutOngoingBar(bars: Bar[], requestTime: number): Bar[] {
-    if (!bars.length) return bars;
-    const lastBar: Bar = bars[bars.length - 1];
-
-    if (calcBarCloseTime(lastBar.times.open, lastBar.timeframe, lastBar.exchange) > requestTime) {
-      return bars.slice(0, -1);
-    }
-
-    return bars;
+  protected getSortedCompletedBars(bars: Bars, requestTime: number): Bars {
+    const completedBarIndices: number[] = getCompletedBarIndices(bars, requestTime);
+    return bars.select(completedBarIndices.sort((a, b) => bars.openTimes.at(a) - bars.openTimes.at(b)));
   }
 
   protected createUrl(baseUrl: string, queryParams: any): string {
@@ -30,10 +24,11 @@ export default abstract class BaseExchange extends Base {
     return queryString ? `${baseUrl}?${queryString}` : baseUrl;
   }
 
-  protected logReceivedBars(symbol: string, bars: Bar[]): void {
-    const firstDate: string = this.timestampToDate(bars[0].times.open);
-    const lastDate: string = this.timestampToDate(bars.at(-1)!.times.open);
-    this.log(`${bars.length} ${symbol} bars received - From ${firstDate} to ${lastDate}`);
+  protected logReceivedBars(bars: Bars): void {
+    if (!bars.lengthAtIndex) return;
+    const firstDate: string = this.timestampToDate(bars.openTimes.at(0));
+    const lastDate: string = this.timestampToDate(bars.openTimes.at(bars.index));
+    this.log(`${bars.lengthAtIndex} ${bars.symbol} bars received - From ${firstDate} to ${lastDate}`);
   }
 
   private timestampToDate(timestamp: number): string {

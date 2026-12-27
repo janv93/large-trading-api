@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "build": "npm run remove:dist && tsc --noEmit && node build.mjs",
-    "start": "npm run build && node --enable-source-maps --max-old-space-size=16384 ../../dist/apps/backend/app.js",
+    "start": "npm run build && node --enable-source-maps ../../dist/apps/backend/app.js",
     "test": "jest",
     "remove:dist": "rm -rf ../../dist/apps/backend",
     "lint": "npx eslint \"**/*.ts\"",

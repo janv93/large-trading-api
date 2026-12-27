@@ -69,6 +69,12 @@ export enum TrendLinePosition {
   Below = 'BELOW',
 }
 
+export enum FrameType {
+  Heartbeat,
+  Bars,
+  Error,
+}
+
 export interface ExchangeSymbol {
   exchange: Exchange;
   symbol: string;
@@ -96,26 +102,6 @@ export interface StrategyParamRange {
   step: number;
 }
 
-export interface Bar {
-  symbol: string;
-  timeframe: Timeframe;
-  exchange: Exchange;
-  feed?: AlpacaFeed;
-  times: BarTimes;
-  prices: BarPrices;
-  volume: number;
-  backtest: BacktestData;
-  numberOfTrades?: number;
-  fundingRate: number;
-  chart?: BarChart;
-  indicators?: BarIndicators;
-  candlestickPatterns?: BarCandlestickPatterns;
-}
-
-export interface BarTimes {
-  open: number;
-}
-
 export interface BarPrices {
   open: number;
   close: number;
@@ -123,49 +109,46 @@ export interface BarPrices {
   low: number;
 }
 
-export interface BarChart {
-  pivotPoint?: PivotPoint;
-  marketStructure?: MarketStructureStats;
-  trendLines?: TrendLine[]; // trend lines that start from this bar
-  trendLineBreakthroughs?: TrendLine[]; // trend lines that break through this bar
+export interface BarsHeader extends ExchangeSymbol {
+  timeframe: Timeframe;
+  length: number;
+  numberColumns: BarsHeaderNumberColumn[];
+  objectColumnEntries: [number, unknown][][];
 }
 
-// information for backtest and calculated backtest data
-export interface BacktestData {
-  signals: BacktestSignal[]; // allow multiple independent signals for multiple independent positions
-  profitWithCosts?: number; // calculated profit at current bar
-  profitWithoutCosts?: number;
-  activePositionSize?: number; // calculated position size active at current bar
+export interface BarsHeaderNumberColumn {
+  name: string;
+  period?: number;
 }
 
 export interface BacktestSignal {
-  uniqueIdentifier?: string; // only needed for live mode, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
-  signal: Signal;
-  price: number;
-  size?: number; // not required if exit
-  positionExitTrigger?: PositionExitTrigger;
-  entrySignalReferences?: SignalReference[]; // only for exits to refer to the position which is exited
+  readonly uniqueIdentifier?: string; // only needed for live mode, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
+  readonly signal: Signal;
+  readonly price: number;
+  readonly size?: number; // not required if exit
+  readonly positionExitTrigger?: PositionExitTrigger;
+  readonly entrySignalReferences?: readonly SignalReference[]; // only for exits to refer to the position which is exited
 }
 
 export interface SignalReference {
-  barIndex: number;
-  signalIndex: number; // index of the signal in the bar's backtest signals array in case there are multiple signals in the same bar
+  readonly barIndex: number;
+  readonly signalIndex: number; // index of the signal in the bar's backtest signals array in case there are multiple signals in the same bar
 }
 
 export interface PositionExitTrigger {
-  tpSl?: TakeProfitStopLoss;
-  tSl?: TrailingStopLoss;
+  readonly tpSl?: TakeProfitStopLoss;
+  readonly tSl?: TrailingStopLoss;
 }
 
 export interface TakeProfitStopLoss {
-  takeProfit: number;
-  stopLoss: number;
-  asVolatilityFactor?: boolean; // if true, tp/sl are multiplied by (ATR / price) of the completed bars before entry
+  readonly takeProfit: number;
+  readonly stopLoss: number;
+  readonly asVolatilityFactor?: boolean; // if true, tp/sl are multiplied by (ATR / price) of the completed bars before entry
 }
 
 export interface TrailingStopLoss {
-  stopLoss: number; // if percentOfProfit is set, this serves as minimum stopLoss
-  percentOfProfit?: number; // use percent of peak profit as stop loss
+  readonly stopLoss: number; // if percentOfProfit is set, this serves as minimum stopLoss
+  readonly percentOfProfit?: number; // use percent of peak profit as stop loss
 }
 
 export interface PivotPoint {
@@ -179,57 +162,21 @@ export interface MarketStructureStats {
   streak: number;
 }
 
-export interface BarIndicators {
-  ema?: PeriodValue[]; // one entry per period, e.g. { period: 20, value }
-  sma?: PeriodValue[]; // one entry per period, e.g. { period: 50, value }
-  macd?: MacdValues;
-  rsi?: RsiValues;
-  bb?: BollingerBands;
-  atr?: number;
-  rsiDivergence?: RsiDivergenceData;
-}
-
-export interface PeriodValue {
-  period: number;
-  value: number;
-}
-
-export interface MacdValues {
-  macdLine: number;
-  signal: number;
-  histogram: number;
-}
-
-export interface RsiAverages {
-  avgGain: number;
-  avgLoss: number;
-}
-
-export interface RsiValues extends RsiAverages {
-  value: number;
-}
-
-export interface BollingerBands {
-  upper: number;
-  middle: number;
-  lower: number;
-}
-
 export interface RsiDivergenceData {
   regular?: number;
   hidden?: number;
-  originTrendLines: TrendLine[];
+  originTrendLines: readonly TrendLine[];
 }
 
 export interface TrendLine {
-  function: LinearFunction;
-  startIndex: number;
-  endIndex: number;
-  breakThroughIndex?: number;
-  length: number;
-  slope: Slope;
-  position: TrendLinePosition;
-  againstTrend?: boolean;
+  readonly function: LinearFunction;
+  readonly startIndex: number;
+  readonly endIndex: number;
+  readonly breakThroughIndex?: number;
+  readonly length: number;
+  readonly slope: Slope;
+  readonly position: TrendLinePosition;
+  readonly againstTrend?: boolean;
 }
 
 export interface BarCandlestickPatterns {

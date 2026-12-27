@@ -1,34 +1,24 @@
-﻿import { Bar, PivotPoint, PivotPointSide } from '@shared';
+﻿import { Bars, PivotPoint, PivotPointSide } from '@shared';
 import Base from '../../base';
 
 export default class PivotPointController extends Base {
-  public stepPivotPoints(bars: Bar[], space: number): void {
-    const pivotIndex: number = bars.length - 2 - space;
+  public stepPivotPoints(bars: Bars, space: number): void {
+    const pivotIndex: number = bars.index - 1 - space;
     if (pivotIndex < 0) return;
 
     const pivotPoint: PivotPoint | null = this.getPivotPoint(bars, pivotIndex, space);
-
-    if (pivotPoint) {
-      const bar: Bar = bars[pivotIndex];
-      bar.chart = bar.chart || {};
-      bar.chart.pivotPoint = pivotPoint;
-    }
+    if (pivotPoint) bars.pivotPoints.set(pivotIndex, pivotPoint);
   }
 
-  protected getPivotPoint(bars: Bar[], pivotIndex: number, space: number): PivotPoint | null {
-    if (!bars[pivotIndex - space] || !bars[pivotIndex + space]) return null;
+  protected getPivotPoint(bars: Bars, pivotIndex: number, space: number): PivotPoint | null {
+    const startIndex: number = pivotIndex - space;
+    const endIndex: number = pivotIndex + space;
+    if (startIndex < 0 || endIndex > bars.index) return null;
 
-    const bar: Bar = bars[pivotIndex];
-    const currentHigh: number = bar.prices.high;
-    const currentLow: number = bar.prices.low;
-    const leftBars: Bar[] = bars.slice(pivotIndex - space, pivotIndex);
-    const rightBars: Bar[] = bars.slice(pivotIndex + 1, pivotIndex + space + 1);
-    const isLeftHigh: boolean = leftBars.every((neighbour) => neighbour.prices.high <= currentHigh);
-    const isRightHigh: boolean = rightBars.every((neighbour) => neighbour.prices.high <= currentHigh);
-    const isLeftLow: boolean = leftBars.every((neighbour) => neighbour.prices.low >= currentLow);
-    const isRightLow: boolean = rightBars.every((neighbour) => neighbour.prices.low >= currentLow);
-    const isHigh: boolean = isLeftHigh && isRightHigh;
-    const isLow: boolean = isLeftLow && isRightLow;
+    const pivotHigh: number = bars.highPrices.at(pivotIndex);
+    const pivotLow: number = bars.lowPrices.at(pivotIndex);
+    const isHigh: boolean = bars.highPrices.slice(startIndex, endIndex + 1).every((high) => high <= pivotHigh);
+    const isLow: boolean = bars.lowPrices.slice(startIndex, endIndex + 1).every((low) => low >= pivotLow);
     const pivotPointSide: PivotPointSide | null = isHigh ? PivotPointSide.High : isLow ? PivotPointSide.Low : null;
 
     if (pivotPointSide) {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { AlpacaFeed, Bar, Exchange, ExchangeSymbol, Timeframe } from '@shared';
+import { AlpacaFeed, Bars, Exchange, ExchangeSymbol, Timeframe } from '@shared';
 import { clock } from '@utils';
+import { createBarRow, createBars, getOpenTimes, getRows } from '../bar-helpers';
 
 const AAPL: ExchangeSymbol = { exchange: Exchange.Alpaca, symbol: 'AAPL', feed: AlpacaFeed.Sip };
 
@@ -29,17 +30,9 @@ afterEach(() => {
 const FRIDAY_SESSION_CLOSE: number = Date.parse('2026-12-19T01:00:00Z');
 const SATURDAY: number = Date.parse('2026-12-19T22:00:00Z');
 
-function createStoredBar(openTime: number, timeframe: Timeframe): Bar {
-  return {
-    ...AAPL,
-    timeframe,
-    times: { open: openTime },
-    prices: { open: 1, close: 1, high: 1, low: 1 },
-    volume: 0,
-    numberOfTrades: 0,
-    fundingRate: 0,
-    backtest: { signals: [] },
-  };
+function createBarReader(storedBars: any[]) {
+  return async (symbol: string, timeframe: Timeframe, exchange: Exchange, _newestBarCount: number, feed: AlpacaFeed): Promise<Bars> =>
+    createBars(storedBars, { exchange, symbol, feed }, timeframe);
 }
 
 describe('alpaca bars', () => {
@@ -61,6 +54,25 @@ describe('alpaca bars', () => {
     );
   });
 
+  it('reads the prices, volume and trade count of a bar', async () => {
+    const OPEN_TIME = Date.UTC(2026, 0, 2, 15);
+    const alpacaBar = { t: new Date(OPEN_TIME).toISOString(), o: 1, h: 4, l: 0.5, c: 2, v: 100, n: 7 };
+    const { alpaca } = loadAlpaca(jest.fn(async () => ({ data: { bars: [alpacaBar], next_page_token: null }, headers: {} })));
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIME, Timeframe._1Hour, AlpacaFeed.Sip);
+
+    expect(bars.feed).toBe(AlpacaFeed.Sip);
+    expect(getRows(bars)).toEqual([
+      { openTime: OPEN_TIME, prices: { open: 1, high: 4, low: 0.5, close: 2 }, volume: 100, tradeCount: 7, fundingRate: 0 },
+    ]);
+  });
+
+  it('returns no bars when no bar has traded since the start', async () => {
+    const { alpaca } = loadAlpaca(jest.fn(async () => ({ data: { bars: null, next_page_token: null }, headers: {} })));
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', clock.now() - 60_000, Timeframe._1Minute, AlpacaFeed.Sip);
+
+    expect(bars.lengthAtIndex).toBe(0);
+  });
+
   it('leaves out a bar that completes while its request is under way', async () => {
     const OPEN_TIMES: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
 
@@ -72,9 +84,9 @@ describe('alpaca bars', () => {
 
     const { alpaca } = loadAlpaca(get);
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) - 500 });
-    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Hour, AlpacaFeed.Sip);
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Hour, AlpacaFeed.Sip);
 
-    expect(bars.map((b: Bar) => b.times.open)).toEqual([OPEN_TIMES[0]]);
+    expect(getOpenTimes(bars)).toEqual([OPEN_TIMES[0]]);
   });
 
   it.each([
@@ -84,7 +96,8 @@ describe('alpaca bars', () => {
     'stores a bar of the %s feed and returns it to backtests only once it is final at the start of the download, but returns it to live trading before',
     async (_feedName, feed, timeSinceNewestClose) => {
       const OPEN_TIMES: number[] = [Date.UTC(2026, 2, 2, 15), Date.UTC(2026, 2, 2, 16)];
-      const writtenBars: Bar[] = [];
+      const writtenOpenTimes: number[] = [];
+      const writtenFeeds: (AlpacaFeed | undefined)[] = [];
 
       const get = jest.fn(async (url: string, config: any) => {
         if (url.endsWith('/corporate-actions')) return { data: { corporate_actions: {} }, headers: {} };
@@ -94,24 +107,25 @@ describe('alpaca bars', () => {
       });
 
       const database = {
-        readBars: async () => [],
+        readBars: createBarReader([]),
         readHandledStockSplitIds: async () => [],
         readLastBarFetchTime: async () => undefined,
         updateLastBarFetchTime: async () => undefined,
-        writeBars: async (bars: Bar[]) => {
-          writtenBars.push(...bars);
+        writeBars: async (bars: Bars) => {
+          writtenOpenTimes.push(...getOpenTimes(bars));
+          writtenFeeds.push(bars.feed);
         },
       };
 
       const { barHistory } = loadAlpaca(get, database);
       jest.useFakeTimers({ now: Date.UTC(2026, 2, 2, 17) + timeSinceNewestClose });
-      const backtestBars: Bar[] = await barHistory.getBars({ ...AAPL, feed }, Timeframe._1Hour, 1000);
-      const liveBars: Bar[] = await barHistory.getBars({ ...AAPL, feed }, Timeframe._1Hour, 1000, true);
+      const backtestBars: Bars = await barHistory.getBars({ ...AAPL, feed }, Timeframe._1Hour, 1000);
+      const liveBars: Bars = await barHistory.getBars({ ...AAPL, feed }, Timeframe._1Hour, 1000, true);
 
-      expect(backtestBars.map((b: Bar) => b.times.open)).toEqual([OPEN_TIMES[0]]);
-      expect(liveBars.map((b: Bar) => b.times.open)).toEqual(OPEN_TIMES);
-      expect(writtenBars.map((b: Bar) => b.times.open)).toEqual([OPEN_TIMES[0], OPEN_TIMES[0]]);
-      expect(writtenBars.map((b: Bar) => b.feed)).toEqual([feed, feed]);
+      expect(getOpenTimes(backtestBars)).toEqual([OPEN_TIMES[0]]);
+      expect(getOpenTimes(liveBars)).toEqual(OPEN_TIMES);
+      expect(writtenOpenTimes).toEqual([OPEN_TIMES[0], OPEN_TIMES[0]]);
+      expect(writtenFeeds).toEqual([feed, feed]);
     },
   );
 
@@ -129,10 +143,26 @@ describe('alpaca bars', () => {
     });
 
     const { alpaca } = loadAlpaca(get);
-    const bars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Minute, AlpacaFeed.Sip);
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', OPEN_TIMES[0], Timeframe._1Minute, AlpacaFeed.Sip);
 
-    expect(bars.map((b: Bar) => b.times.open)).toEqual(OPEN_TIMES);
+    expect(getOpenTimes(bars)).toEqual(OPEN_TIMES);
     expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps every bar once and in order when a page repeats a bar or continues with older ones', async () => {
+    const [FIRST, SECOND, THIRD, FOURTH]: number[] = [15, 16, 17, 18].map((hour) => Date.UTC(2026, 2, 2, hour));
+    const PAGES: number[][] = [[FIRST, THIRD], [THIRD, FOURTH], [SECOND]];
+
+    const get = jest.fn(async (_url: string, config: any) => {
+      const pageIndex = Number(config.params.page_token ?? 0);
+      const bars = PAGES[pageIndex].map((openTime) => ({ t: new Date(openTime).toISOString(), o: 1, h: 1, l: 1, c: 1, v: 0, n: 0 }));
+      return { data: { bars, next_page_token: pageIndex + 1 < PAGES.length ? String(pageIndex + 1) : null }, headers: {} };
+    });
+
+    const { alpaca } = loadAlpaca(get);
+    const bars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', FIRST, Timeframe._1Hour, AlpacaFeed.Sip);
+
+    expect(getOpenTimes(bars)).toEqual([FIRST, SECOND, THIRD, FOURTH]);
   });
 
   it.each([
@@ -151,12 +181,12 @@ describe('alpaca bars', () => {
       const { alpaca } = loadAlpaca(get);
       const allOpenTimes: number[] = openTimes.map((openTime: string) => Date.parse(openTime));
       jest.useFakeTimers({ now: Date.parse(closeTime) - 1 });
-      const unfinishedBars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
+      const unfinishedBars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
       jest.setSystemTime(Date.parse(closeTime));
-      const finishedBars: Bar[] = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
+      const finishedBars: Bars = await alpaca.fetchBarsFromStartUntilNow('AAPL', allOpenTimes[0], timeframe, AlpacaFeed.Sip);
 
-      expect(unfinishedBars.map((b: Bar) => b.times.open)).toEqual(allOpenTimes.slice(0, -1));
-      expect(finishedBars.map((b: Bar) => b.times.open)).toEqual(allOpenTimes);
+      expect(getOpenTimes(unfinishedBars)).toEqual(allOpenTimes.slice(0, -1));
+      expect(getOpenTimes(finishedBars)).toEqual(allOpenTimes);
     },
   );
 });
@@ -183,7 +213,7 @@ describe('alpaca stored bars', () => {
     return { data: { calendar }, headers: {} };
   }
 
-  async function createMarket(storedBar: Bar, lastBarFetchTime: number | undefined): Promise<any> {
+  async function createMarket(storedBar: any, lastBarFetchTime: number | undefined): Promise<any> {
     const get = jest.fn(async (url: string) => {
       if (url.includes('/calendar/')) return getCalendarResponse(url);
       if (url.endsWith('/corporate-actions')) return { data: { corporate_actions: {} }, headers: {} };
@@ -191,7 +221,7 @@ describe('alpaca stored bars', () => {
     });
 
     const database = {
-      readBars: async () => [storedBar],
+      readBars: createBarReader([storedBar]),
       readHandledStockSplitIds: async () => [],
       readLastBarFetchTime: async () => lastBarFetchTime,
       updateLastBarFetchTime: jest.fn(async () => undefined),
@@ -209,7 +239,7 @@ describe('alpaca stored bars', () => {
   }
 
   it('does not download again while the market stays closed after the last stored bar', async () => {
-    const { get, barHistory } = await createMarket(createStoredBar(FRIDAY_SESSION_CLOSE - 60_000, Timeframe._1Minute), undefined);
+    const { get, barHistory } = await createMarket(createBarRow(FRIDAY_SESSION_CLOSE - 60_000, 1), undefined);
     jest.useFakeTimers({ now: SATURDAY });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000);
 
@@ -219,7 +249,7 @@ describe('alpaca stored bars', () => {
   it.each([FRIDAY_SESSION_CLOSE + 15 * 60_000, undefined])(
     'reads the last download time (%s) only once across repeated backtests',
     async (lastBarFetchTime) => {
-      const storedBar: Bar = createStoredBar(FRIDAY_SESSION_CLOSE - 60_000, Timeframe._1Minute);
+      const storedBar: any = createBarRow(FRIDAY_SESSION_CLOSE - 60_000, 1);
       const { database, barHistory, get } = await createMarket(storedBar, lastBarFetchTime);
       const readLastBarFetchTime = jest.spyOn(database, 'readLastBarFetchTime');
       jest.useFakeTimers({ now: SATURDAY });
@@ -233,7 +263,7 @@ describe('alpaca stored bars', () => {
   );
 
   it('checks trading hours once for all hourly bars that became available since the last download', async () => {
-    const storedBar: Bar = createStoredBar(Date.parse('2026-12-18T08:00:00-05:00'), Timeframe._1Hour);
+    const storedBar: any = createBarRow(Date.parse('2026-12-18T08:00:00-05:00'), 1);
     const lastBarFetchTime: number = Date.parse('2026-12-18T10:30:00-05:00');
     const { alpaca, barHistory } = await createMarket(storedBar, lastBarFetchTime);
     const wasMarketOpenDuring = jest.spyOn(alpaca, 'wasMarketOpenDuring');
@@ -250,7 +280,7 @@ describe('alpaca stored bars', () => {
   });
 
   it('downloads when the session went on after the last stored bar and no download checked it since', async () => {
-    const { get, barHistory } = await createMarket(createStoredBar(FRIDAY_SESSION_CLOSE - 2 * 3_600_000, Timeframe._1Minute), undefined);
+    const { get, barHistory } = await createMarket(createBarRow(FRIDAY_SESSION_CLOSE - 2 * 3_600_000, 1), undefined);
     jest.useFakeTimers({ now: SATURDAY });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000);
 
@@ -259,10 +289,7 @@ describe('alpaca stored bars', () => {
 
   it('does not download again once a download checked the end of the session', async () => {
     const lastBarFetchTime: number = FRIDAY_SESSION_CLOSE + 15 * 60_000;
-    const { get, barHistory } = await createMarket(
-      createStoredBar(FRIDAY_SESSION_CLOSE - 2 * 3_600_000, Timeframe._1Minute),
-      lastBarFetchTime,
-    );
+    const { get, barHistory } = await createMarket(createBarRow(FRIDAY_SESSION_CLOSE - 2 * 3_600_000, 1), lastBarFetchTime);
     jest.useFakeTimers({ now: SATURDAY });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000);
 
@@ -271,10 +298,7 @@ describe('alpaca stored bars', () => {
 
   it('downloads again when the last download started less than 15 minutes after the session, since the free plan delays SIP data', async () => {
     const lastBarFetchTime: number = FRIDAY_SESSION_CLOSE + 14 * 60_000;
-    const { get, barHistory } = await createMarket(
-      createStoredBar(FRIDAY_SESSION_CLOSE - 2 * 3_600_000, Timeframe._1Minute),
-      lastBarFetchTime,
-    );
+    const { get, barHistory } = await createMarket(createBarRow(FRIDAY_SESSION_CLOSE - 2 * 3_600_000, 1), lastBarFetchTime);
     jest.useFakeTimers({ now: SATURDAY });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000);
 
@@ -284,7 +308,7 @@ describe('alpaca stored bars', () => {
   it('downloads the Friday daily bar after the three-day wait if the previous download ran after trading but before midnight', async () => {
     const thursdayOpenTime: number = Date.parse('2026-11-12T05:00:00Z');
     const fridayAfterTrading: number = Date.parse('2026-11-13T20:30:00-05:00');
-    const { get, barHistory } = await createMarket(createStoredBar(thursdayOpenTime, Timeframe._1Day), fridayAfterTrading);
+    const { get, barHistory } = await createMarket(createBarRow(thursdayOpenTime, 1), fridayAfterTrading);
     const nextDownloadTime: number = Date.parse('2026-11-16T20:30:00-05:00');
 
     jest.useFakeTimers({ now: nextDownloadTime - 1 });
@@ -299,7 +323,7 @@ describe('alpaca stored bars', () => {
   it('waits until a bar closed 15 minutes ago before downloading it, since the free plan delays SIP data', async () => {
     const storedBarOpenTime: number = Date.parse('2026-12-18T23:30:00Z');
     const lastBarFetchTime: number = Date.parse('2026-12-19T00:16:00Z');
-    const { get, barHistory } = await createMarket(createStoredBar(storedBarOpenTime, Timeframe._30Minutes), lastBarFetchTime);
+    const { get, barHistory } = await createMarket(createBarRow(storedBarOpenTime, 1), lastBarFetchTime);
     jest.useFakeTimers({ now: Date.parse('2026-12-19T00:31:00Z') });
     await barHistory.getBars(AAPL, Timeframe._30Minutes, 1000);
     const hasDownloadedOneMinuteAfterClose: boolean = hasDownloadedBars(get);
@@ -314,7 +338,7 @@ describe('alpaca stored bars', () => {
     [Timeframe._3Months, '2026-04-01T04:00:00Z'],
     [Timeframe._6Months, '2025-07-01T04:00:00Z'],
   ])('downloads a completed %s bar when the market was open during it', async (timeframe, storedBarOpenTime) => {
-    const { get, barHistory } = await createMarket(createStoredBar(Date.parse(storedBarOpenTime), timeframe), undefined);
+    const { get, barHistory } = await createMarket(createBarRow(Date.parse(storedBarOpenTime), 1), undefined);
     jest.useFakeTimers({ now: SATURDAY });
     await barHistory.getBars(AAPL, timeframe, 1000);
 
@@ -324,7 +348,7 @@ describe('alpaca stored bars', () => {
   it('downloads SIP bars of the overnight session once the first of them is final', async () => {
     const THURSDAY_SESSION_CLOSE: number = Date.parse('2026-12-18T01:00:00Z');
     const OVERNIGHT_SESSION_START: number = Date.parse('2026-12-18T02:00:00Z');
-    const storedBar: Bar = createStoredBar(THURSDAY_SESSION_CLOSE - 60_000, Timeframe._1Minute);
+    const storedBar: any = createBarRow(THURSDAY_SESSION_CLOSE - 60_000, 1);
     const { get, barHistory } = await createMarket(storedBar, THURSDAY_SESSION_CLOSE + 15 * 60_000);
     jest.useFakeTimers({ now: OVERNIGHT_SESSION_START + 15 * 60_000 });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000);
@@ -337,7 +361,7 @@ describe('alpaca stored bars', () => {
 
   it('does not download on a holiday, but again once the overnight session on Sunday evening has a final bar', async () => {
     const SUNDAY_OVERNIGHT_SESSION_START: number = Date.parse('2026-12-28T02:00:00Z');
-    const storedBar: Bar = createStoredBar(EARLY_CLOSE_SESSION_END - 60_000, Timeframe._1Minute);
+    const storedBar: any = createBarRow(EARLY_CLOSE_SESSION_END - 60_000, 1);
     const { get, barHistory } = await createMarket(storedBar, EARLY_CLOSE_SESSION_END + 15 * 60_000);
     jest.useFakeTimers({ now: Date.parse('2026-12-25T17:00:00Z') });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000);
@@ -349,7 +373,7 @@ describe('alpaca stored bars', () => {
   });
 
   it('does not download after the post-market session of an early close has ended', async () => {
-    const storedBar: Bar = createStoredBar(EARLY_CLOSE_SESSION_END - 60_000, Timeframe._1Minute);
+    const storedBar: any = createBarRow(EARLY_CLOSE_SESSION_END - 60_000, 1);
     const { get, barHistory } = await createMarket(storedBar, EARLY_CLOSE_SESSION_END + 15 * 60_000);
     jest.useFakeTimers({ now: Date.parse('2026-12-25T00:30:00Z') });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000);
@@ -362,7 +386,7 @@ describe('alpaca stored bars', () => {
     ['overnight', '2026-12-17T22:00:00Z', '2026-12-18T04:00:00Z'],
   ])('does not download IEX bars %s, since IEX trades shorter hours', async (_period, iexSessionEnd, now) => {
     const IEX_SESSION_END: number = Date.parse(iexSessionEnd);
-    const storedBar: Bar = { ...createStoredBar(IEX_SESSION_END - 60_000, Timeframe._1Minute), feed: AlpacaFeed.Iex };
+    const storedBar: any = createBarRow(IEX_SESSION_END - 60_000, 1);
     const { get, barHistory } = await createMarket(storedBar, IEX_SESSION_END + 60_000);
     jest.useFakeTimers({ now: Date.parse(now) });
     await barHistory.getBars({ ...AAPL, feed: AlpacaFeed.Iex }, Timeframe._1Minute, 1000);
@@ -375,14 +399,13 @@ describe('alpaca stored bars', () => {
     ['IEX', AlpacaFeed.Iex],
   ])('waits 15 minutes between %s minute downloads even when the last trade was hours ago', async (_feedName, feed) => {
     const lastBarFetchTime: number = Date.parse('2026-12-18T17:00:00Z');
-    const storedBar: Bar = createStoredBar(Date.parse('2026-12-18T15:00:00Z'), Timeframe._1Minute);
-    storedBar.feed = feed;
+    const storedBar: any = createBarRow(Date.parse('2026-12-18T15:00:00Z'), 1);
     const { get, barHistory, database } = await createMarket(storedBar, lastBarFetchTime);
     const nextDownloadTime: number = lastBarFetchTime + 15 * 60_000;
 
     jest.useFakeTimers({ now: nextDownloadTime - 1 });
-    const bars: Bar[] = await barHistory.getBars({ ...AAPL, feed }, Timeframe._1Minute, 1000);
-    expect(bars).toEqual([storedBar]);
+    const bars: Bars = await barHistory.getBars({ ...AAPL, feed }, Timeframe._1Minute, 1000);
+    expect(getRows(bars)).toEqual([storedBar]);
     expect(get).not.toHaveBeenCalled();
     expect(database.updateLastBarFetchTime).not.toHaveBeenCalled();
 
@@ -393,7 +416,7 @@ describe('alpaca stored bars', () => {
 
   it('always downloads for live trading even when a backtest just downloaded the same bars', async () => {
     const lastBarFetchTime: number = Date.parse('2026-12-18T15:00:00Z');
-    const storedBar: Bar = createStoredBar(lastBarFetchTime - 2 * 60_000, Timeframe._1Minute);
+    const storedBar: any = createBarRow(lastBarFetchTime - 2 * 60_000, 1);
     const { get, barHistory } = await createMarket(storedBar, lastBarFetchTime);
     jest.useFakeTimers({ now: lastBarFetchTime + 60_000 });
     await barHistory.getBars({ ...AAPL, feed: AlpacaFeed.Iex }, Timeframe._1Minute, 1000, true);
@@ -402,8 +425,8 @@ describe('alpaca stored bars', () => {
   });
 
   it('records when a first download started, not when it ended', async () => {
-    const { get, database, barHistory } = await createMarket(createStoredBar(FRIDAY_SESSION_CLOSE - 60_000, Timeframe._1Minute), undefined);
-    database.readBars = async () => [];
+    const { get, database, barHistory } = await createMarket(createBarRow(FRIDAY_SESSION_CLOSE - 60_000, 1), undefined);
+    database.readBars = createBarReader([]);
     jest.useFakeTimers({ now: SATURDAY });
 
     get.mockImplementation(async (url: string) => {
@@ -418,8 +441,8 @@ describe('alpaca stored bars', () => {
   });
 
   it('does not record a download whose bars could not be stored', async () => {
-    const { database, barHistory } = await createMarket(createStoredBar(FRIDAY_SESSION_CLOSE - 60_000, Timeframe._1Minute), undefined);
-    database.readBars = async () => [];
+    const { database, barHistory } = await createMarket(createBarRow(FRIDAY_SESSION_CLOSE - 60_000, 1), undefined);
+    database.readBars = createBarReader([]);
     database.writeBars = async () => Promise.reject(new Error('write failed'));
     jest.useFakeTimers({ now: SATURDAY });
 
@@ -429,7 +452,7 @@ describe('alpaca stored bars', () => {
 
   it('downloads a 30-minute bar that completed after the last download, even when that download was less than 30 minutes ago', async () => {
     const FRIDAY_SESSION_OPEN: number = Date.parse('2026-12-18T09:00:00Z');
-    const storedBars: Bar[] = [];
+    const storedBars: any[] = [];
     let lastBarFetchTime: number | undefined;
 
     const get = jest.fn(async (url: string, config: any) => {
@@ -450,9 +473,9 @@ describe('alpaca stored bars', () => {
     });
 
     const database = {
-      readBars: async () => [...storedBars],
-      writeBars: async (bars: Bar[]) => {
-        storedBars.push(...bars);
+      readBars: createBarReader(storedBars),
+      writeBars: async (bars: Bars) => {
+        storedBars.push(...getRows(bars));
       },
       readHandledStockSplitIds: async () => [],
       readLastBarFetchTime: async () => lastBarFetchTime,
@@ -466,9 +489,9 @@ describe('alpaca stored bars', () => {
     jest.useFakeTimers({ now: Date.parse('2026-12-19T00:29:00Z') });
     await barHistory.getBars(AAPL, Timeframe._30Minutes, 1000);
     jest.setSystemTime(Date.parse('2026-12-19T00:46:00Z'));
-    const bars: Bar[] = await barHistory.getBars(AAPL, Timeframe._30Minutes, 1000);
+    const bars: Bars = await barHistory.getBars(AAPL, Timeframe._30Minutes, 1000);
 
-    expect(bars.at(-1)!.times.open).toBe(Date.parse('2026-12-19T00:00:00Z'));
+    expect(getOpenTimes(bars).at(-1)).toBe(Date.parse('2026-12-19T00:00:00Z'));
   });
 
   it.each([
@@ -515,7 +538,7 @@ describe('alpaca stored bars', () => {
   });
 
   it('loads stocks in parallel without requesting calendars again', async () => {
-    const { get, barHistory } = await createMarket(createStoredBar(FRIDAY_SESSION_CLOSE - 60_000, Timeframe._1Minute), undefined);
+    const { get, barHistory } = await createMarket(createBarRow(FRIDAY_SESSION_CLOSE - 60_000, 1), undefined);
     const SYMBOLS: string[] = Array.from({ length: 10 }, (_, i) => `SYMBOL${i}`);
     jest.useFakeTimers({ now: SATURDAY });
     await Promise.all(
@@ -547,7 +570,7 @@ describe('alpaca stock splits', () => {
     });
 
     const database = {
-      readBars: async () => [createStoredBar(FRIDAY_SESSION_CLOSE - 60_000, Timeframe._1Minute)],
+      readBars: createBarReader([createBarRow(FRIDAY_SESSION_CLOSE - 60_000, 1)]),
       writeBars: async () => undefined,
       readLastBarFetchTime: async () => undefined,
       updateLastBarFetchTime: async () => undefined,
@@ -565,13 +588,13 @@ describe('alpaca stock splits', () => {
     ['now on a first download', [], undefined, '2026-11-19'],
     [
       'the start of the last download',
-      [createStoredBar(Date.parse('2026-09-01T04:00:00Z'), Timeframe._1Day)],
+      [createBarRow(Date.parse('2026-09-01T04:00:00Z'), 1)],
       Date.parse('2026-12-18T12:00:00Z'),
       '2026-11-18',
     ],
     [
       'the last stored bar when the start of the last download is unknown',
-      [createStoredBar(Date.parse('2026-09-01T04:00:00Z'), Timeframe._1Day)],
+      [createBarRow(Date.parse('2026-09-01T04:00:00Z'), 1)],
       undefined,
       '2026-08-02',
     ],
@@ -580,7 +603,7 @@ describe('alpaca stock splits', () => {
       '2026-12-09',
       jest.fn(async (): Promise<void> => undefined),
     );
-    database.readBars = async () => storedBars;
+    database.readBars = createBarReader(storedBars);
     database.readLastBarFetchTime = async () => lastBarFetchTime;
     jest.useFakeTimers({ now: SATURDAY });
     await barHistory.getBars(AAPL, Timeframe._1Day, 1000, true);
@@ -592,7 +615,7 @@ describe('alpaca stock splits', () => {
   it('marks a recent stock split as handled on a first download, so that a later download keeps the new bars', async () => {
     const deleteBarHistory = jest.fn(async (): Promise<void> => undefined);
     const { database, barHistory } = createMarketWithStockSplit('2026-12-09', deleteBarHistory);
-    database.readBars = jest.fn(database.readBars).mockResolvedValueOnce([]);
+    database.readBars = jest.fn(database.readBars).mockResolvedValueOnce(createBars([], AAPL));
     jest.useFakeTimers({ now: SATURDAY });
     await barHistory.getBars(AAPL, Timeframe._1Minute, 1000, true);
     const deleteCountAfterFirstDownload: number = deleteBarHistory.mock.calls.length;
@@ -617,10 +640,10 @@ describe('alpaca stock splits', () => {
       jest.fn(async (): Promise<void> => undefined),
     );
     jest.useFakeTimers({ now: SATURDAY });
-    const bars: Bar[] = await barHistory.getBars(AAPL, Timeframe._1Minute, 1000, true);
+    const bars: Bars = await barHistory.getBars(AAPL, Timeframe._1Minute, 1000, true);
     const barRequest: any[] = get.mock.calls.find(([url]: any) => url.endsWith('/bars'));
 
-    expect(bars).toEqual([]);
+    expect(bars.lengthAtIndex).toBe(0);
     expect(Date.parse(barRequest[1].params.start)).toBeLessThan(FRIDAY_SESSION_CLOSE - 60_000);
   });
 
@@ -633,7 +656,7 @@ describe('alpaca stock splits', () => {
 
     const { get, database, alpaca, barHistory } = createMarketWithStockSplit('2026-12-18', deleteBarHistory);
     jest.spyOn(alpaca, 'wasMarketOpenDuring').mockReturnValue(true);
-    database.readBars = async () => [createStoredBar(Date.parse('2026-12-15T15:00:00Z'), Timeframe._1Minute)];
+    database.readBars = createBarReader([createBarRow(Date.parse('2026-12-15T15:00:00Z'), 1)]);
     database.readLastBarFetchTime = async () => lastBarFetchTime;
     database.writeBars = jest.fn(database.writeBars).mockRejectedValueOnce(new Error('write failed'));
     jest.useFakeTimers({ now: SATURDAY });

@@ -1,45 +1,43 @@
-﻿import { BacktestSignal, Bar, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+﻿import { Bars, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 
 export default class Example extends Strategy {
   public readonly defaultParams: StrategyParams = { size: 10 };
   public readonly defaultAutoParamsRanges: StrategyParamRanges = { size: { min: 5, max: 20, step: 5 } };
 
-  public stepSetSignals(bars: Bar[], state: any, params: StrategyParams): void {
+  public stepSetSignals(bars: Bars, state: any, params: StrategyParams): void {
     const INTERVAL = Math.floor(1000 / 11);
-    const i: number = bars.length - 1;
-    const bar: Bar = bars[i];
-    const signals: BacktestSignal[] = bar.backtest.signals;
-    const closePrice: number = bar.prices.close;
+    const i: number = bars.index;
+    const closePrice: number = bars.closePrices.at(i);
 
-    if (i === INTERVAL * 0) signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
-    if (i === INTERVAL * 1) signals.push({ signal: Signal.ExitAll, price: closePrice });
-    if (i === INTERVAL * 2) signals.push({ signal: Signal.Sell, size: params.size, price: closePrice });
-    if (i === INTERVAL * 3) signals.push({ signal: Signal.ExitAll, price: closePrice });
-    if (i === INTERVAL * 4) signals.push({ signal: Signal.Buy, size: params.size, price: closePrice });
+    if (i === INTERVAL * 0) bars.addSignal({ signal: Signal.Buy, size: params.size, price: closePrice });
+    if (i === INTERVAL * 1) bars.addSignal({ signal: Signal.ExitAll, price: closePrice });
+    if (i === INTERVAL * 2) bars.addSignal({ signal: Signal.Sell, size: params.size, price: closePrice });
+    if (i === INTERVAL * 3) bars.addSignal({ signal: Signal.ExitAll, price: closePrice });
+    if (i === INTERVAL * 4) bars.addSignal({ signal: Signal.Buy, size: params.size, price: closePrice });
 
     if (i === INTERVAL * 5)
-      signals.push({
+      bars.addSignal({
         signal: Signal.Exit,
         price: closePrice,
         entrySignalReferences: [{ barIndex: INTERVAL * 4, signalIndex: 0 }],
       });
     if (i === INTERVAL * 6)
-      signals.push({
+      bars.addSignal({
         signal: Signal.Buy,
         size: params.size,
         price: closePrice,
         positionExitTrigger: { tpSl: { takeProfit: 0.05, stopLoss: 0.02 } },
       });
     if (i === INTERVAL * 7)
-      signals.push({
+      bars.addSignal({
         signal: Signal.Sell,
         size: params.size,
         price: closePrice,
         positionExitTrigger: { tSl: { stopLoss: 0.03 } },
       });
     if (i === INTERVAL * 8)
-      signals.push({
+      bars.addSignal({
         signal: Signal.Buy,
         size: params.size,
         price: closePrice,

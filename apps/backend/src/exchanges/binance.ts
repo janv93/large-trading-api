@@ -1,4 +1,4 @@
-﻿import { Bar, Exchange, Timeframe } from '@shared';
+﻿import { BarPrices, Bars, Exchange, Timeframe } from '@shared';
 import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import { clock } from '@utils';
@@ -34,21 +34,20 @@ class Binance extends FuturesExchange {
   /**
    * fetch startTime to now timeframes
    */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bar[]> {
-    const bars: Bar[] = [];
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bars> {
+    const bars = new Bars({ exchange: this.exchange, symbol }, timeframe);
     let nextStartTime: number = startTime;
 
     while (true) {
-      const pageBars: Bar[] = await this.fetchBars(symbol, timeframe, nextStartTime);
-      bars.push(...pageBars);
-      if (pageBars.length < this.BARS_PER_REQUEST) break;
-      nextStartTime = pageBars.at(-1)!.times.open + 1;
+      const pageBars: Bars = await this.fetchBars(symbol, timeframe, nextStartTime);
+      bars.append(pageBars);
+      if (pageBars.lengthAtIndex < this.BARS_PER_REQUEST) break;
+      nextStartTime = pageBars.openTimes.at(pageBars.index) + 1;
     }
 
-    if (!bars.length) return [];
-    bars.sort((a, b) => a.times.open - b.times.open);
-    this.logReceivedBars(symbol, bars);
-    return bars;
+    const sortedBars: Bars = bars.getSortedUniqueBars();
+    this.logReceivedBars(sortedBars);
+    return sortedBars;
   }
 
   public async getPairs(): Promise<string[]> {
@@ -88,7 +87,7 @@ class Binance extends FuturesExchange {
     }
   }
 
-  private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bar[]> {
+  private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bars> {
     const URL = 'https://fapi.binance.com/fapi/v1/klines';
     const queryParams = { limit: this.BARS_PER_REQUEST, interval: timeframe, symbol, startTime };
     this.log('GET ' + this.createUrl(URL, queryParams));
@@ -96,7 +95,7 @@ class Binance extends FuturesExchange {
     const rateLimiter: RateLimiter = await this.getRateLimiter();
     const requestTime: number = clock.now();
     const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(URL, { params: queryParams }));
-    return this.cutOngoingBar(this.mapBars(symbol, timeframe, response.data), requestTime);
+    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, response.data), requestTime);
   }
 
   private async fetchPairs(): Promise<string[]> {
@@ -114,27 +113,15 @@ class Binance extends FuturesExchange {
       .sort();
   }
 
-  private mapBars(symbol: string, timeframe: Timeframe, klines: any[]): Bar[] {
-    return klines.map((kline: any) => {
-      return {
-        symbol,
-        exchange: this.exchange,
-        timeframe,
-        times: {
-          open: kline[0],
-        },
-        prices: {
-          open: Number(kline[1]),
-          high: Number(kline[2]),
-          low: Number(kline[3]),
-          close: Number(kline[4]),
-        },
-        volume: Number(kline[5]),
-        numberOfTrades: kline[8],
-        fundingRate: 0,
-        backtest: { signals: [] },
-      };
+  private createBars(symbol: string, timeframe: Timeframe, klines: any[]): Bars {
+    const bars = new Bars({ exchange: this.exchange, symbol }, timeframe);
+
+    klines.forEach((kline: any) => {
+      const prices: BarPrices = { open: Number(kline[1]), high: Number(kline[2]), low: Number(kline[3]), close: Number(kline[4]) };
+      bars.add(kline[0], prices, Number(kline[5]), kline[8]);
     });
+
+    return bars;
   }
 
   private async getRateLimiter(): Promise<RateLimiter> {

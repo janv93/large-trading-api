@@ -1,4 +1,4 @@
-import { AlpacaFeed, Bar, Exchange, Timeframe } from '@shared';
+import { AlpacaFeed, BarPrices, Bars, Exchange, Timeframe } from '@shared';
 import { AlpacaBarPage, AlpacaSession, AlpacaStockSplit, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
 import { clock } from '@utils';
@@ -91,20 +91,19 @@ class Alpaca extends BaseExchange {
   /**
    * fetch bars from startTime until now
    */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed: AlpacaFeed): Promise<Bar[]> {
-    const bars: Bar[] = [];
+  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed: AlpacaFeed): Promise<Bars> {
+    const bars = new Bars({ exchange: this.exchange, symbol, feed }, timeframe);
     let pageToken: string | undefined;
 
     do {
       const page: AlpacaBarPage = await this.fetchBars(symbol, timeframe, startTime, feed, pageToken);
-      bars.push(...page.bars);
+      bars.append(page.bars);
       pageToken = page.nextPageToken;
     } while (pageToken);
 
-    if (!bars.length) return [];
-    bars.sort((a, b) => a.times.open - b.times.open);
-    this.logReceivedBars(symbol, bars);
-    return bars;
+    const sortedBars: Bars = bars.getSortedUniqueBars();
+    this.logReceivedBars(sortedBars);
+    return sortedBars;
   }
 
   // Alpaca has no funding rates yet
@@ -142,9 +141,9 @@ class Alpaca extends BaseExchange {
     const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
       axios.get(url, { ...this.getRequestOptions(), params: queryParams }),
     );
-    if (!response.data?.bars) return { nextPageToken: '', bars: [] };
-    const bars: Bar[] = this.cutOngoingBar(this.mapBars(symbol, timeframe, response.data.bars, feed), requestTime);
-    return { nextPageToken: response.data.next_page_token, bars };
+    if (!response.data?.bars) return { nextPageToken: '', bars: this.createBars(symbol, timeframe, feed, []) };
+    const bars: Bars = this.createBars(symbol, timeframe, feed, response.data.bars);
+    return { nextPageToken: response.data.next_page_token, bars: this.getSortedCompletedBars(bars, requestTime) };
   }
 
   private async fetchMostActiveSymbols(stockCount: number): Promise<string[]> {
@@ -241,28 +240,15 @@ class Alpaca extends BaseExchange {
     return sessions;
   }
 
-  private mapBars(symbol: string, timeframe: Timeframe, alpacaBars: any[], feed: AlpacaFeed): Bar[] {
-    return alpacaBars.map((alpacaBar: any) => {
-      return {
-        symbol,
-        exchange: this.exchange,
-        feed,
-        timeframe,
-        times: {
-          open: new Date(alpacaBar.t).getTime(),
-        },
-        prices: {
-          open: alpacaBar.o,
-          high: alpacaBar.h,
-          low: alpacaBar.l,
-          close: alpacaBar.c,
-        },
-        volume: alpacaBar.v,
-        numberOfTrades: alpacaBar.n,
-        fundingRate: 0,
-        backtest: { signals: [] },
-      };
+  private createBars(symbol: string, timeframe: Timeframe, feed: AlpacaFeed, alpacaBars: any[]): Bars {
+    const bars = new Bars({ exchange: this.exchange, symbol, feed }, timeframe);
+
+    alpacaBars.forEach((alpacaBar: any) => {
+      const prices: BarPrices = { open: alpacaBar.o, high: alpacaBar.h, low: alpacaBar.l, close: alpacaBar.c };
+      bars.add(new Date(alpacaBar.t).getTime(), prices, alpacaBar.v, alpacaBar.n);
     });
+
+    return bars;
   }
 
   private mapTimeframe(timeframe: Timeframe): string {

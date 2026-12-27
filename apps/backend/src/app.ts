@@ -7,7 +7,9 @@ import { Server } from 'http';
 import { AddressInfo } from 'net';
 import Base from './base';
 import executionContext from './execution-context';
-import { clock } from '@utils';
+import { FRAMES_CONTENT_TYPE } from '@constants';
+import { FrameType } from '@shared';
+import { clock, writeFrame } from '@utils';
 import database from './data/database';
 import alpaca from './exchanges/alpaca';
 import Handlers from './routes/handlers';
@@ -86,8 +88,15 @@ class App extends Base {
 
     if (res.closed) return;
     const origin = err.stack?.split('\n')[1]?.trim();
+    const message: string = this.getErrorMessage(err);
     this.log(`Error on ${req.originalUrl}: ${err}${origin ? ` (${origin})` : ''}`);
-    res.end(JSON.stringify({ error: this.getErrorMessage(err) }) + '\n');
+
+    if (res.getHeader('Content-Type') === FRAMES_CONTENT_TYPE) {
+      writeFrame(res, FrameType.Error, new TextEncoder().encode(message));
+      res.end();
+    } else {
+      res.end(JSON.stringify({ error: message }));
+    }
   }
 
   private startServer(): Promise<Server> {

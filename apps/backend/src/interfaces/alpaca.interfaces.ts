@@ -1,8 +1,8 @@
-import { Bar } from '@shared';
+import { Bars } from '@shared';
 
 export interface AlpacaBarPage {
   nextPageToken: string;
-  bars: Bar[];
+  bars: Bars;
 }
 
 export interface AlpacaStockSplit {

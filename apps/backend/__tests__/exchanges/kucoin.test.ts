@@ -1,19 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { Bar, Exchange, Timeframe } from '@shared';
+import { Bars, Exchange, Timeframe } from '@shared';
+import { createBars, getOpenTimes, getRows } from '../bar-helpers';
 
 const EXISTING_CONTRACT = { code: '200000', data: { symbol: 'XBTUSDTM' } };
 
-let writtenBars: Bar[];
+let writtenOpenTimes: number[];
 
 const emptyDatabase = {
   readLatestFundingPaymentTime: async () => undefined,
   writeFundingPayments: async () => undefined,
   readFundingPayments: async () => [],
-  readBars: async () => [],
+  readBars: async (symbol: string, timeframe: Timeframe, exchange: Exchange) => createBars([], { exchange, symbol }, timeframe),
   readLastBarFetchTime: async () => undefined,
   updateLastBarFetchTime: async () => undefined,
-  writeBars: async (bars: Bar[]) => {
-    writtenBars.push(...bars);
+  writeBars: async (bars: Bars) => {
+    writtenOpenTimes.push(...getOpenTimes(bars));
   },
 };
 
@@ -22,13 +23,14 @@ let barsAnswer: unknown;
 let fundingAnswer: unknown;
 let klineOpenTimes: number[];
 let barRequestDurationMs: number;
+let arrangePage: (openTimes: number[]) => number[];
 
 function getBarsAnswer(params: any): unknown {
   const startTime = Number(params.from);
   const endTime: number = Math.min(Number(params.to ?? Infinity), Date.now());
   const page: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= endTime).slice(0, 200);
   if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
-  return { code: '200000', data: page.map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
+  return { code: '200000', data: arrangePage(page).map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
 }
 
 function getAnswer(url: string, config?: any): unknown {
@@ -59,7 +61,8 @@ describe('kucoin', () => {
     barsAnswer = undefined;
     klineOpenTimes = [];
     barRequestDurationMs = 0;
-    writtenBars = [];
+    arrangePage = (openTimes) => openTimes;
+    writtenOpenTimes = [];
     fundingAnswer = { code: '200000', data: null };
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -72,36 +75,57 @@ describe('kucoin', () => {
     });
   });
 
+  it('reads the prices and volume of a bar', async () => {
+    const OPEN_TIME = Date.UTC(2026, 0, 1);
+    barsAnswer = { code: '200000', data: [[OPEN_TIME, 1, 4, 0.5, 2, 100]] };
+    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', OPEN_TIME, Timeframe._1Hour);
+
+    expect(getRows(bars)).toEqual([
+      { openTime: OPEN_TIME, prices: { open: 1, high: 4, low: 0.5, close: 2 }, volume: 100, tradeCount: undefined, fundingRate: 0 },
+    ]);
+  });
+
   it('leaves out a bar that completes while its request is under way', async () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     barRequestDurationMs = 1000;
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
-    const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
+    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
-    expect(bars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0]]);
+    expect(getOpenTimes(bars)).toEqual([klineOpenTimes[0]]);
   });
 
   it('stores a bar and returns it to backtests only once it closed 30 s before the download, but returns it to live trading before', async () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) + 29_000 });
     const XBTUSDTM = { exchange: Exchange.Kucoin, symbol: 'XBTUSDTM' };
-    const backtestBars: Bar[] = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000);
-    const liveBars: Bar[] = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000, true);
+    const backtestBars: Bars = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000);
+    const liveBars: Bars = await barHistory.getBars(XBTUSDTM, Timeframe._1Hour, 1000, true);
 
-    expect(backtestBars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0]]);
-    expect(liveBars.map((b: Bar) => b.times.open)).toEqual(klineOpenTimes);
-    expect(writtenBars.map((b: Bar) => b.times.open)).toEqual([klineOpenTimes[0], klineOpenTimes[0]]);
+    expect(getOpenTimes(backtestBars)).toEqual([klineOpenTimes[0]]);
+    expect(getOpenTimes(liveBars)).toEqual(klineOpenTimes);
+    expect(writtenOpenTimes).toEqual([klineOpenTimes[0], klineOpenTimes[0]]);
   });
 
   it('downloads every bar since the start in pages of 200 bars', async () => {
     const HOURLY_OPEN_TIMES: number[] = Array.from({ length: 450 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60 * 60_000);
     klineOpenTimes = HOURLY_OPEN_TIMES.filter((_, i) => i < 300 || i >= 310);
     jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
-    const bars: Bar[] = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
+    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
     const barRequests: unknown[] = get.mock.calls.filter(([url]) => url.includes('/kline/'));
 
-    expect(bars.map((b: Bar) => b.times.open)).toEqual(klineOpenTimes);
+    expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
     expect(barRequests).toHaveLength(3);
+  });
+
+  it('keeps every bar once and in order when a page starts with its newest bar and repeats it', async () => {
+    klineOpenTimes = Array.from({ length: 450 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60 * 60_000);
+    jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
+    arrangePage = (openTimes) => [...openTimes.slice(-1), ...[...openTimes].reverse()];
+
+    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
+
+    expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
+    expect(get.mock.calls.filter(([url]) => url.includes('/kline/'))).toHaveLength(3);
   });
 
   it('treats only a contract that does not exist as an invalid symbol', async () => {

@@ -1,6 +1,16 @@
 import { Injectable, signal } from '@angular/core';
-import { Bar, Exchange, StrategyDefinition } from '@shared';
+import {
+  Bars,
+  Exchange,
+  FRAME_HEADER_BYTES,
+  FrameType,
+  StrategyDefinition,
+  decodeBars,
+  getFrameContentLength,
+  getFrameType,
+} from '@shared';
 import { ChartConfig } from '@interfaces';
+import { ByteReader } from './byte-reader';
 
 @Injectable({
   providedIn: 'root',
@@ -17,7 +27,7 @@ export class HttpService {
     connection.onerror = () => this.isBackendConnected.set(false);
   }
 
-  public async *fetchBars(config: ChartConfig): AsyncGenerator<Bar[]> {
+  public async *fetchBars(config: ChartConfig): AsyncGenerator<Bars> {
     const path: string = config.live ? '/live' : '/backtest';
 
     this.runResponse = fetch(this.BASE_URL + path, {
@@ -29,21 +39,7 @@ export class HttpService {
     try {
       const response: Response = await this.runResponse;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      for await (const chunk of response.body as any) {
-        buffer += decoder.decode(chunk, { stream: true });
-        const lines: string[] = buffer.split('\n');
-        buffer = lines.pop()!;
-
-        for (const line of lines) {
-          if (line.trim()) yield this.parseBars(line);
-        }
-      }
-
-      if (buffer.trim()) yield this.parseBars(buffer);
+      yield* this.readBars(new ByteReader(response.body!.getReader()));
     } finally {
       this.runResponse = undefined;
     }
@@ -84,9 +80,22 @@ export class HttpService {
     };
   }
 
-  private parseBars(line: string): Bar[] {
-    const parsedLine = JSON.parse(line);
-    if (!Array.isArray(parsedLine)) throw new Error(parsedLine.error);
-    return parsedLine;
+  private async *readBars(byteReader: ByteReader): AsyncGenerator<Bars> {
+    try {
+      while (await byteReader.hasMoreBytes()) {
+        const frameHeader: Uint8Array = await byteReader.readBytes(FRAME_HEADER_BYTES);
+        const content: Uint8Array = await byteReader.readBytes(getFrameContentLength(frameHeader));
+
+        switch (getFrameType(frameHeader)) {
+          case FrameType.Bars:
+            yield decodeBars(content);
+            break;
+          case FrameType.Error:
+            throw new Error(new TextDecoder().decode(content));
+        }
+      }
+    } finally {
+      await byteReader.cancel();
+    }
   }
 }

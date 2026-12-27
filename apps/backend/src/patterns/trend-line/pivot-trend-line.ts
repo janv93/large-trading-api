@@ -1,10 +1,10 @@
-import { Bar, PivotPoint, PivotPointSide, TrendLine, TrendLinePosition } from '@shared';
+import { Bars, PivotPoint, PivotPointSide, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLinesFromPivotPointsStepState } from '@interfaces';
 import TrendLineBase from './trend-line-base';
 
 export default class PivotTrendLineController extends TrendLineBase {
   public stepTrendLines(
-    bars: Bar[],
+    bars: Bars,
     state: TrendLinesFromPivotPointsStepState,
     space: number,
     minLength: number,
@@ -16,13 +16,13 @@ export default class PivotTrendLineController extends TrendLineBase {
     state.confirmedTrendLines ??= [];
     state.pendingTrendLines ??= [];
 
-    const i: number = bars.length - 2 - space;
+    const i: number = bars.index - 1 - space;
     // a repeated tick brings no new completed bar, and processing the same bar again would recreate lines broken in the meantime
     if (i < 0 || i === state.lastProcessedIndex) return;
 
     state.lastProcessedIndex = i;
-    const lastCompletedIndex: number = bars.length - 2;
-    const pivotPoint: PivotPoint | undefined = bars[i].chart?.pivotPoint;
+    const lastCompletedIndex: number = bars.index - 1;
+    const pivotPoint: PivotPoint | undefined = bars.pivotPoints.get(i);
 
     this.updatePendingTrendLines(bars, state, lastCompletedIndex);
     state.candidateTrendLines = state.candidateTrendLines.filter((candidate) => i - candidate.startIndex <= maxLength);
@@ -45,9 +45,9 @@ export default class PivotTrendLineController extends TrendLineBase {
     }
   }
 
-  private addTrendLine(bars: Bar[], state: TrendLinesFromPivotPointsStepState, trendLine: TrendLine, rightBuffer: boolean): void {
+  private addTrendLine(bars: Bars, state: TrendLinesFromPivotPointsStepState, trendLine: TrendLine, rightBuffer: boolean): void {
     const hasRightBuffer: boolean = rightBuffer && this.getBufferLength(trendLine) > 0;
-    if (hasRightBuffer && !this.isRightBufferCleared(bars, trendLine, bars.length - 2)) return;
+    if (hasRightBuffer && !this.isRightBufferCleared(bars, trendLine, bars.index - 1)) return;
 
     if (!hasRightBuffer || this.isRightBufferCompleted(bars, trendLine)) {
       this.confirmTrendLine(bars, state, trendLine);

@@ -1,5 +1,6 @@
 module.exports = {
   testEnvironment: 'node',
+  testMatch: ['**/__tests__/**/*.test.[jt]s'],
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   transform: {
     '^.+\\.tsx?$': [

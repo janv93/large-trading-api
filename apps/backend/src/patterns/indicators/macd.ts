@@ -1,46 +1,44 @@
-import { Bar, getPeriodValue } from '@shared';
+import { Bars, NumberColumn } from '@shared';
 import { calcAverage } from '@utils';
 import { calcEmaValue, stepEma } from './ema';
 
-export function stepMacd(bars: Bar[], fast: number, slow: number, signal: number): void {
+export function stepMacd(bars: Bars, fast: number, slow: number, signal: number): void {
   stepEma(bars, fast);
   stepEma(bars, slow);
 
   // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
-  if (bars.at(-1)?.indicators?.macd === undefined) calcMacd(bars, fast, slow, signal, bars.length - 2);
-  calcMacd(bars, fast, slow, signal, bars.length - 1);
+  if (!bars.macdLines.has(bars.index)) calcMacd(bars, fast, slow, signal, bars.index - 1);
+  calcMacd(bars, fast, slow, signal, bars.index);
 }
 
-function calcMacd(bars: Bar[], fast: number, slow: number, signal: number, index: number): void {
+function calcMacd(bars: Bars, fast: number, slow: number, signal: number, index: number): void {
   if (index < Math.max(fast, slow) - 1) return;
 
-  const bar: Bar = bars[index];
-  const fastEmaValue: number | undefined = getPeriodValue(bar.indicators?.ema, fast);
-  const slowEmaValue: number | undefined = getPeriodValue(bar.indicators?.ema, slow);
-
-  if (fastEmaValue === undefined || slowEmaValue === undefined) return;
-
-  const macdLineValue: number = fastEmaValue - slowEmaValue;
+  const macdLineValue: number = calcMacdLine(bars, fast, slow, index);
   const signalValue: number | undefined = calcSignal(bars, macdLineValue, fast, slow, signal, index);
 
   if (signalValue !== undefined) {
-    bar.indicators = { ...bar.indicators, macd: { macdLine: macdLineValue, signal: signalValue, histogram: macdLineValue - signalValue } };
+    bars.macdLines.set(index, macdLineValue);
+    bars.macdSignals.set(index, signalValue);
+    bars.macdHistograms.set(index, macdLineValue - signalValue);
   }
 }
 
-function calcSignal(bars: Bar[], macdLineValue: number, fast: number, slow: number, signal: number, index: number): number | undefined {
-  const previousSignal: number | undefined = bars[index - 1]?.indicators?.macd?.signal;
+function calcMacdLine(bars: Bars, fast: number, slow: number, index: number): number {
+  return bars.emas.get(fast)!.at(index) - bars.emas.get(slow)!.at(index);
+}
 
-  if (previousSignal === undefined) {
-    const firstMacdIndex: number = Math.max(fast, slow) - 1;
+function calcSignal(bars: Bars, macdLineValue: number, fast: number, slow: number, signal: number, index: number): number | undefined {
+  const signals: NumberColumn = bars.macdSignals;
+
+  if (!signals.has(index - 1)) {
+    const firstMacdIndex: number = Math.ceil(Math.max(fast, slow)) - 1;
     if (index + 1 < firstMacdIndex + signal) return;
 
-    const macdLines: number[] = bars
-      .slice(firstMacdIndex, firstMacdIndex + signal)
-      .map((b: Bar) => getPeriodValue(b.indicators!.ema, fast)! - getPeriodValue(b.indicators!.ema, slow)!);
-
+    const macdLines: number[] = [];
+    for (let i = firstMacdIndex; i < firstMacdIndex + Math.floor(signal); i++) macdLines.push(calcMacdLine(bars, fast, slow, i));
     return calcAverage(macdLines);
   }
 
-  return calcEmaValue(previousSignal, macdLineValue, signal);
+  return calcEmaValue(signals.at(index - 1), macdLineValue, signal);
 }

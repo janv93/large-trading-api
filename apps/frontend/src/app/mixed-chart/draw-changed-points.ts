@@ -1,26 +1,31 @@
-import { Bar } from '@shared';
+import { Bars } from '@shared';
 import { DataItem, ISeriesApi, SeriesType, Time } from 'lightweight-charts';
 
 export function drawChangedPoints(
   series: ISeriesApi<SeriesType>,
-  drawnBars: Bar[],
-  bars: Bar[],
+  drawnBars: Bars,
+  bars: Bars,
   changedIndices: number[],
-  getPoint: (bar: Bar) => DataItem<Time> | undefined,
+  getPoint: (bars: Bars, i: number) => DataItem<Time> | undefined,
 ): void {
-  const firstChangedIndex: number | undefined = changedIndices.find((i) => !isSamePoint(drawnBars[i], bars[i], getPoint));
+  const firstChangedIndex: number | undefined = changedIndices.find((i) => !isSamePoint(drawnBars, bars, i, getPoint));
   if (firstChangedIndex === undefined) return;
 
-  const laterPointCount: number = drawnBars.slice(firstChangedIndex + 1).filter((b) => getPoint(b)).length;
+  let laterPointCount = 0;
+
+  for (let i = firstChangedIndex + 1; i < drawnBars.lengthAtIndex; i++) {
+    if (getPoint(drawnBars, i)) laterPointCount++;
+  }
+
   series.pop(laterPointCount);
 
-  bars.slice(firstChangedIndex).forEach((bar: Bar) => {
-    const point: DataItem<Time> | undefined = getPoint(bar);
+  for (let i = firstChangedIndex; i < bars.lengthAtIndex; i++) {
+    const point: DataItem<Time> | undefined = getPoint(bars, i);
     if (point) series.update(point);
-  });
+  }
 }
 
-function isSamePoint(drawnBar: Bar | undefined, bar: Bar, getPoint: (bar: Bar) => DataItem<Time> | undefined): boolean {
-  const drawnPoint: DataItem<Time> | undefined = drawnBar ? getPoint(drawnBar) : undefined;
-  return JSON.stringify(drawnPoint) === JSON.stringify(getPoint(bar));
+function isSamePoint(drawnBars: Bars, bars: Bars, i: number, getPoint: (bars: Bars, i: number) => DataItem<Time> | undefined): boolean {
+  const drawnPoint: DataItem<Time> | undefined = i < drawnBars.lengthAtIndex ? getPoint(drawnBars, i) : undefined;
+  return JSON.stringify(drawnPoint) === JSON.stringify(getPoint(bars, i));
 }

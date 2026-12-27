@@ -1,4 +1,5 @@
-import { BacktestSignal, Bar, Exchange, Signal, Timeframe, isExitSignal } from '@shared';
+import { BacktestSignal, Bars, Exchange, FrameType, Signal, Timeframe, encodeFrameHeader, isExitSignal } from '@shared';
+import { Writable } from 'stream';
 import clock from './clock';
 import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND, MS_PER_WEEK } from '@constants';
 
@@ -32,9 +33,8 @@ export function calcBarCloseTime(openTime: number, timeframe: Timeframe, exchang
   return localCloseTime - getTimeZoneOffset(localCloseTime - openOffset, timeZone);
 }
 
-export function calcNextBarOpenTime(lastBar: Bar, time: number): number {
-  const { timeframe, exchange } = lastBar;
-  let openTime: number = calcBarCloseTime(lastBar.times.open, timeframe, exchange);
+export function calcNextBarOpenTime(lastOpenTime: number, timeframe: Timeframe, exchange: Exchange, time: number): number {
+  let openTime: number = calcBarCloseTime(lastOpenTime, timeframe, exchange);
   if (time <= openTime) return openTime;
 
   if (timeframe.endsWith('m') || timeframe.endsWith('h')) {
@@ -50,6 +50,11 @@ export function calcNextBarOpenTime(lastBar: Bar, time: number): number {
   }
 
   return openTime;
+}
+
+export function getCompletedBarIndices(bars: Bars, time: number): number[] {
+  const { openTimes, timeframe, exchange } = bars;
+  return bars.getIndices().filter((i) => calcBarCloseTime(openTimes.at(i), timeframe, exchange) <= time);
 }
 
 export function getExchangeTimeZone(exchange: Exchange): string {
@@ -149,8 +154,13 @@ export function formatDuration(ms: number): string {
   return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
 }
 
-export function countBars(tickers: Bar[][]): number {
-  return tickers.reduce((sum, bars) => sum + bars.length, 0);
+export function countBars(tickers: Bars[]): number {
+  return tickers.reduce((sum, bars) => sum + bars.lengthAtIndex, 0);
+}
+
+export function writeFrame(output: Writable, type: FrameType, content: Uint8Array): boolean {
+  output.write(encodeFrameHeader(type, content.length));
+  return output.write(content);
 }
 
 export function calcAverage(numbers: number[]): number {
