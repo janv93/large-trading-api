@@ -1,4 +1,5 @@
-﻿import {
+﻿import { ActivePositionsSummary, BacktesterPosition, BacktesterState, PositionTotals } from '@interfaces';
+import {
   BacktestSignal,
   BarPrices,
   Bars,
@@ -9,9 +10,8 @@
   isExitSignal,
   opensPosition,
 } from '@shared';
-import { BacktesterPosition, BacktesterState } from '@interfaces';
+import { isTriggeredExitSignal } from '@utils';
 import Base from '../../base';
-import { calcPriceChange, isTriggeredExitSignal } from '@utils';
 import { calcTrueRange } from '../../patterns/indicators/atr';
 
 export default class Backtester extends Base {
@@ -38,29 +38,41 @@ export default class Backtester extends Base {
     const strategySignals: readonly BacktestSignal[] = bars.getSignals(bars.index);
     const prices: BarPrices = bars.getPrices(bars.index);
 
+    // condition only for extra performance to prevent calcs
+    if (strategySignals.length || this.canExitPositions(state.activePositionsSummary, prices)) {
+      this.updatePositions(bars, strategySignals, prices, commission, state);
+    }
+
+    this.updateBarFromState(bars, prices.close, state);
+  }
+
+  private updatePositions(
+    bars: Bars,
+    strategySignals: readonly BacktestSignal[],
+    prices: BarPrices,
+    commission: number,
+    state: Required<BacktesterState>,
+  ): void {
     this.catchBadSignals(strategySignals);
     const signals: readonly BacktestSignal[] = this.replaceExitAllSignals(bars, strategySignals, state.positions);
     this.exitPositionsBeforeBarClose(bars, signals, prices, commission, state);
     this.updateTrailingStopLosses(state.positions, prices);
-
-    const entrySignals: BacktestSignal[] = this.addNewPositions(state.positions, bars, signals);
-    state.profitWithCosts -= this.calcEntryFee(entrySignals, commission);
-
+    this.enterPositions(bars, signals, commission, state);
     this.exitPositionsAtBarClose(bars, prices.close, commission, state);
-    this.applyPriceChangeToActivePositions(prices.close, state);
-    this.updateBarFromState(bars, state);
+    state.activePositionsSummary = this.createActivePositionsSummary(state.positions);
   }
 
   private initState(state: BacktesterState): asserts state is Required<BacktesterState> {
     state.positions ??= [];
-    state.profitWithCosts ??= 0;
-    state.profitWithoutCosts ??= 0;
+    state.activePositionsSummary ??= this.createActivePositionsSummary(state.positions);
+    state.realizedProfit ??= 0;
+    state.costs ??= 0;
     state.barIndex ??= 0;
   }
 
   // remove exited positions only when the next bar starts, because live runs a bar again on every tick, which would enter the positions entered in it again, and the next bar charges its funding to them
   private updateStateForNewBar(bars: Bars, state: Required<BacktesterState>): void {
-    state.profitWithCosts -= this.calcFundingCost(state.positions, bars, bars.index - 1);
+    state.costs += this.calcFundingCost(state.positions, bars, bars.index - 1);
     if (state.positions.some((p) => p.exited)) state.positions = state.positions.filter((p) => !p.exited);
     state.barIndex = bars.index;
   }
@@ -81,6 +93,41 @@ export default class Backtester extends Base {
         throw new Error(`${signal.signal} signal has size ${size}, but an entry needs a positive finite size, or 0 for no trade`);
       }
     }
+  }
+
+  private canExitPositions(summary: ActivePositionsSummary, prices: BarPrices): boolean {
+    return summary.hasTrailingStopLoss || prices.low <= summary.nearestExitPriceBelow || prices.high >= summary.nearestExitPriceAbove;
+  }
+
+  private createActivePositionsSummary(positions: BacktesterPosition[]): ActivePositionsSummary {
+    const long: PositionTotals = { quantity: 0, entryValue: 0 };
+    const short: PositionTotals = { quantity: 0, entryValue: 0 };
+    let nearestExitPriceBelow = -Infinity;
+    let nearestExitPriceAbove = Infinity;
+    let hasTrailingStopLoss = false;
+
+    for (const position of positions) {
+      if (position.exited) continue;
+
+      const { quantity, entryPrice, liquidationPrice, takeProfitPrice, stopLossPrice, trailingStopLoss } = position;
+      if (trailingStopLoss) hasTrailingStopLoss = true;
+
+      if (position.entrySize > 0) {
+        // long
+        long.quantity += quantity;
+        long.entryValue += quantity * entryPrice;
+        nearestExitPriceBelow = Math.max(nearestExitPriceBelow, liquidationPrice, stopLossPrice ?? -Infinity);
+        nearestExitPriceAbove = Math.min(nearestExitPriceAbove, takeProfitPrice ?? Infinity);
+      } else {
+        // short
+        short.quantity += quantity;
+        short.entryValue += quantity * entryPrice;
+        nearestExitPriceBelow = Math.max(nearestExitPriceBelow, takeProfitPrice ?? -Infinity);
+        nearestExitPriceAbove = Math.min(nearestExitPriceAbove, liquidationPrice, stopLossPrice ?? Infinity);
+      }
+    }
+
+    return { long, short, nearestExitPriceBelow, nearestExitPriceAbove, hasTrailingStopLoss };
   }
 
   private exitPositionsBeforeBarClose(
@@ -118,16 +165,21 @@ export default class Backtester extends Base {
     }
   }
 
-  private applyPriceChangeToActivePositions(closePrice: number, state: Required<BacktesterState>): void {
-    for (const position of state.positions) {
-      if (!position.exited) this.applyPriceChange(position, closePrice, state);
-    }
+  private updateBarFromState(bars: Bars, closePrice: number, state: Required<BacktesterState>): void {
+    const { long, short }: ActivePositionsSummary = state.activePositionsSummary;
+    const longProfit: number = this.calcProfit(long, closePrice);
+    const shortProfit: number = this.calcProfit(short, closePrice);
+    const profitWithoutCosts: number = state.realizedProfit + longProfit + shortProfit;
+    const longSize: number = long.entryValue + longProfit;
+    const shortSize: number = short.entryValue - shortProfit;
+
+    bars.profitsWithCosts.set(bars.index, profitWithoutCosts - state.costs);
+    bars.profitsWithoutCosts.set(bars.index, profitWithoutCosts);
+    bars.activePositionSizes.set(bars.index, longSize + shortSize);
   }
 
-  private updateBarFromState(bars: Bars, state: Required<BacktesterState>): void {
-    bars.profitsWithCosts.set(bars.index, state.profitWithCosts);
-    bars.profitsWithoutCosts.set(bars.index, state.profitWithoutCosts);
-    bars.activePositionSizes.set(bars.index, this.calcActivePositionSize(state.positions));
+  private calcProfit({ quantity, entryValue }: PositionTotals, price: number): number {
+    return quantity * price - entryValue;
   }
 
   private getExitSignalAtBarOpen(position: BacktesterPosition, openPrice: number): BacktestSignal | undefined {
@@ -228,35 +280,16 @@ export default class Backtester extends Base {
     commission: number,
     state: Required<BacktesterState>,
   ): void {
-    this.applyPriceChange(position, exitSignal.price, state);
-    state.profitWithCosts -= this.calcExitFee(position, exitSignal, commission);
+    const entryValue: number = position.quantity * position.entryPrice;
+    const exitValue: number = position.quantity * exitSignal.price;
+    state.realizedProfit += exitValue - entryValue;
+    if (exitSignal.signal !== Signal.Liquidation) state.costs += commission * Math.abs(exitValue);
 
     if (isTriggeredExitSignal(exitSignal.signal)) bars.addSignal(exitSignal);
 
     // remember which signal exited the position, for completeness as counterpart to entrySignalReference
     position.exitSignalReference = { barIndex: bars.index, signalIndex: bars.getSignals(bars.index).indexOf(exitSignal) };
     position.exited = true;
-  }
-
-  private applyPriceChange(position: BacktesterPosition, price: number, state: Required<BacktesterState>): void {
-    const profitChange: number = ((price - position.price) / position.entryPrice) * position.entrySize;
-    state.profitWithCosts += profitChange;
-    state.profitWithoutCosts += profitChange;
-    position.price = price;
-  }
-
-  private calcExitFee(position: BacktesterPosition, exitSignal: BacktestSignal, commission: number): number {
-    if (exitSignal.signal === Signal.Liquidation) {
-      return 0;
-    } else {
-      // first determine at which price the position was exited
-      const priceChange: number = calcPriceChange(position.entryPrice, exitSignal.price);
-      // then determine the value of the exit trade
-      const exitValue: number = position.entrySize * (1 + priceChange);
-      // then calculate commission on that value
-      const fee: number = commission * Math.abs(exitValue);
-      return fee;
-    }
   }
 
   // update highest and lowest price and trailing stop loss of existing position in case it was not exited
@@ -297,35 +330,21 @@ export default class Backtester extends Base {
     }
   }
 
-  private addNewPositions(positions: BacktesterPosition[], bars: Bars, signals: readonly BacktestSignal[]): BacktestSignal[] {
-    const entrySignals: BacktestSignal[] = [];
-
+  private enterPositions(bars: Bars, signals: readonly BacktestSignal[], commission: number, state: Required<BacktesterState>): void {
     signals.forEach((signal: BacktestSignal, signalIndex: number) => {
       if (!opensPosition(signal)) return;
 
       const entrySignalReference: SignalReference = { barIndex: bars.index, signalIndex };
 
-      const positionExists: boolean = positions.some((position) => {
+      const positionExists: boolean = state.positions.some((position) => {
         return this.isSameSignalReference(position.entrySignalReference, entrySignalReference);
       });
 
       if (!positionExists) {
-        positions.push(this.createPosition(signal, entrySignalReference, bars));
-        entrySignals.push(signal);
+        state.positions.push(this.createPosition(signal, entrySignalReference, bars));
+        state.costs += commission * signal.size!;
       }
     });
-
-    return entrySignals;
-  }
-
-  private calcEntryFee(signals: BacktestSignal[], commission: number): number {
-    let totalEntryFee = 0;
-
-    for (const signal of signals) {
-      totalEntryFee += commission * signal.size!;
-    }
-
-    return totalEntryFee;
   }
 
   private calcFundingCost(positions: BacktesterPosition[], bars: Bars, barIndex: number): number {
@@ -338,33 +357,11 @@ export default class Backtester extends Base {
     for (const position of positions) {
       if (position.entrySignalReference.barIndex === barIndex) continue;
 
-      const valueAtOpen: number = position.entrySize * (1 + calcPriceChange(position.entryPrice, openPrice));
+      const valueAtOpen: number = position.quantity * openPrice;
       fundingCost += fundingRate * valueAtOpen;
     }
 
     return fundingCost;
-  }
-
-  private calcActivePositionSize(positions: BacktesterPosition[]): number {
-    let activePositionSize = 0;
-
-    for (const position of positions) {
-      if (!position.exited) activePositionSize += this.calcCurrentSize(position);
-    }
-
-    return activePositionSize;
-  }
-
-  private calcCurrentSize(position: BacktesterPosition): number {
-    const priceChange: number = calcPriceChange(position.entryPrice, position.price);
-
-    if (position.entrySize > 0) {
-      // long
-      return position.entrySize * (1 + priceChange);
-    } else {
-      // short
-      return position.entrySize * (1 - priceChange);
-    }
   }
 
   private calcVolatility(bars: Bars, barIndex: number): number {
@@ -390,11 +387,12 @@ export default class Backtester extends Base {
     this.assertParam({ stopLoss });
     this.assertParam({ percentOfProfit: tSl?.percentOfProfit });
     const isLong: boolean = signal.signal === Signal.Buy;
+    const entrySize: number = isLong ? signal.size! : -signal.size!;
 
     return {
       exited: false,
-      entrySize: isLong ? signal.size! : -signal.size!,
-      price: signal.price,
+      entrySize,
+      quantity: entrySize / signal.price,
       entryPrice: signal.price,
       highestPrice: 0,
       lowestPrice: Infinity,

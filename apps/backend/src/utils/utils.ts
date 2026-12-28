@@ -1,7 +1,7 @@
 import { BacktestSignal, Bars, Exchange, FrameType, Signal, Timeframe, encodeFrameHeader, isExitSignal } from '@shared';
 import { Writable } from 'stream';
 import clock from './clock';
-import { MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND, MS_PER_WEEK } from '@constants';
+import { FLOATING_POINT_TOLERANCE, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND, MS_PER_WEEK } from '@constants';
 
 export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
   return { ...signal, uniqueIdentifier: JSON.stringify(signal.uniqueIdentifier) };
@@ -144,7 +144,7 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 export function calcSharpe(changes: number[]): number {
   const averageChange: number = calcAverage(changes);
   const deviation: number = calcStandardDeviation(changes);
-  const isWithoutNoise: boolean = deviation <= Math.abs(averageChange) * 1e-9;
+  const isWithoutNoise: boolean = deviation <= Math.abs(averageChange) * FLOATING_POINT_TOLERANCE;
   return isWithoutNoise ? 0 : averageChange / deviation;
 }
 
@@ -161,6 +161,10 @@ export function countBars(tickers: Bars[]): number {
 export function writeFrame(output: Writable, type: FrameType, content: Uint8Array): boolean {
   output.write(encodeFrameHeader(type, content.length));
   return output.write(content);
+}
+
+export function removeFloatingPointError(value: number): number {
+  return Math.round(value * 1e9) / 1e9;
 }
 
 export function calcAverage(numbers: number[]): number {
@@ -183,11 +187,6 @@ export function calcAverageAbsoluteRelativeChange(numbers: number[]): number {
   }
 
   return totalChange / (numbers.length - 1);
-}
-
-// e.g. 10 -> 15 = 0.5
-export function calcPriceChange(startPrice: number, endPrice: number): number {
-  return (endPrice - startPrice) / startPrice;
 }
 
 export function isTriggeredExitSignal(signal: Signal): boolean {

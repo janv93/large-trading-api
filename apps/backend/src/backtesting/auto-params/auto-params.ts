@@ -1,24 +1,24 @@
 import { BacktestSignal, Bars, isExitSignal, opensPosition, StrategyParamRanges, StrategyParams } from '@shared';
 import { AutoParamsBenchmark, AutoParamsTickerMetrics } from '@interfaces';
 import Base from '../../base';
-import { calcSharpe } from '@utils';
+import { calcSharpe, removeFloatingPointError } from '@utils';
+import { FLOATING_POINT_TOLERANCE } from '@constants';
 
 export default class AutoParams extends Base {
-  private readonly FLOATING_POINT_TOLERANCE = 1e-9;
-
   public static calcTickerMetrics(bars: Bars): AutoParamsTickerMetrics {
     const profitChanges: number[] = [];
     let previousProfit = 0;
     let signalCount = 0;
 
     for (let i = 0; i < bars.lengthAtIndex; i++) {
-      const profit = bars.profitsWithCosts.at(i);
-      if (profit !== previousProfit) profitChanges.push(profit - previousProfit);
+      const profit: number = bars.profitsWithCosts.at(i);
+      const profitChange: number = profit - previousProfit;
+      if (Math.abs(profitChange) > FLOATING_POINT_TOLERANCE) profitChanges.push(profitChange);
       previousProfit = profit;
       signalCount += bars.getSignals(i).filter((s: BacktestSignal) => isExitSignal(s.signal) || opensPosition(s)).length;
     }
 
-    const rawProfit: number = bars.profitsWithCosts.at(bars.index);
+    const rawProfit: number = removeFloatingPointError(bars.profitsWithCosts.at(bars.index));
     const sqrtProfit = Math.sign(rawProfit) * Math.sqrt(Math.abs(rawProfit));
     const sharpe: number = calcSharpe(profitChanges);
     return { sqrtProfit, sharpe, signalCount };
@@ -28,8 +28,8 @@ export default class AutoParams extends Base {
     let combinations: StrategyParams[] = [{}];
 
     for (const [key, { min, max, step }] of Object.entries(autoParamsRanges)) {
-      const stepCount: number = Math.floor((max - min) / step + this.FLOATING_POINT_TOLERANCE);
-      const values: number[] = Array.from({ length: stepCount + 1 }, (_, i: number) => Math.round((min + i * step) * 1e10) / 1e10);
+      const stepCount: number = Math.floor((max - min) / step + FLOATING_POINT_TOLERANCE);
+      const values: number[] = Array.from({ length: stepCount + 1 }, (_, i: number) => removeFloatingPointError(min + i * step));
       const nextCombinations: StrategyParams[] = [];
 
       for (const combination of combinations) {

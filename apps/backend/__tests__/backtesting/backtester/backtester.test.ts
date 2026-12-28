@@ -1,5 +1,5 @@
 ﻿import { beforeEach, describe, expect, it } from '@jest/globals';
-import { Bars, Signal } from '@shared';
+import { BacktestSignal, Bars, Signal } from '@shared';
 import { BacktesterPosition, BacktesterState } from '@interfaces';
 import Backtester from '../../../src/backtesting/backtester/backtester';
 import { createBars, createPrices } from '../../bar-helpers';
@@ -208,6 +208,40 @@ describe('Backtester', () => {
     expect(bars.profitsWithCosts.at(4)).toBe(-2);
   });
 
+  it('grows the size of a short with its profit and shrinks it with its loss, next to a long', () => {
+    const bars: Bars = createBacktestBars([
+      {
+        ...BASE_BAR,
+        prices: createPrices(100),
+        signals: [
+          { signal: Signal.Sell, price: 100, size: 10 },
+          { signal: Signal.Buy, price: 100, size: 1 },
+        ],
+      },
+      { ...BASE_BAR, prices: createPrices(80) },
+      { ...BASE_BAR, prices: createPrices(150) },
+    ]);
+
+    runStep(bars, 0);
+
+    expect(bars.activePositionSizes.at(0)).toBeCloseTo(-10 + 1);
+    expect(bars.activePositionSizes.at(1)).toBeCloseTo(-12 + 0.8);
+    expect(bars.activePositionSizes.at(2)).toBeCloseTo(-5 + 1.5);
+  });
+
+  it('charges no exit fee for a liquidation', () => {
+    const bars: Bars = createBacktestBars([
+      { ...BASE_BAR, prices: createPrices(100), signals: [{ signal: Signal.Sell, price: 100, size: 10 }] },
+      { ...BASE_BAR, prices: { open: 100, high: 210, low: 100, close: 150 } },
+    ]);
+
+    runStep(bars, 0.01);
+
+    expect(bars.getSignals(1)).toMatchObject([{ signal: Signal.Liquidation, price: 200 }]);
+    expect(bars.profitsWithoutCosts.at(1)).toBeCloseTo(-10);
+    expect(getCosts(bars, 1)).toBeCloseTo(0.1);
+  });
+
   it('should calculate profit correctly in case of shrinking short position', () => {
     const BASE_PRICES = { open: 0, high: 0, low: 0 };
 
@@ -232,8 +266,8 @@ describe('Backtester', () => {
     runStep(bars, 0);
 
     expect(bars.profitsWithCosts.at(0)).toBe(0);
-    expect(bars.profitsWithCosts.at(1)).toBe(-0.2);
-    expect(bars.profitsWithCosts.at(2)).toBe(-0.4);
+    expect(bars.profitsWithCosts.at(1)).toBeCloseTo(-0.2);
+    expect(bars.profitsWithCosts.at(2)).toBeCloseTo(-0.4);
   });
 
   describe('should calculate profit correctly in case of tp/sl', () => {
@@ -1068,6 +1102,30 @@ describe('Backtester', () => {
     expect(bars.profitsWithCosts.at(3)).toBe(3); // B exited (300→400, +50%)
     expect(bars.activePositionSizes.at(3)).toBe(0);
     expect(state.positions!.map((p) => p.exitSignalReference)).toEqual([{ barIndex: 3, signalIndex: 0 }]);
+  });
+
+  it('exits each position only on the bar that reaches its own exit price', () => {
+    const createEntry = (signal: Signal, stopLoss: number): BacktestSignal => {
+      return { signal, price: 100, size: 1, positionExitTrigger: { tpSl: { takeProfit: 0.5, stopLoss } } };
+    };
+
+    const bars: Bars = createBacktestBars([
+      {
+        ...BASE_BAR,
+        prices: createPrices(100),
+        signals: [createEntry(Signal.Buy, 0.1), createEntry(Signal.Buy, 0.2), createEntry(Signal.Sell, 0.1), createEntry(Signal.Sell, 0.2)],
+      },
+      { ...BASE_BAR, prices: { open: 100, high: 105, low: 85, close: 100 } },
+      { ...BASE_BAR, prices: { open: 100, high: 115, low: 95, close: 100 } },
+      { ...BASE_BAR, prices: { open: 100, high: 105, low: 75, close: 100 } },
+      { ...BASE_BAR, prices: { open: 100, high: 125, low: 95, close: 100 } },
+    ]);
+
+    runStep(bars, 0);
+
+    expect([1, 2, 3, 4].map((i) => bars.getSignals(i).map((s) => s.entrySignalReferences![0].signalIndex))).toEqual([[0], [2], [1], [3]]);
+    expect(bars.profitsWithCosts.at(4)).toBeCloseTo(-0.6);
+    expect(bars.activePositionSizes.at(4)).toBe(0);
   });
 
   it('keeps one position per entry reference while repeatedly evaluating the same bar', () => {

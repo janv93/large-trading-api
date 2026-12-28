@@ -37,12 +37,12 @@ class RecordingBacktester {
     this.calls.push({
       openTime: bars.openTimes.at(bars.index),
       prices: bars.getPrices(bars.index),
-      incomingProfit: state.profitWithCosts ?? 0,
+      incomingProfit: state.realizedProfit ?? 0,
       signalIdentifiers: bars.getSignals(bars.index).map((s) => s.uniqueIdentifier),
     });
 
-    state.profitWithCosts = (state.profitWithCosts ?? 0) + bars.closePrices.at(bars.index);
-    bars.profitsWithCosts.set(bars.index, state.profitWithCosts);
+    state.realizedProfit = (state.realizedProfit ?? 0) + bars.closePrices.at(bars.index);
+    bars.profitsWithCosts.set(bars.index, state.realizedProfit);
   }
 }
 

@@ -158,6 +158,22 @@ describe('calcScore', () => {
     expect(await scoreTickers([createTicker(waitingWinner)])).toBeCloseTo(await scoreTickers([createTicker(steadyWinner)]), 10);
   });
 
+  it('ignores bars whose profit changes only by a rounding error', async () => {
+    const ROUNDING_ERRORS: number[] = Array.from({ length: 150 }, () => [4.44e-16, -4.44e-16]).flat();
+    const winnerWithRoundingErrors: number[] = [...ROUNDING_ERRORS, ...steadyWinner];
+    expect(await scoreTickers([createTicker(winnerWithRoundingErrors)])).toBeCloseTo(await scoreTickers([createTicker(steadyWinner)]), 10);
+  });
+
+  it('treats a ticker that ends with only a rounding error as profit like one without profit', async () => {
+    const tickerWithRoundingError: Bars = createTicker([...Array(20).fill(0), 4.44e-16]);
+    const tickerWithoutProfit: Bars = createTicker(Array(21).fill(0));
+    expect(await scoreTickers([tickerWithRoundingError])).toBe(0);
+
+    expect(await scoreTickers([createTicker(steadyWinner), tickerWithRoundingError])).toBe(
+      await scoreTickers([createTicker(steadyWinner), tickerWithoutProfit]),
+    );
+  });
+
   it('is 0 for a profitable ticker whose profit changes only once', async () => {
     expect(await scoreTickers([createTicker([0.5])])).toBe(0);
   });
@@ -165,6 +181,11 @@ describe('calcScore', () => {
   it('is 0 for a profitable ticker whose profit rises in equal steps', async () => {
     const EQUAL_STEPS_STAIRCASE: number[] = Array.from({ length: 10 }, () => [0.1, 0, 0, 0, 0]).flat();
     expect(await scoreTickers([createTicker(EQUAL_STEPS_STAIRCASE)])).toBe(0);
+  });
+
+  it('is 0 for a profitable ticker whose profit rises in equal steps that have no exact decimal value', async () => {
+    const EQUAL_STEPS: number[] = [0, 0.01 / 3, 0.01 / 3];
+    expect(await scoreTickers([createTicker(EQUAL_STEPS)])).toBe(0);
   });
 
   it('is 0 for a ticker that trades but ends without profit', async () => {

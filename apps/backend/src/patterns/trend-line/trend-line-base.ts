@@ -1,5 +1,6 @@
 import { Bars, LinearFunction, Slope, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLinesFromPivotPointsStepState, TrendLineStepState } from '@interfaces';
+import { FLOATING_POINT_TOLERANCE } from '@constants';
 import Base from '../../base';
 
 export default abstract class TrendLineBase extends Base {
@@ -52,7 +53,7 @@ export default abstract class TrendLineBase extends Base {
 
   // nearly equal slopes count as equal, so floating-point noise cannot reject a line
   protected isSlopeAtLeastAsExtreme(slope: number, extremeSlope: number, position: TrendLinePosition): boolean {
-    const tolerance: number = 1e-9 * Math.abs(slope);
+    const tolerance: number = FLOATING_POINT_TOLERANCE * Math.abs(slope);
     return position === TrendLinePosition.Below ? slope <= extremeSlope + tolerance : slope >= extremeSlope - tolerance;
   }
 
@@ -81,7 +82,7 @@ export default abstract class TrendLineBase extends Base {
   // does not account for gap cases. if breakthrough occurred during gap, it still sets it in the current bar
   protected isPriceCrossingTrendLine(bars: Bars, trendLine: TrendLine, index: number): boolean {
     const linePrice: number = trendLine.function.getY(index);
-    const tolerance: number = 1e-9 * Math.abs(linePrice);
+    const tolerance: number = FLOATING_POINT_TOLERANCE * Math.abs(linePrice);
     return trendLine.position === TrendLinePosition.Above
       ? bars.highPrices.at(index) > linePrice + tolerance
       : bars.lowPrices.at(index) < linePrice - tolerance;

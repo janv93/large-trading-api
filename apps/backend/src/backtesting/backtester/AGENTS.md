@@ -13,3 +13,7 @@ After every bar, no active position therefore lies beyond an exit price. The che
 ## The Entry Bar of a Position
 
 A backtest cannot know whether a position's entry bar reached an exit price before or after the entry, so the position is checked only at the close, which certainly came after it. The accepted cost is an exit found 1 bar late, or missed if the price has come back by the close. Live checks every price after the entry and is not affected.
+
+## Bars That Skip the Positions
+
+Going through every active position on every bar would be slow once a strategy holds hundreds of them. A bar without a signal can only change positions if it reaches an exit price, so every other bar skips them. This relies on exit prices staying the same after the entry. The trailing stop loss is the exception because it moves, so no bar skips the positions while one of them has it.
