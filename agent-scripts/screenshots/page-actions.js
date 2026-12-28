@@ -67,7 +67,7 @@ async function getTradeHoverPoint(chartIndex, visibleBarCount) {
   const trades = getFittingTrades(chartComponent, visibleBarCount);
   if (!trades.length) throw new Error('The chart has no trade with an exit that fits the zoomed range');
   const trade = getUncrowdedBiggestMoveTrade(trades);
-  chartComponent.chart.timeScale().setVisibleLogicalRange(trade.visibleRange);
+  chartComponent.viewport.setVisibleBarRange(trade.visibleRange);
   await waitForFrames(3);
   const entryMarkerBox = chartComponent.markersCharting.signalMarkersPrimitive.paneView.drawnMarkerBoxes.find(
     (markerBox) => markerBox.marker.id === trade.entryMarker.id,
@@ -79,6 +79,7 @@ async function getTradeHoverPoint(chartIndex, visibleBarCount) {
 
 function getFittingTrades(chartComponent, visibleBarCount) {
   const bars = chartComponent.bars();
+  if (!chartComponent.markersCharting.signalMarkers) chartComponent.markersCharting.createSignalDrawings();
   const signalMarkers = chartComponent.markersCharting.signalMarkers;
   const markerBarIndices = signalMarkers.map((m) => getMarkerBarIndex(m.id));
 

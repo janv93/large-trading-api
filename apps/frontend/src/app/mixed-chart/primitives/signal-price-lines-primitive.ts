@@ -1,5 +1,6 @@
-import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder, Time } from 'lightweight-charts';
+import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder } from 'lightweight-charts';
 import { ChartRenderedSignalPriceLine, ChartSignalPriceLine } from '@interfaces';
+import { ViewportService } from '../services/viewport.service';
 import { getVisibleItems } from '../visible-items';
 import { SeriesPrimitive } from './series-primitive';
 
@@ -111,6 +112,10 @@ export class SignalPriceLinesPrimitive extends SeriesPrimitive {
   private lines: ChartSignalPriceLine[] = [];
   private hoveredSignalMarkerId: string | undefined;
 
+  constructor(private readonly viewport: ViewportService) {
+    super();
+  }
+
   public setLines(lines: ChartSignalPriceLine[]): void {
     this.lines = lines;
     this.requestUpdate?.();
@@ -125,16 +130,15 @@ export class SignalPriceLinesPrimitive extends SeriesPrimitive {
 
   public updateAllViews(): void {
     if (!this.chart || !this.series) return;
-    const timeScale = this.chart.timeScale();
+    const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
     const renderedLines: ChartRenderedSignalPriceLine[] = [];
 
-    for (const line of getVisibleItems(this.lines, timeScale.getVisibleRange())) {
-      const x = timeScale.timeToCoordinate(line.time as Time);
+    for (const line of getVisibleItems(this.lines, this.viewport.getVisibleBarRange())) {
       const y = this.series.priceToCoordinate(line.price);
-      if (x !== null && y !== null) renderedLines.push({ x, y, colors: line.colors, isHighlighted: this.isHoveredLine(line) });
+      if (y !== null) renderedLines.push({ x: getX(line.barIndex), y, colors: line.colors, isHighlighted: this.isHoveredLine(line) });
     }
 
-    this.paneView.update(renderedLines, timeScale.options().barSpacing);
+    this.paneView.update(renderedLines, this.chart.timeScale().options().barSpacing);
   }
 
   public paneViews(): readonly IPrimitivePaneView[] {

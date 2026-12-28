@@ -1,5 +1,6 @@
-import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder, Time } from 'lightweight-charts';
+import { IPrimitivePaneView, IPrimitivePaneRenderer, IRange, PrimitivePaneViewZOrder } from 'lightweight-charts';
 import { ChartRenderedLine, ChartTrendLineSegment } from '@interfaces';
+import { ViewportService } from '../services/viewport.service';
 import { SeriesPrimitive } from './series-primitive';
 
 function getPointToSegmentDistance(pointX: number, pointY: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -65,6 +66,10 @@ export class TrendLinesPrimitive extends SeriesPrimitive {
   private hoverX: number | null = null;
   private hoverY: number | null = null;
 
+  constructor(private readonly viewport: ViewportService) {
+    super();
+  }
+
   public setSegments(segments: ChartTrendLineSegment[]): void {
     this.segments = segments;
     this.requestUpdate?.();
@@ -79,25 +84,25 @@ export class TrendLinesPrimitive extends SeriesPrimitive {
 
   public updateAllViews(): void {
     if (!this.chart || !this.series) return;
-    const timeScale = this.chart.timeScale();
-    const visibleRange = timeScale.getVisibleRange() as { from: number; to: number } | null;
+    const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
+    const visibleRange: IRange<number> | undefined = this.viewport.getVisibleBarRange();
     const lines: ChartRenderedLine[] = [];
 
     for (const segment of this.segments) {
       if (visibleRange) {
         // If it starts after the visible range, we can stop entirely
-        // assuming segments are sorted by startTime!
-        if (segment.startTime > visibleRange.to) break;
+        // assuming segments are sorted by startIndex!
+        if (segment.startIndex > visibleRange.to) break;
         // If it ends before the visible range, just skip it
-        if (segment.endTime < visibleRange.from) continue;
+        if (segment.endIndex < visibleRange.from) continue;
       }
 
-      const x1 = timeScale.timeToCoordinate(segment.startTime as Time);
+      const x1: number = getX(segment.startIndex);
       const y1 = this.series.priceToCoordinate(segment.startValue);
-      const x2 = timeScale.timeToCoordinate(segment.endTime as Time);
+      const x2: number = getX(segment.endIndex);
       const y2 = this.series.priceToCoordinate(segment.endValue);
 
-      if (x1 !== null && y1 !== null && x2 !== null && y2 !== null) {
+      if (y1 !== null && y2 !== null) {
         lines.push({ x1, y1, x2, y2, isHighlighted: this.isHovered(x1, y1, x2, y2) });
       }
     }

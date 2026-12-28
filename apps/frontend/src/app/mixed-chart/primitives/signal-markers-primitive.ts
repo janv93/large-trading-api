@@ -1,5 +1,6 @@
-import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder, Time } from 'lightweight-charts';
+import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder } from 'lightweight-charts';
 import { ChartRenderedSignalMarker, ChartSignalMarker, ChartSignalMarkerBox } from '@interfaces';
+import { ViewportService } from '../services/viewport.service';
 import { getVisibleItems } from '../visible-items';
 import { SeriesPrimitive } from './series-primitive';
 
@@ -53,8 +54,8 @@ class SignalMarkersPaneRenderer implements IPrimitivePaneRenderer {
     const stacks = new Map<string, ChartRenderedSignalMarker[]>();
 
     for (const renderedMarker of this.markers) {
-      const { time, isBelowBar } = renderedMarker.marker;
-      const key = `${time}:${isBelowBar}`;
+      const { barIndex, isBelowBar } = renderedMarker.marker;
+      const key = `${barIndex}:${isBelowBar}`;
       if (!stacks.has(key)) stacks.set(key, []);
       stacks.get(key)!.push(renderedMarker);
     }
@@ -162,6 +163,10 @@ export class SignalMarkersPrimitive extends SeriesPrimitive {
   private markers: ChartSignalMarker[] = [];
   private highlightedMarkerIds = new Set<string>();
 
+  constructor(private readonly viewport: ViewportService) {
+    super();
+  }
+
   public setMarkers(markers: ChartSignalMarker[]): void {
     this.markers = markers;
     this.requestUpdate?.();
@@ -176,15 +181,14 @@ export class SignalMarkersPrimitive extends SeriesPrimitive {
 
   public updateAllViews(): void {
     if (!this.chart || !this.series) return;
-    const timeScale = this.chart.timeScale();
+    const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
     const renderedMarkers: ChartRenderedSignalMarker[] = [];
 
-    for (const marker of getVisibleItems(this.markers, timeScale.getVisibleRange())) {
-      const x = timeScale.timeToCoordinate(marker.time as Time);
+    for (const marker of getVisibleItems(this.markers, this.viewport.getVisibleBarRange())) {
       const barEdgeY = this.series.priceToCoordinate(marker.barEdgePrice);
 
-      if (x !== null && barEdgeY !== null) {
-        renderedMarkers.push({ x, barEdgeY, marker, isHighlighted: this.highlightedMarkerIds.has(marker.id) });
+      if (barEdgeY !== null) {
+        renderedMarkers.push({ x: getX(marker.barIndex), barEdgeY, marker, isHighlighted: this.highlightedMarkerIds.has(marker.id) });
       }
     }
 

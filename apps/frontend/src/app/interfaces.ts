@@ -1,5 +1,5 @@
 import { ExchangeSymbol, StrategySettings, Timeframe } from '@shared';
-import { ISeriesApi } from 'lightweight-charts';
+import { IRange, ISeriesApi, SeriesMarker, Time, UTCTimestamp } from 'lightweight-charts';
 
 export enum RunStatus {
   Idle,
@@ -41,8 +41,18 @@ export interface ChartPriceScaleWidths {
   right: number;
 }
 
+export interface ChartPoint {
+  time: UTCTimestamp;
+  value: number;
+}
+
+export interface ChartTimeAxisDragStart {
+  x: number;
+  barRange: IRange<number>;
+}
+
 export interface ChartCompactCircleMarker {
-  time: number;
+  barIndex: number;
   price: number;
   isBelowBar: boolean;
   color: string;
@@ -72,7 +82,7 @@ export interface ChartSignalMarkerBox {
 
 export interface ChartSignalMarker {
   id: string;
-  time: number;
+  barIndex: number;
   barEdgePrice: number;
   isBelowBar: boolean;
   label: string;
@@ -84,7 +94,7 @@ export interface ChartSignalMarker {
 }
 
 export interface ChartSignalPriceLine {
-  time: number;
+  barIndex: number;
   price: number;
   colors: string[];
   signalMarkerIds: string[];
@@ -97,14 +107,19 @@ export interface ChartRenderedSignalPriceLine {
   isHighlighted: boolean;
 }
 
-export interface ChartTimedItem {
-  time: number;
+export interface ChartBarItem {
+  barIndex: number;
+}
+
+export interface ChartSeriesMarker {
+  barIndex: number;
+  marker: SeriesMarker<Time>;
 }
 
 export interface ChartTrendLineSegment {
-  startTime: number;
+  startIndex: number;
   startValue: number;
-  endTime: number;
+  endIndex: number;
   endValue: number;
 }
 

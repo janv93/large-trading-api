@@ -1,19 +1,8 @@
 import { Bars, NumberColumn, NumberColumnsByPeriod } from '@shared';
-import {
-  BaselineSeries,
-  IChartApi,
-  ISeriesApi,
-  LineData,
-  LineSeries,
-  LineSeriesPartialOptions,
-  MouseEventParams,
-  SeriesType,
-  Time,
-} from 'lightweight-charts';
+import { AutoscaleInfo, BaselineSeries, IChartApi, ISeriesApi, LineSeries, LineSeriesPartialOptions, SeriesType } from 'lightweight-charts';
 import { ChartBollingerBandsSeries, ChartIndicatorPresence, ChartLegendValue } from '@interfaces';
-import { getBarTime } from '../chart-time';
-import { drawChangedPoints } from '../draw-changed-points';
 import { createPriceFormat } from '../price-format';
+import { ViewportService } from './viewport.service';
 
 export class IndicatorSeriesService {
   private readonly emaSeries = new Map<number, ISeriesApi<'Line'>>();
@@ -28,31 +17,25 @@ export class IndicatorSeriesService {
 
   constructor(
     private readonly chart: IChartApi,
+    private readonly viewport: ViewportService,
     private readonly priceDecimals: number,
   ) {}
 
   public draw(bars: Bars): void {
     // create series only if not yet present, then always update data
-    this.createMissingSeries(this.getIndicatorPresence(bars));
+    this.createMissingSeries(bars);
 
     this.forEachSeries((series, getValues) => {
-      const points: (LineData | undefined)[] = bars.getIndices().map((i: number) => this.getLineData(bars, i, getValues));
-      series.setData(points.filter((point) => point !== undefined));
+      const values: NumberColumn | undefined = this.isVisible ? getValues(bars) : undefined;
+      series.setData(values ? this.viewport.barWindow.getLinePoints(bars, values) : []);
+      if (values && series !== this.rsiSeries) this.fitScaleToBars(series, values);
     });
 
     this.applyVisibility();
   }
 
-  public drawChangedBars(drawnBars: Bars, bars: Bars, changedIndices: number[]): void {
-    if (this.hasMissingSeries(this.getIndicatorPresence(bars))) {
-      this.draw(bars);
-    } else {
-      this.forEachSeries((series, getValues) =>
-        drawChangedPoints(series, drawnBars, bars, changedIndices, (pointBars: Bars, i: number) =>
-          this.getLineData(pointBars, i, getValues),
-        ),
-      );
-    }
+  public clear(): void {
+    this.forEachSeries((series, _getValues) => series.setData([]));
   }
 
   public setHoveredSeries(hoveredSeries: ISeriesApi<SeriesType> | undefined): void {
@@ -69,43 +52,31 @@ export class IndicatorSeriesService {
 
   public setVisible(isVisible: boolean): void {
     this.isVisible = isVisible;
-    this.applyVisibility();
   }
 
-  public getLegendValues(param: MouseEventParams<Time>): ChartLegendValue[] {
+  public getLegendValues(bars: Bars, i: number): ChartLegendValue[] {
     const legendValues: (ChartLegendValue | undefined)[] = [];
-    this.emaSeries.forEach((series, period) => legendValues.push(this.getLegendValue(param, `EMA${period}`, [series], this.priceDecimals)));
-    this.smaSeries.forEach((series, period) => legendValues.push(this.getLegendValue(param, `SMA${period}`, [series], this.priceDecimals)));
 
-    if (this.bbSeries) {
-      legendValues.push(
-        this.getLegendValue(param, 'BB', [this.bbSeries.upper, this.bbSeries.middle, this.bbSeries.lower], this.priceDecimals),
-      );
-    }
+    this.emaSeries.forEach((_series, period) =>
+      legendValues.push(this.getLegendValue(i, `EMA${period}`, [bars.emas.get(period)], this.priceDecimals)),
+    );
 
-    if (this.rsiSeries) legendValues.push(this.getLegendValue(param, 'RSI', [this.rsiSeries]));
-    if (this.atrSeries) legendValues.push(this.getLegendValue(param, 'ATR', [this.atrSeries]));
-    if (this.macdHistogramSeries) legendValues.push(this.getLegendValue(param, 'MACD', [this.macdHistogramSeries], 4));
+    this.smaSeries.forEach((_series, period) =>
+      legendValues.push(this.getLegendValue(i, `SMA${period}`, [bars.smas.get(period)], this.priceDecimals)),
+    );
+
+    legendValues.push(
+      this.getLegendValue(i, 'BB', [bars.upperBollingerBands, bars.middleBollingerBands, bars.lowerBollingerBands], this.priceDecimals),
+      this.getLegendValue(i, 'RSI', [bars.rsis]),
+      this.getLegendValue(i, 'ATR', [bars.atrs]),
+      this.getLegendValue(i, 'MACD', [bars.macdHistograms], 4),
+    );
+
     return legendValues.filter((legendValue) => legendValue !== undefined);
   }
 
-  private getLegendValue(
-    param: MouseEventParams<Time>,
-    label: string,
-    seriesList: ISeriesApi<SeriesType>[],
-    fractionDigits: number = 2,
-  ): ChartLegendValue | undefined {
-    const points = seriesList.map((series: ISeriesApi<SeriesType>) => param.seriesData.get(series) as LineData | undefined);
-    if (points.some((point) => point === undefined)) return undefined;
-    return { label, value: points.map((point) => this.formatIndicatorValue(point!.value, fractionDigits)).join(' / ') };
-  }
-
-  private formatIndicatorValue(value: number, fractionDigits: number): string {
-    const fixedValue: string = value.toFixed(fractionDigits);
-    return Number(fixedValue) === 0 && value !== 0 ? value.toExponential(this.EXPONENTIAL_FRACTION_DIGITS) : fixedValue;
-  }
-
-  private createMissingSeries(presence: ChartIndicatorPresence): void {
+  public createMissingSeries(bars: Bars): void {
+    const presence: ChartIndicatorPresence = this.getIndicatorPresence(bars);
     this.createMissingPeriodSeries(this.emaSeries, presence.emaPeriods, ['#FFD700', '#FF8C00', '#FF4500', '#FF1493']);
     this.createMissingPeriodSeries(this.smaSeries, presence.smaPeriods, ['#00BFFF', '#00FA9A', '#7B68EE', '#20B2AA']);
 
@@ -155,6 +126,21 @@ export class IndicatorSeriesService {
     }
   }
 
+  private getLegendValue(
+    i: number,
+    label: string,
+    columns: (NumberColumn | undefined)[],
+    fractionDigits: number = 2,
+  ): ChartLegendValue | undefined {
+    if (columns.some((column) => !column?.has(i))) return undefined;
+    return { label, value: columns.map((column) => this.formatIndicatorValue(column!.at(i), fractionDigits)).join(' / ') };
+  }
+
+  private formatIndicatorValue(value: number, fractionDigits: number): string {
+    const fixedValue: string = value.toFixed(fractionDigits);
+    return Number(fixedValue) === 0 && value !== 0 ? value.toExponential(this.EXPONENTIAL_FRACTION_DIGITS) : fixedValue;
+  }
+
   private createMissingPeriodSeries(seriesByPeriod: Map<number, ISeriesApi<'Line'>>, periods: Set<number>, colors: string[]): void {
     const sortedPeriods: number[] = [...periods].sort((a: number, b: number) => a - b);
 
@@ -179,6 +165,13 @@ export class IndicatorSeriesService {
     });
   }
 
+  private fitScaleToBars(series: ISeriesApi<'Line'> | ISeriesApi<'Baseline'>, values: NumberColumn): void {
+    series.applyOptions({
+      autoscaleInfoProvider: (getPointsAutoscaleInfo: () => AutoscaleInfo | null) =>
+        this.viewport.getAutoscaleInfo(values, getPointsAutoscaleInfo),
+    });
+  }
+
   private applyVisibility(): void {
     this.forEachSeries((series, _getValues) => series.applyOptions({ visible: this.isVisible }));
   }
@@ -198,17 +191,6 @@ export class IndicatorSeriesService {
     return new Set([...columnsByPeriod.keys()].filter((period) => !columnsByPeriod.get(period)!.isEmpty));
   }
 
-  private hasMissingSeries(presence: ChartIndicatorPresence): boolean {
-    return (
-      [...presence.emaPeriods].some((period: number) => !this.emaSeries.has(period)) ||
-      [...presence.smaPeriods].some((period: number) => !this.smaSeries.has(period)) ||
-      (presence.hasBb && !this.bbSeries) ||
-      (presence.hasRsi && !this.rsiSeries) ||
-      (presence.hasAtr && !this.atrSeries) ||
-      (presence.hasMacd && !this.macdHistogramSeries)
-    );
-  }
-
   private forEachSeries(
     callback: (series: ISeriesApi<'Line'> | ISeriesApi<'Baseline'>, getValues: (bars: Bars) => NumberColumn | undefined) => void,
   ): void {
@@ -224,10 +206,5 @@ export class IndicatorSeriesService {
     if (this.rsiSeries) callback(this.rsiSeries, (bars) => bars.rsis);
     if (this.atrSeries) callback(this.atrSeries, (bars) => bars.atrs);
     if (this.macdHistogramSeries) callback(this.macdHistogramSeries, (bars) => bars.macdHistograms);
-  }
-
-  private getLineData(bars: Bars, i: number, getValues: (bars: Bars) => NumberColumn | undefined): LineData | undefined {
-    const values: NumberColumn | undefined = getValues(bars);
-    return values?.has(i) ? { time: getBarTime(bars, i), value: values.at(i) } : undefined;
   }
 }

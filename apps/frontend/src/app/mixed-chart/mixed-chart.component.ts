@@ -11,9 +11,9 @@ import {
   SimpleChanges,
   viewChild,
 } from '@angular/core';
-import { BacktestSignal, Bars } from '@shared';
+import { BacktestSignal, Bars, NumberColumn } from '@shared';
 import {
-  BaselineData,
+  AutoscaleInfo,
   BaselineSeries,
   CandlestickData,
   CandlestickSeries,
@@ -24,23 +24,23 @@ import {
   IChartApi,
   IRange,
   ISeriesApi,
-  LineData,
   LineSeries,
   MouseEventParams,
   TickMarkType,
   Time,
   UTCTimestamp,
 } from 'lightweight-charts';
-import { ChartConfig, ChartCrosshairPrice, ChartLegendValue, ChartPriceScaleWidths, ChartSignalMarker } from '@interfaces';
+import { ChartConfig, ChartCrosshairPrice, ChartLegendValue, ChartPoint, ChartPriceScaleWidths, ChartSignalMarker } from '@interfaces';
 import { getBarProfit } from '@utils';
 import { isMultiConfig } from '../chart-config/chart-config';
+import { BarWindow } from './bar-window';
 import { calculateBacktestStats } from './backtest-stats';
 import { formatBarTime, formatTickMark, getBarTime } from './chart-time';
-import { drawChangedPoints } from './draw-changed-points';
 import { createPriceFormat, formatPrice, getPriceDecimals } from './price-format';
 import { WatermarkPrimitive } from './primitives/watermark-primitive';
 import { IndicatorSeriesService } from './services/indicator-series.service';
 import { MarkersChartingService } from './services/markers-charting.service';
+import { ViewportService } from './services/viewport.service';
 import { createStatsCharts } from './stats-charts';
 
 @Component({
@@ -78,7 +78,8 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private activePositionSizeSeries: ISeriesApi<'Baseline'>;
   private indicatorSeries: IndicatorSeriesService;
   private markersCharting: MarkersChartingService;
-  private drawnBars: Bars;
+  private viewport: ViewportService;
+  private drawnBarWindow: BarWindow | undefined;
   private lastVisibleRangeSize: number | undefined;
 
   public ngOnChanges(changes: SimpleChanges): void {
@@ -87,7 +88,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     if (changes['includeTradingCosts']) this.drawProfitSeries();
     if (changes['showPositionSize']) this.drawActivePositionSize();
     if (changes['showCharting']) this.markersCharting.drawAll(this.bars(), this.showCharting());
-    if (changes['showIndicators']) this.applyIndicatorVisibility();
+    if (changes['showIndicators']) this.drawIndicators();
   }
 
   public ngAfterViewInit(): void {
@@ -95,6 +96,7 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   }
 
   public ngOnDestroy(): void {
+    this.viewport.destroy();
     this.chart.remove();
   }
 
@@ -112,18 +114,19 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private createChart(): void {
     this.chart = createChart(this.container().nativeElement, this.getChartOptions());
     this.priceDecimals = getPriceDecimals(this.bars());
-    this.indicatorSeries = new IndicatorSeriesService(this.chart, this.priceDecimals);
-    this.indicatorSeries.draw(this.bars());
+    this.viewport = new ViewportService(this.chart, this.container().nativeElement, () => this.drawBarWindow());
+    this.indicatorSeries = new IndicatorSeriesService(this.chart, this.viewport, this.priceDecimals);
+    this.indicatorSeries.createMissingSeries(this.bars());
     this.profitSeries = this.createProfitSeries();
     this.activePositionSizeSeries = this.createActivePositionSizeSeries();
     this.candlestickSeries = this.createCandlestickSeries();
-    this.markersCharting = new MarkersChartingService(this.chart, this.candlestickSeries, this.isMulti());
+    this.markersCharting = new MarkersChartingService(this.viewport, this.candlestickSeries, this.isMulti());
     this.candlestickSeries.attachPrimitive(new WatermarkPrimitive(this.bars().symbol, this.bars().exchange, this.isMulti()));
-    this.drawSeries();
+    this.markersCharting.setBars(this.bars(), this.showCharting());
+    this.viewport.showAllBars(this.bars().lengthAtIndex);
     this.chart.subscribeCrosshairMove((param: MouseEventParams<Time>) => this.handleCrosshairMove(param));
     this.chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.redrawMarkersOnZoom());
     this.chart.timeScale().subscribeSizeChange(() => this.updatePriceScaleWidths());
-    this.chart.timeScale().fitContent();
   }
 
   private getChartOptions(): DeepPartial<ChartOptions> {
@@ -141,12 +144,11 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
       },
       leftPriceScale: { visible: !this.isMulti() },
       rightPriceScale: { visible: !this.isMulti() },
+      handleScale: { axisPressedMouseMove: { time: false, price: true }, axisDoubleClickReset: { time: false, price: true } },
       timeScale: {
-        minBarSpacing: 0.001,
         timeVisible: true,
-        enableConflation: true,
         tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
-          formatTickMark(time as UTCTimestamp, tickMarkType, this.config().timeframe),
+          formatTickMark(time as UTCTimestamp, tickMarkType, this.config().timeframe, this.viewport.barWindow.barsPerPoint),
       },
     };
   }
@@ -155,6 +157,8 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     return this.chart.addSeries(LineSeries, {
       priceScaleId: 'left',
       priceFormat: createPriceFormat(2),
+      autoscaleInfoProvider: (getPointsAutoscaleInfo: () => AutoscaleInfo | null) =>
+        this.viewport.getAutoscaleInfo(this.getProfits(), getPointsAutoscaleInfo),
       priceLineVisible: false,
       lastValueVisible: false,
       crosshairMarkerVisible: false,
@@ -164,6 +168,8 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private createActivePositionSizeSeries(): ISeriesApi<'Baseline'> {
     return this.chart.addSeries(BaselineSeries, {
       priceScaleId: 'positionSize',
+      autoscaleInfoProvider: (getPointsAutoscaleInfo: () => AutoscaleInfo | null) =>
+        this.viewport.getAutoscaleInfo(this.bars().activePositionSizes, getPointsAutoscaleInfo),
       baseValue: { type: 'price', price: 0 },
       lineWidth: 1,
       topLineColor: 'rgba(0, 255, 162, 0.4)',
@@ -187,67 +193,51 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     });
   }
 
-  private drawSeries(): void {
+  private drawBarWindow(): void {
+    const hasOtherPoints: boolean =
+      this.drawnBarWindow?.firstBarIndex !== this.viewport.barWindow.firstBarIndex ||
+      this.drawnBarWindow.barsPerPoint !== this.viewport.barWindow.barsPerPoint;
+
+    if (hasOtherPoints) this.clearSeries();
+    this.candlestickSeries.setData(this.viewport.barWindow.getCandlesticks(this.bars()));
     this.drawProfitSeries();
     this.drawActivePositionSize();
-    this.candlestickSeries.setData(this.getAllPoints((bars: Bars, i: number) => this.getCandlestickData(bars, i)));
-    this.markersCharting.drawAll(this.bars(), this.showCharting());
-    this.applyIndicatorVisibility();
-    this.drawnBars = this.bars();
+    this.drawIndicators();
+    this.markersCharting.drawMarkers();
+    this.drawnBarWindow = this.viewport.barWindow;
+  }
+
+  private clearSeries(): void {
+    this.candlestickSeries.setData([]);
+    this.profitSeries.setData([]);
+    this.activePositionSizeSeries.setData([]);
+    this.indicatorSeries.clear();
   }
 
   private drawChangedBars(): void {
-    const changedIndices: number[] = this.bars().getChangedIndices(this.drawnBars);
-
-    drawChangedPoints(this.candlestickSeries, this.drawnBars, this.bars(), changedIndices, (bars: Bars, i: number) =>
-      this.getCandlestickData(bars, i),
-    );
-
-    drawChangedPoints(this.profitSeries, this.drawnBars, this.bars(), changedIndices, (bars: Bars, i: number) =>
-      this.getProfitData(bars, i),
-    );
-
-    if (this.showPositionSize()) {
-      drawChangedPoints(this.activePositionSizeSeries, this.drawnBars, this.bars(), changedIndices, (bars: Bars, i: number) =>
-        this.getPositionSizeData(bars, i),
-      );
-    }
-
-    this.indicatorSeries.drawChangedBars(this.drawnBars, this.bars(), changedIndices);
-    this.markersCharting.drawAll(this.bars(), this.showCharting());
-    this.drawnBars = this.bars();
+    this.markersCharting.setBars(this.bars(), this.showCharting());
+    this.viewport.setBarCount(this.bars().lengthAtIndex);
   }
 
   private drawProfitSeries(): void {
-    this.profitSeries.setData(this.getAllPoints((bars: Bars, i: number) => this.getProfitData(bars, i)));
+    const points: ChartPoint[] = this.viewport.barWindow.getLinePoints(this.bars(), this.getProfits());
+    this.profitSeries.setData(points.map((point: ChartPoint) => ({ ...point, color: this.getProfitLineColor(point.value) })));
   }
 
   private drawActivePositionSize(): void {
-    const points: BaselineData[] = this.showPositionSize()
-      ? this.getAllPoints((bars: Bars, i: number) => this.getPositionSizeData(bars, i))
-      : [];
-
-    this.activePositionSizeSeries.setData(points);
+    this.activePositionSizeSeries.setData(
+      this.showPositionSize() ? this.viewport.barWindow.getLinePoints(this.bars(), this.bars().activePositionSizes) : [],
+    );
   }
 
-  private applyIndicatorVisibility(): void {
+  private drawIndicators(): void {
     this.indicatorSeries.setVisible(this.showIndicators());
+    this.indicatorSeries.draw(this.bars());
     if (!this.showIndicators()) this.currentIndicatorValues.set([]);
   }
 
-  private getAllPoints<Point>(getPoint: (bars: Bars, i: number) => Point): Point[] {
-    return this.bars()
-      .getIndices()
-      .map((i: number) => getPoint(this.bars(), i));
-  }
-
-  private getCandlestickData(bars: Bars, i: number): CandlestickData {
-    return { time: getBarTime(bars, i), ...bars.getPrices(i) };
-  }
-
-  private getProfitData(bars: Bars, i: number): LineData {
-    const profit: number = getBarProfit(bars, i, this.includeTradingCosts());
-    return { time: getBarTime(bars, i), value: profit, color: this.getProfitLineColor(profit) };
+  private getProfits(): NumberColumn {
+    return this.includeTradingCosts() ? this.bars().profitsWithCosts : this.bars().profitsWithoutCosts;
   }
 
   private getProfitLineColor(profit: number): string {
@@ -256,18 +246,14 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     return 'rgba(255,255,255,0.3)';
   }
 
-  private getPositionSizeData(bars: Bars, i: number): BaselineData {
-    return { time: getBarTime(bars, i), value: bars.activePositionSizes.at(i) };
-  }
-
   private updatePriceScaleWidths(): void {
     this.priceScaleWidths.set({ left: this.chart.priceScale('left').width(), right: this.chart.priceScale('right').width() });
   }
 
   private redrawMarkersOnZoom(): void {
-    const visibleRange: IRange<Time> | null = this.chart.timeScale().getVisibleRange();
+    const visibleRange: IRange<number> | undefined = this.viewport.getVisibleBarRange();
     if (!visibleRange) return;
-    const visibleRangeSize: number = (visibleRange.to as UTCTimestamp) - (visibleRange.from as UTCTimestamp);
+    const visibleRangeSize: number = visibleRange.to - visibleRange.from;
 
     const hasZoomChanged: boolean =
       this.lastVisibleRangeSize === undefined || Math.abs(visibleRangeSize - this.lastVisibleRangeSize) / this.lastVisibleRangeSize >= 0.1;
@@ -279,13 +265,13 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   }
 
   private handleCrosshairMove(param: MouseEventParams<Time>): void {
-    const hoveredIndex: number | undefined = param.logical;
-    const isOnBar = hoveredIndex !== undefined && hoveredIndex < this.bars().lengthAtIndex;
+    const hoveredIndex: number | undefined = param.point ? this.viewport.getBarIndexAt(param.point.x) : undefined;
+    const isOnBar = hoveredIndex !== undefined && hoveredIndex >= 0 && hoveredIndex < this.bars().lengthAtIndex;
     const hoveredBarSignals: readonly BacktestSignal[] = isOnBar ? this.bars().getSignals(hoveredIndex) : [];
     const hoveredMarker: ChartSignalMarker | undefined = this.markersCharting.getSignalMarkerAt(param.point);
     this.hoveredSignalSize.set(hoveredMarker?.size);
     this.indicatorSeries.setHoveredSeries(hoveredMarker ? undefined : param.hoveredSeries);
-    this.updateLegend(param);
+    if (isOnBar) this.updateLegend(hoveredIndex);
     if (this.isMulti()) this.updateCrosshairPrice(param);
     this.markersCharting.highlightSignals(hoveredBarSignals, hoveredMarker);
     if (this.showCharting()) this.markersCharting.highlightTrendLines(param);
@@ -298,24 +284,22 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     );
   }
 
-  private updateLegend(param: MouseEventParams<Time>): void {
-    const ohlc = param.seriesData.get(this.candlestickSeries) as CandlestickData | undefined;
-    if (!ohlc) return;
-    const profitData = param.seriesData.get(this.profitSeries) as LineData | undefined;
-    const positionSizeData = param.seriesData.get(this.activePositionSizeSeries) as BaselineData | undefined;
+  private updateLegend(barIndex: number): void {
+    const { open, high, low, close } = this.bars().getPrices(barIndex);
 
     this.currentOhlc.set({
-      time: ohlc.time,
-      open: this.roundToPriceDecimals(ohlc.open),
-      high: this.roundToPriceDecimals(ohlc.high),
-      low: this.roundToPriceDecimals(ohlc.low),
-      close: this.roundToPriceDecimals(ohlc.close),
+      time: getBarTime(this.bars(), barIndex),
+      open: this.roundToPriceDecimals(open),
+      high: this.roundToPriceDecimals(high),
+      low: this.roundToPriceDecimals(low),
+      close: this.roundToPriceDecimals(close),
     });
 
-    this.currentIndex.set(param.logical);
-    this.currentProfit.set(profitData ? this.roundToTwoDecimals(profitData.value) : 0);
-    this.activePositionSize.set(positionSizeData ? this.roundToTwoDecimals(positionSizeData.value) : undefined);
-    this.currentIndicatorValues.set(this.showIndicators() ? this.indicatorSeries.getLegendValues(param) : []);
+    this.currentIndex.set(barIndex);
+    this.currentProfit.set(this.roundToTwoDecimals(getBarProfit(this.bars(), barIndex, this.includeTradingCosts())));
+    const positionSize: number | undefined = this.showPositionSize() ? this.bars().activePositionSizes.at(barIndex) : undefined;
+    this.activePositionSize.set(positionSize === undefined ? undefined : this.roundToTwoDecimals(positionSize));
+    this.currentIndicatorValues.set(this.showIndicators() ? this.indicatorSeries.getLegendValues(this.bars(), barIndex) : []);
   }
 
   private roundToPriceDecimals(price: number): number {

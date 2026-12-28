@@ -197,6 +197,8 @@ async function openEdgePage() {
     '--remote-debugging-port=0',
     `--user-data-dir=${profileDirectory}`,
     '--no-first-run',
+    '--disable-sync',
+    '--disable-extensions',
   ];
   startedProcesses.push(spawn(EDGE_PATH, [...edgeArguments, 'about:blank'], { stdio: 'ignore' }));
   const browserUrl = await waitUntil(readBrowserUrl, 30_000, 'Edge did not open its debugging port');

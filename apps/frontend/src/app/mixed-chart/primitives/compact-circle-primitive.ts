@@ -1,5 +1,6 @@
-import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder, Time } from 'lightweight-charts';
+import { IPrimitivePaneView, IPrimitivePaneRenderer, PrimitivePaneViewZOrder } from 'lightweight-charts';
 import { ChartCompactCircleMarker, ChartRenderedCompactCircle } from '@interfaces';
+import { ViewportService } from '../services/viewport.service';
 import { getVisibleItems } from '../visible-items';
 import { SeriesPrimitive } from './series-primitive';
 
@@ -61,6 +62,10 @@ export class CompactCirclePrimitive extends SeriesPrimitive {
   private paneView = new CompactCirclePaneView();
   private markers: ChartCompactCircleMarker[] = [];
 
+  constructor(private readonly viewport: ViewportService) {
+    super();
+  }
+
   public setMarkers(markers: ChartCompactCircleMarker[]): void {
     this.markers = markers;
     this.requestUpdate?.();
@@ -68,13 +73,12 @@ export class CompactCirclePrimitive extends SeriesPrimitive {
 
   public updateAllViews(): void {
     if (!this.chart || !this.series) return;
-    const timeScale = this.chart.timeScale();
+    const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
     const circles: ChartRenderedCompactCircle[] = [];
 
-    for (const marker of getVisibleItems(this.markers, timeScale.getVisibleRange())) {
-      const x = timeScale.timeToCoordinate(marker.time as Time);
+    for (const marker of getVisibleItems(this.markers, this.viewport.getVisibleBarRange())) {
       const y = this.series.priceToCoordinate(marker.price);
-      if (x !== null && y !== null) circles.push({ x, y, isBelowBar: marker.isBelowBar, color: marker.color });
+      if (y !== null) circles.push({ x: getX(marker.barIndex), y, isBelowBar: marker.isBelowBar, color: marker.color });
     }
 
     this.paneView.update(circles);

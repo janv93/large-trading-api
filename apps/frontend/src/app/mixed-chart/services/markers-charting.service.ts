@@ -4,7 +4,6 @@ import {
   isExitSignal,
   LinearFunction,
   NumberColumn,
-  PivotPoint,
   PivotPointSide,
   Signal,
   SignalReference,
@@ -13,44 +12,48 @@ import {
 } from '@shared';
 import {
   createSeriesMarkers,
-  IChartApi,
   IRange,
   ISeriesApi,
   ISeriesMarkersPluginApi,
   MouseEventParams,
   Point,
   SeriesMarker,
+  SeriesMarkerBarPosition,
   Time,
-  UTCTimestamp,
 } from 'lightweight-charts';
-import { ChartCompactCircleMarker, ChartSignalMarker, ChartSignalPriceLine, ChartTrendLineSegment } from '@interfaces';
-import { getBarTime } from '../chart-time';
+import { ChartCompactCircleMarker, ChartSeriesMarker, ChartSignalMarker, ChartSignalPriceLine, ChartTrendLineSegment } from '@interfaces';
+import { BarWindow } from '../bar-window';
 import { CompactCirclePrimitive } from '../primitives/compact-circle-primitive';
 import { SignalMarkersPrimitive } from '../primitives/signal-markers-primitive';
 import { SignalPriceLinesPrimitive } from '../primitives/signal-price-lines-primitive';
 import { TrendLinesPrimitive } from '../primitives/trend-lines-primitive';
 import { getVisibleItems } from '../visible-items';
+import { ViewportService } from './viewport.service';
 
 const COMPACT_SIZE_FORMAT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 
 export class MarkersChartingService {
   private readonly seriesMarkersPlugin: ISeriesMarkersPluginApi<Time>;
-  private readonly trendLinesPrimitive = new TrendLinesPrimitive();
-  private readonly compactCirclePrimitive = new CompactCirclePrimitive();
-  private readonly signalPriceLinesPrimitive = new SignalPriceLinesPrimitive();
-  private readonly signalMarkersPrimitive = new SignalMarkersPrimitive();
-  private pivotPointMarkers: SeriesMarker<Time>[] = [];
-  private signalMarkers: ChartSignalMarker[] = [];
-  private signalMarkerPlaceholders: SeriesMarker<Time>[] = [];
+  private readonly trendLinesPrimitive: TrendLinesPrimitive;
+  private readonly compactCirclePrimitive: CompactCirclePrimitive;
+  private readonly signalPriceLinesPrimitive: SignalPriceLinesPrimitive;
+  private readonly signalMarkersPrimitive: SignalMarkersPrimitive;
+  private bars: Bars;
+  private signalMarkers: ChartSignalMarker[] | undefined;
   private signalPriceLines: ChartSignalPriceLine[] = [];
   private compactPivotPointMarkers: ChartCompactCircleMarker[] = [];
   private compactSignalMarkers: ChartCompactCircleMarker[] = [];
+  private compactMarkers: ChartCompactCircleMarker[] = [];
 
   constructor(
-    private readonly chart: IChartApi,
+    private readonly viewport: ViewportService,
     candlestickSeries: ISeriesApi<'Candlestick'>,
     private readonly isMulti: boolean,
   ) {
+    this.trendLinesPrimitive = new TrendLinesPrimitive(viewport);
+    this.compactCirclePrimitive = new CompactCirclePrimitive(viewport);
+    this.signalPriceLinesPrimitive = new SignalPriceLinesPrimitive(viewport);
+    this.signalMarkersPrimitive = new SignalMarkersPrimitive(viewport);
     this.seriesMarkersPlugin = createSeriesMarkers(candlestickSeries, []);
     candlestickSeries.attachPrimitive(this.trendLinesPrimitive);
     candlestickSeries.attachPrimitive(this.compactCirclePrimitive);
@@ -59,11 +62,21 @@ export class MarkersChartingService {
   }
 
   public drawAll(bars: Bars, showCharting: boolean): void {
+    this.setBars(bars, showCharting);
+    this.drawMarkers();
+  }
+
+  public setBars(bars: Bars, showCharting: boolean): void {
+    this.bars = bars;
     const chartingBars: Bars = showCharting ? bars : new Bars(bars, bars.timeframe);
     this.setPivotPointMarkers(chartingBars);
-    this.setSignalMarkers(bars);
-    this.setSignalPriceLines(bars);
-    this.drawMarkers();
+    this.setCompactSignalMarkers(bars);
+    this.signalMarkers = undefined;
+
+    this.compactMarkers = [...this.compactSignalMarkers, ...this.compactPivotPointMarkers].sort(
+      (a: ChartCompactCircleMarker, b: ChartCompactCircleMarker) => a.barIndex - b.barIndex,
+    );
+
     this.setTrendLines(chartingBars);
   }
 
@@ -71,17 +84,14 @@ export class MarkersChartingService {
     const compactMarkersThreshold: number = this.isMulti ? 50 : 200;
 
     if (this.getVisibleCompactMarkersCount() > compactMarkersThreshold) {
-      const compactMarkers: ChartCompactCircleMarker[] = [...this.compactSignalMarkers, ...this.compactPivotPointMarkers];
-      compactMarkers.sort((a: ChartCompactCircleMarker, b: ChartCompactCircleMarker) => a.time - b.time);
       this.seriesMarkersPlugin.setMarkers([]);
       this.signalMarkersPrimitive.setMarkers([]);
       this.signalPriceLinesPrimitive.setLines([]);
-      this.compactCirclePrimitive.setMarkers(compactMarkers);
+      this.compactCirclePrimitive.setMarkers(this.compactMarkers);
     } else {
-      const markers: SeriesMarker<Time>[] = [...this.signalMarkerPlaceholders, ...this.pivotPointMarkers];
-      markers.sort((a: SeriesMarker<Time>, b: SeriesMarker<Time>) => (a.time as UTCTimestamp) - (b.time as UTCTimestamp));
-      this.seriesMarkersPlugin.setMarkers(markers);
-      this.signalMarkersPrimitive.setMarkers(this.signalMarkers);
+      if (!this.signalMarkers) this.createSignalDrawings();
+      this.seriesMarkersPlugin.setMarkers(this.getSeriesMarkers());
+      this.signalMarkersPrimitive.setMarkers(this.signalMarkers!);
       this.signalPriceLinesPrimitive.setLines(this.signalPriceLines);
       this.compactCirclePrimitive.setMarkers([]);
     }
@@ -112,33 +122,40 @@ export class MarkersChartingService {
     return point && this.signalMarkersPrimitive.getMarkerAt(point.x, point.y);
   }
 
-  private setPivotPointMarkers(bars: Bars): void {
-    this.pivotPointMarkers = [];
-    this.compactPivotPointMarkers = [];
+  private getSeriesMarkers(): SeriesMarker<Time>[] {
+    const barWindow: BarWindow = this.viewport.barWindow;
+    const windowBarRange: IRange<number> = { from: barWindow.firstBarIndex, to: barWindow.endBarIndex - 1 };
 
-    bars.pivotPoints.getIndices().forEach((i: number) => {
-      const marker: SeriesMarker<Time> = this.getPivotPointMarker(bars.pivotPoints.get(i)!, getBarTime(bars, i));
-      this.pivotPointMarkers.push(marker);
-      this.compactPivotPointMarkers.push(this.getCompactMarker(bars, i, marker.position === 'belowBar', marker.color));
-    });
+    const markers: ChartSeriesMarker[] = [
+      ...getVisibleItems(this.signalMarkers!, windowBarRange).map((m: ChartSignalMarker) => this.getSignalMarkerPlaceholder(m)),
+      ...getVisibleItems(this.compactPivotPointMarkers, windowBarRange).map((m: ChartCompactCircleMarker) => this.getPivotPointMarker(m)),
+    ];
+
+    return markers.sort((a: ChartSeriesMarker, b: ChartSeriesMarker) => a.barIndex - b.barIndex).map((m: ChartSeriesMarker) => m.marker);
   }
 
-  private setSignalMarkers(bars: Bars): void {
-    this.signalMarkers = bars.signals.getIndices().flatMap((i: number) => this.getBarSignalMarkers(bars, i));
-    this.linkExitSignalMarkersToEntries();
-    this.signalMarkerPlaceholders = this.signalMarkers.map((m: ChartSignalMarker) => this.getSignalMarkerPlaceholder(m));
+  private setPivotPointMarkers(bars: Bars): void {
+    this.compactPivotPointMarkers = bars.pivotPoints
+      .getIndices()
+      .map((i: number) => this.getCompactMarker(bars, i, bars.pivotPoints.get(i)!.side === PivotPointSide.Low, 'white'));
+  }
+
+  private setCompactSignalMarkers(bars: Bars): void {
     const signalBarIndices: number[] = bars.signals.getIndices().filter((i: number) => bars.getSignals(i).length > 0);
     this.compactSignalMarkers = signalBarIndices.map((i: number) => this.getCompactSignalMarker(bars, i));
   }
 
-  private setSignalPriceLines(bars: Bars): void {
-    this.signalPriceLines = bars.signals.getIndices().flatMap((i: number) => this.getBarSignalPriceLines(bars, i));
+  private createSignalDrawings(): void {
+    const signalBarIndices: number[] = this.bars.signals.getIndices();
+    this.signalMarkers = signalBarIndices.flatMap((i: number) => this.getBarSignalMarkers(this.bars, i));
+    this.signalPriceLines = signalBarIndices.flatMap((i: number) => this.getBarSignalPriceLines(this.bars, i));
+    this.linkExitSignalMarkersToEntries(this.signalMarkers);
   }
 
-  private linkExitSignalMarkersToEntries(): void {
-    const signalMarkersById = new Map<string, ChartSignalMarker>(this.signalMarkers.map((m: ChartSignalMarker) => [m.id, m]));
+  private linkExitSignalMarkersToEntries(signalMarkers: ChartSignalMarker[]): void {
+    const signalMarkersById = new Map<string, ChartSignalMarker>(signalMarkers.map((m: ChartSignalMarker) => [m.id, m]));
 
-    this.signalMarkers.forEach((exitMarker: ChartSignalMarker) => {
+    signalMarkers.forEach((exitMarker: ChartSignalMarker) => {
       exitMarker.entrySignalMarkerIds.forEach((entryMarkerId: string) => {
         signalMarkersById.get(entryMarkerId)!.exitSignalMarkerIds.push(exitMarker.id);
       });
@@ -155,30 +172,30 @@ export class MarkersChartingService {
 
   private getTrendLineSegment(trendLine: TrendLine, startIndex: number, bars: Bars): ChartTrendLineSegment {
     const edgePrices: NumberColumn = trendLine.position === TrendLinePosition.Above ? bars.highPrices : bars.lowPrices;
-    let endTime: number;
+    let endIndex: number;
     let endValue: number;
 
     if (trendLine.breakThroughIndex) {
       const lineFunction = new LinearFunction(trendLine.function.m, trendLine.function.b);
-      endTime = getBarTime(bars, trendLine.breakThroughIndex);
+      endIndex = trendLine.breakThroughIndex;
       endValue = lineFunction.getY(trendLine.breakThroughIndex);
     } else {
-      endTime = getBarTime(bars, trendLine.endIndex);
+      endIndex = trendLine.endIndex;
       endValue = edgePrices.at(trendLine.endIndex);
     }
 
-    return { startTime: getBarTime(bars, startIndex), startValue: edgePrices.at(startIndex), endTime, endValue };
+    return { startIndex, startValue: edgePrices.at(startIndex), endIndex, endValue };
   }
 
   private getVisibleCompactMarkersCount(): number {
-    const visibleRange: IRange<Time> | null = this.chart.timeScale().getVisibleRange();
+    const visibleRange: IRange<number> | undefined = this.viewport.getVisibleBarRange();
     return (
       getVisibleItems(this.compactSignalMarkers, visibleRange).length + getVisibleItems(this.compactPivotPointMarkers, visibleRange).length
     );
   }
 
   private getCompactMarker(bars: Bars, i: number, isBelowBar: boolean, color: string): ChartCompactCircleMarker {
-    return { time: getBarTime(bars, i), price: this.getBarEdgePrice(bars, i, isBelowBar), isBelowBar, color };
+    return { barIndex: i, price: this.getBarEdgePrice(bars, i, isBelowBar), isBelowBar, color };
   }
 
   private getBarEdgePrice(bars: Bars, i: number, isBelowBar: boolean): number {
@@ -207,7 +224,7 @@ export class MarkersChartingService {
 
       barSignalMarkers.push({
         id: this.getSignalMarkerId(barIndex, signalIndex),
-        time: getBarTime(bars, barIndex),
+        barIndex,
         barEdgePrice: this.getBarEdgePrice(bars, barIndex, isBelowBar),
         isBelowBar,
         label: this.getSignalLabel(backtestSignal.signal),
@@ -234,15 +251,10 @@ export class MarkersChartingService {
     );
   }
 
-  private getSignalMarkerPlaceholder(marker: ChartSignalMarker): SeriesMarker<Time> {
-    return {
-      time: marker.time as UTCTimestamp,
-      position: marker.isBelowBar ? 'belowBar' : 'aboveBar',
-      shape: 'circle',
-      color: 'transparent',
-      size: 0,
-      text: ' ',
-    };
+  private getSignalMarkerPlaceholder({ barIndex, isBelowBar }: ChartSignalMarker): ChartSeriesMarker {
+    const position: SeriesMarkerBarPosition = isBelowBar ? 'belowBar' : 'aboveBar';
+    const time: Time = this.viewport.barWindow.getPointTime(this.bars, barIndex);
+    return { barIndex, marker: { time, position, shape: 'circle', color: 'transparent', size: 0, text: ' ' } };
   }
 
   private getBarSignalPriceLines(bars: Bars, barIndex: number): ChartSignalPriceLine[] {
@@ -251,7 +263,7 @@ export class MarkersChartingService {
     bars.getSignals(barIndex).forEach((backtestSignal: BacktestSignal, signalIndex: number) => {
       const price: number = backtestSignal.price;
       const color: string = this.getSignalColor(backtestSignal.signal);
-      if (!linesByPrice.has(price)) linesByPrice.set(price, { time: getBarTime(bars, barIndex), price, colors: [], signalMarkerIds: [] });
+      if (!linesByPrice.has(price)) linesByPrice.set(price, { barIndex, price, colors: [], signalMarkerIds: [] });
       const line: ChartSignalPriceLine = linesByPrice.get(price)!;
       if (!line.colors.includes(color)) line.colors.push(color);
       line.signalMarkerIds.push(this.getSignalMarkerId(barIndex, signalIndex));
@@ -292,15 +304,16 @@ export class MarkersChartingService {
     return signal === Signal.Buy ? '#22c55e' : '#ffd500';
   }
 
-  private getPivotPointMarker(pivotPoint: PivotPoint, time: UTCTimestamp): SeriesMarker<Time> {
-    const isHigh: boolean = pivotPoint.side === PivotPointSide.High;
-
+  private getPivotPointMarker({ barIndex, isBelowBar, color }: ChartCompactCircleMarker): ChartSeriesMarker {
     return {
-      time,
-      position: isHigh ? 'aboveBar' : 'belowBar',
-      color: 'white',
-      shape: isHigh ? 'arrowDown' : 'arrowUp',
-      text: pivotPoint.marketStructure ?? 'PP',
+      barIndex,
+      marker: {
+        time: this.viewport.barWindow.getPointTime(this.bars, barIndex),
+        position: isBelowBar ? 'belowBar' : 'aboveBar',
+        color,
+        shape: isBelowBar ? 'arrowUp' : 'arrowDown',
+        text: this.bars.pivotPoints.get(barIndex)!.marketStructure ?? 'PP',
+      },
     };
   }
 }

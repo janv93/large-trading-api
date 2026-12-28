@@ -1,22 +1,23 @@
-import { IRange, Time, UTCTimestamp } from 'lightweight-charts';
-import { ChartTimedItem } from '@interfaces';
+import { IRange } from 'lightweight-charts';
+import { ChartBarItem } from '@interfaces';
 
-export function getVisibleItems<Item extends ChartTimedItem>(itemsSortedByTime: Item[], visibleRange: IRange<Time> | null): Item[] {
-  if (!visibleRange) return itemsSortedByTime;
-  const startIndex: number = getFirstIndexFrom(itemsSortedByTime, visibleRange.from as UTCTimestamp);
+export function getVisibleItems<Item extends ChartBarItem>(itemsSortedByBar: Item[], visibleBarRange: IRange<number> | undefined): Item[] {
+  if (!visibleBarRange) return itemsSortedByBar;
+  const startIndex: number = getFirstIndexFrom(itemsSortedByBar, Math.floor(visibleBarRange.from));
+  const lastBarIndex: number = Math.ceil(visibleBarRange.to);
   let endIndex: number = startIndex;
-  while (endIndex < itemsSortedByTime.length && itemsSortedByTime[endIndex].time <= (visibleRange.to as UTCTimestamp)) endIndex++;
-  return itemsSortedByTime.slice(startIndex, endIndex);
+  while (endIndex < itemsSortedByBar.length && itemsSortedByBar[endIndex].barIndex <= lastBarIndex) endIndex++;
+  return itemsSortedByBar.slice(startIndex, endIndex);
 }
 
-function getFirstIndexFrom(itemsSortedByTime: ChartTimedItem[], time: number): number {
+function getFirstIndexFrom(itemsSortedByBar: ChartBarItem[], barIndex: number): number {
   let lowIndex: number = 0;
-  let highIndex: number = itemsSortedByTime.length - 1;
+  let highIndex: number = itemsSortedByBar.length - 1;
 
   while (lowIndex <= highIndex) {
     const middleIndex: number = (lowIndex + highIndex) >> 1;
 
-    if (itemsSortedByTime[middleIndex].time < time) {
+    if (itemsSortedByBar[middleIndex].barIndex < barIndex) {
       lowIndex = middleIndex + 1;
     } else {
       highIndex = middleIndex - 1;
