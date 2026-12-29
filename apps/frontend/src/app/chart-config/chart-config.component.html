@@ -21,6 +21,12 @@
             <input type="checkbox" [(ngModel)]="config.autoParams" [disabled]="config.live" />
             <span>auto params</span>
           </label>
+          @if (config.autoParams) {
+            <label class="checkbox-label">
+              <input type="checkbox" [(ngModel)]="config.autoParamsIncludeTradingCosts" />
+              <span>simulate with trading costs</span>
+            </label>
+          }
         </div>
         @if (paramKeys.length) {
           <div class="param-grid" [class.auto-params]="config.autoParams">

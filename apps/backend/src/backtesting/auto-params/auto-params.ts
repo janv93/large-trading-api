@@ -1,24 +1,25 @@
-import { BacktestSignal, Bars, isExitSignal, opensPosition, StrategyParamRanges, StrategyParams } from '@shared';
+import { BacktestSignal, Bars, isExitSignal, NumberColumn, opensPosition, StrategyParamRanges, StrategyParams } from '@shared';
 import { AutoParamsBenchmark, AutoParamsTickerMetrics } from '@interfaces';
 import Base from '../../base';
 import { calcSharpe, removeFloatingPointError } from '@utils';
 import { FLOATING_POINT_TOLERANCE } from '@constants';
 
 export default class AutoParams extends Base {
-  public static calcTickerMetrics(bars: Bars): AutoParamsTickerMetrics {
+  public static calcTickerMetrics(bars: Bars, includeTradingCosts: boolean): AutoParamsTickerMetrics {
+    const profits: NumberColumn = includeTradingCosts ? bars.profitsWithCosts : bars.profitsWithoutCosts;
     const profitChanges: number[] = [];
     let previousProfit = 0;
     let signalCount = 0;
 
     for (let i = 0; i < bars.lengthAtIndex; i++) {
-      const profit: number = bars.profitsWithCosts.at(i);
+      const profit: number = profits.at(i);
       const profitChange: number = profit - previousProfit;
       if (Math.abs(profitChange) > FLOATING_POINT_TOLERANCE) profitChanges.push(profitChange);
       previousProfit = profit;
       signalCount += bars.getSignals(i).filter((s: BacktestSignal) => isExitSignal(s.signal) || opensPosition(s)).length;
     }
 
-    const rawProfit: number = removeFloatingPointError(bars.profitsWithCosts.at(bars.index));
+    const rawProfit: number = removeFloatingPointError(profits.at(bars.index));
     const sqrtProfit = Math.sign(rawProfit) * Math.sqrt(Math.abs(rawProfit));
     const sharpe: number = calcSharpe(profitChanges);
     return { sqrtProfit, sharpe, signalCount };

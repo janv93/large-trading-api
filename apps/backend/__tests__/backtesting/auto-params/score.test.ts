@@ -77,7 +77,7 @@ describe('calcScore', () => {
     const strategyModulePath: string = require.resolve('../../../src/strategies/example');
 
     jest.doMock('worker_threads', () => ({
-      workerData: { tickers: encodedTickers, strategyModulePath, commission: 0 },
+      workerData: { tickers: encodedTickers, strategyModulePath, commission: 0, autoParamsIncludeTradingCosts: true },
       parentPort: {
         on: (_event: string, callback: typeof runWorkerTask) => {
           runWorkerTask = callback;

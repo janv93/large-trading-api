@@ -30,6 +30,7 @@ export default class BacktestPool extends Base {
     tickers: Bars[],
     private readonly strategyModulePath: string,
     private readonly commission: number,
+    private readonly autoParamsIncludeTradingCosts: boolean,
   ) {
     super();
     this.stepsPerBacktest = 2 * countBars(tickers);
@@ -142,7 +143,12 @@ export default class BacktestPool extends Base {
 
   private startWorker(batch: BacktestPoolBatch): Worker {
     const worker = new Worker(path.join(__dirname, 'worker.js'), {
-      workerData: { tickers: this.encodedTickers, strategyModulePath: this.strategyModulePath, commission: this.commission },
+      workerData: {
+        tickers: this.encodedTickers,
+        strategyModulePath: this.strategyModulePath,
+        commission: this.commission,
+        autoParamsIncludeTradingCosts: this.autoParamsIncludeTradingCosts,
+      },
     });
 
     worker.on('message', (message: BacktestPoolWorkerMessage) => this.handleWorkerMessage(worker, message, batch));

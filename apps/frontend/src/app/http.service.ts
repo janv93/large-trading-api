@@ -77,6 +77,7 @@ export class HttpService {
       ...(autoSymbols ? { rank } : { symbols }),
       strategy,
       ...(autoParams ? { autoParamsRanges } : { params }),
+      autoParamsIncludeTradingCosts: config.autoParamsIncludeTradingCosts,
     };
   }
 

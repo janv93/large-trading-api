@@ -12,6 +12,7 @@ export interface BacktestPoolWorkerData {
   tickers: Uint8Array[];
   strategyModulePath: string;
   commission: number;
+  autoParamsIncludeTradingCosts: boolean;
 }
 
 export interface BacktestPoolBatch {

@@ -197,7 +197,7 @@ describe('bundled backend', () => {
   it('backtests every ticker in the bundled backtest pool and returns the results in the order of the tickers', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const tickers = ['A', 'B', 'C'].map((symbol, i) => createTicker(symbol, 1000 * (3 - i)));
-    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0);
+    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0, false);
     const progress = recordProgress(backtestPool);
 
     const sentBytes = await collectSentBytes(backtestPool);
@@ -217,7 +217,7 @@ describe('bundled backend', () => {
   it('uses one progress bar for both auto params trials and the final backtest with the winning params', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const tickers = [createTicker('A', 10), createTicker('B', 10)];
-    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0);
+    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0, false);
     const progress = recordProgress(backtestPool);
 
     const sentTickers = decodeTickers(await collectSentBytes(backtestPool, { size: { min: 2, max: 3, step: 1 } }));
@@ -225,10 +225,36 @@ describe('bundled backend', () => {
     expect(progress.map(Math.round)).toEqual([0, 17, 33, 50, 67, 83, 99, 100]);
   });
 
+  it.each([
+    { includeTradingCosts: false, bestBarsPerEntry: 1 },
+    { includeTradingCosts: true, bestBarsPerEntry: 10 },
+  ])('picks the auto params by the profit with trading costs only if they are included (%j)', async (testCase) => {
+    const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
+    const strategyPath = join(outputDir, 'strategy-with-many-or-few-trades.js');
+    const COMMISSION = 0.05;
+
+    writeFileSync(
+      strategyPath,
+      `exports.default = class {
+        async setSignalsForAllBars(bars, { barsPerEntry }) {
+          for (let i = 0; i < bars.lengthAtIndex; i += barsPerEntry) {
+            const price = bars.closePrices.at(i);
+            const signal = bars.closePrices.at(Math.min(i + 1, bars.lengthAtIndex - 1)) >= price ? 'BUY' : 'SELL';
+            bars.signals.set(i, [{ signal, size: 1, price, positionExitTrigger: { tpSl: { takeProfit: 0.001, stopLoss: 0.5 } } }]);
+          }
+        }
+      };`,
+    );
+
+    const backtestPool = new BacktestPool([createTicker('A', 200)], strategyPath, COMMISSION, testCase.includeTradingCosts);
+    const [sentTicker] = decodeTickers(await collectSentBytes(backtestPool, { barsPerEntry: { min: 1, max: 10, step: 9 } }));
+    expect(sentTicker.getSignals(1).length > 0 && sentTicker.getSignals(3).length > 0 ? 1 : 10).toBe(testCase.bestBarsPerEntry);
+  });
+
   it('sends the first ticker while the next is still running and stops if sending fails', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const tickers = [createTicker('A', 10), createTicker('B', 100_000)];
-    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0);
+    const backtestPool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0, false);
     const progress = recordProgress(backtestPool);
 
     const output = {
@@ -247,7 +273,7 @@ describe('bundled backend', () => {
     const executionContext = require(join(outputDir, 'execution-context.js')).default;
     const controller = new AbortController();
     const tickers = [createTicker('A', 10), createTicker('B', 10)];
-    const pool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0);
+    const pool = new BacktestPool(tickers, join(outputDir, 'strategies/example.js'), 0, false);
     const progress = recordProgress(pool);
     const output = new PassThrough({ highWaterMark: 1 });
     const running = executionContext.run(controller.signal, () => pool.runBacktests({ size: 1 }, output));
@@ -273,7 +299,7 @@ describe('bundled backend', () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const executionContext = require(join(outputDir, 'execution-context.js')).default;
     const abortController = new AbortController();
-    const backtestPool = new BacktestPool([createTicker('A', 100_000)], join(outputDir, 'strategies/example.js'), 0);
+    const backtestPool = new BacktestPool([createTicker('A', 100_000)], join(outputDir, 'strategies/example.js'), 0, false);
 
     backtestPool.logProgress = (percent) => {
       if (percent > 0 && percent < 100) abortController.abort();
@@ -281,13 +307,13 @@ describe('bundled backend', () => {
 
     const backtest = executionContext.run(abortController.signal, () => collectSentBytes(backtestPool));
     await expect(backtest).rejects.toMatchObject({ name: 'AbortError' });
-    const nextBacktestPool = new BacktestPool([createTicker('B', 10)], join(outputDir, 'strategies/example.js'), 0);
+    const nextBacktestPool = new BacktestPool([createTicker('B', 10)], join(outputDir, 'strategies/example.js'), 0, false);
     expect(decodeTickers(await collectSentBytes(nextBacktestPool))).toHaveLength(1);
   });
 
   it('fails with the error of a worker in the bundled backtest pool', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
-    const backtestPool = new BacktestPool([createTicker('A', 10)], join(outputDir, 'strategies/missing.js'), 0);
+    const backtestPool = new BacktestPool([createTicker('A', 10)], join(outputDir, 'strategies/missing.js'), 0, false);
 
     await expect(collectSentBytes(backtestPool)).rejects.toThrow('Cannot find module');
   });
@@ -299,14 +325,19 @@ describe('bundled backend', () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const strategyPath = join(outputDir, `strategy-that-${name}.js`);
     writeFileSync(strategyPath, `exports.default = class { async setSignalsForAllBars() { ${statement}; } };`);
-    const backtestPool = new BacktestPool([createTicker('A', 10)], strategyPath, 0);
+    const backtestPool = new BacktestPool([createTicker('A', 10)], strategyPath, 0, false);
 
     await expect(collectSentBytes(backtestPool)).rejects.toThrow(expectedError);
   });
 
   it('leaves no worker running after a backtest', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
-    const backtestPool = new BacktestPool([createTicker('A', 10), createTicker('B', 10)], join(outputDir, 'strategies/example.js'), 0);
+    const backtestPool = new BacktestPool(
+      [createTicker('A', 10), createTicker('B', 10)],
+      join(outputDir, 'strategies/example.js'),
+      0,
+      false,
+    );
     const postMessage = require('@jest/globals').jest.spyOn(Worker.prototype, 'postMessage');
     await collectSentBytes(backtestPool);
     const workers = [...new Set(postMessage.mock.contexts)];
@@ -319,7 +350,7 @@ describe('bundled backend', () => {
 
   it('clears progress if a worker fails during auto params', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
-    const backtestPool = new BacktestPool([createTicker('A', 10)], join(outputDir, 'strategies/missing.js'), 0);
+    const backtestPool = new BacktestPool([createTicker('A', 10)], join(outputDir, 'strategies/missing.js'), 0, false);
     const progress = recordProgress(backtestPool);
     const output = new PassThrough();
 

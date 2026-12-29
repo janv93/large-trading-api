@@ -70,6 +70,7 @@
 
 - A function passed to this project's own code declares every parameter it receives, even one it does not use. The name of an unused parameter starts with an underscore: `(_response) => getCount()`, not `() => getCount()`.
 - Never bundle function parameters into an options object only so that call sites show their names: `draw(shape, true)`, not `draw(shape, { isFilled: true })`.
+- When the frontend has a default for a value, the backend needs none, because the frontend always sends the value: `constructor(isSorted: boolean)`, not `constructor(isSorted = false)`.
 - A function whose return value no production code uses returns `void`.
 
 ## Local Variables and Class Fields

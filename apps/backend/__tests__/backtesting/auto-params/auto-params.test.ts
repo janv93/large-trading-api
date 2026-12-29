@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { StrategyParams } from '@shared';
+import { Bars, Signal, StrategyParams } from '@shared';
 import { AutoParamsTickerMetrics } from '@interfaces';
 import AutoParams from '../../../src/backtesting/auto-params/auto-params';
+import { createBarRow, createBars } from '../../bar-helpers';
 
 describe('auto params', () => {
   afterEach(() => {
@@ -43,6 +44,20 @@ describe('auto params', () => {
     ]);
 
     expect(autoParams.getCombinations({})).toEqual([{}]);
+  });
+
+  it.each([
+    { includeTradingCosts: false, sqrtProfit: 2, sharpe: 2 },
+    { includeTradingCosts: true, sqrtProfit: -1, sharpe: -1 / 3 },
+  ])('measures the profit with trading costs only if they are included (%j)', ({ includeTradingCosts, sqrtProfit, sharpe }) => {
+    const bars: Bars = createBars([0, 1, 2].map((i) => createBarRow(i * 60_000, 100)));
+    bars.signals.set(0, [{ signal: Signal.Buy, price: 100, size: 1 }]);
+    [0, 1, 4].forEach((profit: number, i: number) => bars.profitsWithoutCosts.set(i, profit));
+    [0, -2, -1].forEach((profit: number, i: number) => bars.profitsWithCosts.set(i, profit));
+
+    const tickerMetrics: AutoParamsTickerMetrics = AutoParams.calcTickerMetrics(bars, includeTradingCosts);
+
+    expect(tickerMetrics).toEqual({ sqrtProfit, sharpe: expect.closeTo(sharpe), signalCount: 1 });
   });
 
   it('picks the params with the highest score, and the first of them when several score the same', () => {

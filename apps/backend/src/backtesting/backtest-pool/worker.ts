@@ -11,7 +11,7 @@ if (!parentPort) {
 
 const PROGRESS_BATCH_STEPS = 1000;
 const mainThreadPort: MessagePort = parentPort;
-const { tickers, strategyModulePath, commission }: BacktestPoolWorkerData = workerData;
+const { tickers, strategyModulePath, commission, autoParamsIncludeTradingCosts }: BacktestPoolWorkerData = workerData;
 const strategyClass = require(strategyModulePath).default;
 
 mainThreadPort.on('message', handleTask);
@@ -43,7 +43,7 @@ async function runTask(task: BacktestPoolTask): Promise<void> {
 
   switch (task.resultType) {
     case BacktestPoolResultType.Metrics:
-      mainThreadPort.postMessage({ steps: unreportedSteps, metrics: AutoParams.calcTickerMetrics(bars) });
+      mainThreadPort.postMessage({ steps: unreportedSteps, metrics: AutoParams.calcTickerMetrics(bars, autoParamsIncludeTradingCosts) });
       break;
     case BacktestPoolResultType.Bars: {
       const encodedBars: Uint8Array = encodeBars(bars);

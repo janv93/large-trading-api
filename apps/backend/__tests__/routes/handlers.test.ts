@@ -81,6 +81,7 @@ function createRequest(exchange: Exchange, symbol: string, params: StrategyParam
       timeframe: Timeframe._1Hour,
       times: 1,
       commission: 0,
+      autoParamsIncludeTradingCosts: false,
       strategy: 'idleStrategy',
       params,
       symbols: [exchange === Exchange.Alpaca ? { exchange, symbol, feed: AlpacaFeed.Sip } : { exchange, symbol }],
@@ -383,24 +384,29 @@ describe('handlers', () => {
 
     const res = createResponse(write);
     await runBacktest(handlers, Exchange.Alpaca, 'AAPL', res, { size: 7 });
-    expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0);
+    expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0, false);
     expect(createBacktestPool.mock.results[0].value).toMatchObject({ tickersAtStart: [createAaplBars()] });
     expect(runBacktests).toHaveBeenCalledWith({ size: 7 }, res, undefined);
     expect(write).toHaveBeenCalledWith(ENCODED_BARS);
   });
 
-  it('passes the auto params ranges to the backtest pool', async () => {
-    const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
-    jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    const handlers = loadHandlers(barHistory);
-    const req: any = createRequest(Exchange.Alpaca, 'AAPL');
-    delete req.body.params;
-    req.body.autoParamsRanges = { size: { min: 1, max: 3, step: 1 } };
+  it.each([false, true])(
+    'passes the auto params ranges and whether to include trading costs (%s) to the backtest pool',
+    async (includeTradingCosts) => {
+      const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
+      jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      const handlers = loadHandlers(barHistory);
+      const req: any = createRequest(Exchange.Alpaca, 'AAPL');
+      delete req.body.params;
+      req.body.autoParamsRanges = { size: { min: 1, max: 3, step: 1 } };
+      req.body.autoParamsIncludeTradingCosts = includeTradingCosts;
 
-    const res = createResponse();
-    await startRun(handlers, req, res, false);
-    expect(runBacktests).toHaveBeenCalledWith(undefined, res, req.body.autoParamsRanges);
-  });
+      const res = createResponse();
+      await startRun(handlers, req, res, false);
+      expect(runBacktests).toHaveBeenCalledWith(undefined, res, req.body.autoParamsRanges);
+      expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0, includeTradingCosts);
+    },
+  );
 
   it('lets go of the bars once the backtest pool has its own copy, so they do not take up memory during the run', async () => {
     const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };
