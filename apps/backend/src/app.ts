@@ -38,7 +38,6 @@ class App extends Base {
       await alpaca.runMigrations();
     }
 
-    await database.deleteOutdatedBars();
     const server: Server = await this.startServer();
 
     const addressInfo: AddressInfo = server.address() as AddressInfo;

@@ -1,12 +1,11 @@
 import { MS_PER_DAY } from '@constants';
-import { BarBlock, DatabaseMaintenanceState, FundingPayment } from '@interfaces';
+import { BarBlock, BarBlockRange, DatabaseMaintenanceState, FundingPayment, TimeRange } from '@interfaces';
 import { AlpacaFeed, Bars, Exchange, Timeframe } from '@shared';
-import { calcStartTime, clock } from '@utils';
-import { DeleteResult } from 'mongodb';
+import { clock, getGaps, isInTimeRange } from '@utils';
 import mongoose from 'mongoose';
 import Base from '../base';
 import executionContext from '../execution-context';
-import { calcMaxBlockCount, createBarBlocks, createBarsFromBlocks } from './bar-blocks';
+import { createBarBlocks, createBarsFromBlocks } from './bar-blocks';
 import DatabaseMigrations from './database-migrations';
 import {
   alpacaSymbolsSchema,
@@ -17,6 +16,7 @@ import {
   binanceSymbolsSchema,
   cmcSymbolsSchema,
   fundingPaymentSchema,
+  fundingRangeSchema,
   handledStockSplitsSchema,
 } from './schemas';
 
@@ -31,6 +31,7 @@ mongoose.plugin((schema: mongoose.Schema) =>
 class Database extends Base {
   private barBlock: mongoose.Model<any>;
   private fundingPayment: mongoose.Model<any>;
+  private fundingRange: mongoose.Model<any>;
   private alpacaSymbols: mongoose.Model<any>;
   private binanceSymbols: mongoose.Model<any>;
   private binanceRateLimit: mongoose.Model<any>;
@@ -38,11 +39,13 @@ class Database extends Base {
   private appConfig: mongoose.Model<any>;
   private barFetchTimes: mongoose.Model<any>;
   private handledStockSplits: mongoose.Model<any>;
+  private readonly lastBarFetchTimes = new Map<string, number | undefined>();
 
   constructor() {
     super();
     this.barBlock = mongoose.model('BarBlock', barBlockSchema);
     this.fundingPayment = mongoose.model('FundingPayment', fundingPaymentSchema);
+    this.fundingRange = mongoose.model('FundingRange', fundingRangeSchema);
     this.alpacaSymbols = mongoose.model('AlpacaSymbols', alpacaSymbolsSchema);
     this.binanceSymbols = mongoose.model('BinanceSymbols', binanceSymbolsSchema);
     this.binanceRateLimit = mongoose.model('BinanceRateLimit', binanceRateLimitSchema);
@@ -62,49 +65,47 @@ class Database extends Base {
     }
   }
 
-  public async writeBars(bars: Bars): Promise<void> {
-    if (!bars.lengthAtIndex) return;
+  public async writeBars(bars: Bars, timeRange: TimeRange): Promise<void> {
     const { exchange, symbol, feed, timeframe } = bars;
-    const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
 
     try {
-      const newestBlock: BarBlock | null = await this.barBlock.findOne(filter).sort({ firstOpenTime: -1 }).lean<BarBlock>();
-      const barsToWrite: Bars = createBarsFromBlocks(bars, timeframe, newestBlock ? [newestBlock] : []);
-      const newBars: Bars = newestBlock ? bars.getBarsSince(newestBlock.lastOpenTime + 1) : bars;
-      barsToWrite.update(newBars);
+      const storedRanges: BarBlockRange[] = await this.readBarBlockRanges(symbol, timeframe, exchange, feed);
 
-      const bulkWriteOperations = createBarBlocks(barsToWrite).map((block: BarBlock) => ({
-        replaceOne: {
-          filter: { ...filter, firstOpenTime: block.firstOpenTime },
-          replacement: block,
-          upsert: true,
-        },
-      }));
+      for (const gap of getGaps(storedRanges, timeRange)) {
+        const barIndices: number[] = bars.getIndices().filter((i) => isInTimeRange(bars.openTimes.at(i), gap));
+        const previousRange: BarBlockRange | undefined = storedRanges.find((storedRange) => storedRange.endTime === gap.startTime);
+        await this.writeBarsInGap(bars.select(barIndices), gap, previousRange);
+      }
 
-      await this.barBlock.bulkWrite(bulkWriteOperations, { ordered: true });
-      this.log(`Wrote ${newBars.lengthAtIndex} bars for ${symbol}`);
+      this.log(`Wrote ${bars.lengthAtIndex} bars for ${symbol}`);
     } catch (err) {
       this.logErr('Failed to write bars: ', err);
       throw err;
     }
   }
 
-  public async readBars(
-    symbol: string,
-    timeframe: Timeframe,
-    exchange: Exchange,
-    newestBarCount: number,
-    feed?: AlpacaFeed,
-  ): Promise<Bars> {
+  public async readBarBlockRanges(symbol: string, timeframe: Timeframe, exchange: Exchange, feed?: AlpacaFeed): Promise<BarBlockRange[]> {
+    const filter = { exchange, symbol, timeframe, ...(feed && { feed }) };
+
+    try {
+      return await this.barBlock
+        .find(filter, { _id: 0, startTime: 1, endTime: 1, barCount: 1, lastOpenTime: 1 })
+        .sort({ startTime: 1 })
+        .lean<BarBlockRange[]>();
+    } catch (err) {
+      this.logErr(`Failed to read the time ranges of the ${symbol} bars`, err);
+      throw err;
+    }
+  }
+
+  public async readBars(symbol: string, timeframe: Timeframe, exchange: Exchange, startTime: number, feed?: AlpacaFeed): Promise<Bars> {
     try {
       const blocks: BarBlock[] = await this.barBlock
-        .find(this.getBarFilter(symbol, timeframe, exchange, feed))
-        .sort({ firstOpenTime: -1 })
-        .limit(calcMaxBlockCount(newestBarCount))
+        .find({ ...this.getBarFilter(symbol, timeframe, exchange, feed), startTime: { $gte: startTime } })
+        .sort({ startTime: 1 })
         .lean<BarBlock[]>();
 
-      const storedBars: Bars = createBarsFromBlocks({ exchange, symbol, feed }, timeframe, blocks.reverse());
-      const bars: Bars = storedBars.getNewestBars(newestBarCount);
+      const bars: Bars = createBarsFromBlocks({ exchange, symbol, feed }, timeframe, blocks);
 
       if (bars.lengthAtIndex) {
         this.log(`Read ${bars.lengthAtIndex} bars for symbol ${symbol}`);
@@ -119,20 +120,34 @@ class Database extends Base {
     }
   }
 
-  public async readFundingPayments(exchange: Exchange, symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
-    const filter = { exchange, symbol, time: { $gte: startTime, $lte: endTime } };
+  public async deleteTimeRangeSince(
+    symbol: string,
+    timeframe: Timeframe,
+    exchange: Exchange,
+    startTimeWithoutBars: number,
+    feed?: AlpacaFeed,
+  ): Promise<void> {
+    const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
+    await this.barBlock.deleteMany({ ...filter, startTime: { $gte: startTimeWithoutBars } });
+    await this.barBlock.updateOne({ ...filter, endTime: { $gt: startTimeWithoutBars } }, { endTime: startTimeWithoutBars });
+  }
+
+  public async readFundingPayments(exchange: Exchange, symbol: string, { startTime, endTime }: TimeRange): Promise<FundingPayment[]> {
+    const filter = { exchange, symbol, time: { $gte: startTime, $lt: endTime } };
     const documents = await this.fundingPayment.find(filter).sort({ time: 1 }).lean();
     return documents.map((document) => ({ time: document.time, rate: document.rate }));
   }
 
-  public async readLatestFundingPaymentTime(exchange: Exchange, symbol: string): Promise<number | undefined> {
-    const document = await this.fundingPayment.findOne({ exchange, symbol }).sort({ time: -1 });
-    return document?.time;
+  public async readFundingRanges(exchange: Exchange, symbol: string): Promise<TimeRange[]> {
+    return this.fundingRange.find({ exchange, symbol }).sort({ startTime: 1 }).lean<TimeRange[]>();
   }
 
-  public async writeFundingPayments(exchange: Exchange, symbol: string, fundingPayments: FundingPayment[]): Promise<void> {
-    if (!fundingPayments.length) return;
-
+  public async writeFundingPayments(
+    exchange: Exchange,
+    symbol: string,
+    fundingPayments: FundingPayment[],
+    { startTime, endTime }: TimeRange,
+  ): Promise<void> {
     const bulkWriteOperations = fundingPayments.map((fundingPayment: FundingPayment) => ({
       updateOne: {
         filter: { exchange, symbol, time: fundingPayment.time },
@@ -141,7 +156,14 @@ class Database extends Base {
       },
     }));
 
-    await this.fundingPayment.bulkWrite(bulkWriteOperations, { ordered: true });
+    if (bulkWriteOperations.length) await this.fundingPayment.bulkWrite(bulkWriteOperations, { ordered: true });
+
+    await this.fundingRange.updateOne(
+      { exchange, symbol, endTime: startTime },
+      { $set: { endTime }, $setOnInsert: { startTime } },
+      { upsert: true },
+    );
+
     this.log(`Stored ${fundingPayments.length} ${symbol} funding payments`);
   }
 
@@ -158,36 +180,11 @@ class Database extends Base {
   public async deleteBarHistory(symbol: string, exchange: Exchange): Promise<void> {
     try {
       await this.barFetchTimes.deleteMany({ symbol, exchange }).exec();
+      this.lastBarFetchTimes.clear();
       await this.barBlock.deleteMany({ symbol, exchange }).exec();
       this.log(`Deleted the bar history of ${symbol}`);
     } catch (err) {
       this.logErr(`Failed to delete the bar history of ${symbol}`, err);
-      throw err;
-    }
-  }
-
-  // delete bars before a certain time too far in the past
-  public async deleteOutdatedBars(): Promise<void> {
-    const appConfig: DatabaseMaintenanceState | null = await this.readAppConfig();
-    const oneDayAgo: Date = new Date(clock.now() - MS_PER_DAY);
-    if (appConfig && appConfig.lastOutdatedBarRemoval > oneDayAgo) return;
-
-    this.log('Deleting outdated bars');
-
-    try {
-      const deleteConditions = Object.values(Timeframe).map((timeframe) => ({
-        timeframe,
-        lastOpenTime: { $lt: calcStartTime(timeframe) },
-      }));
-
-      const result: DeleteResult = await this.barBlock.deleteMany({
-        $or: deleteConditions,
-      });
-
-      this.log(`${result.deletedCount} blocks of outdated bars deleted`);
-      await this.updateLastOutdatedBarRemoval();
-    } catch (err) {
-      this.logErr('Failed to delete bars: ', err);
       throw err;
     }
   }
@@ -231,9 +228,16 @@ class Database extends Base {
     exchange: Exchange,
     feed?: AlpacaFeed,
   ): Promise<number | undefined> {
+    const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
+    const cacheKey: string = JSON.stringify(filter);
+
     try {
-      const document = await this.barFetchTimes.findOne(this.getBarFilter(symbol, timeframe, exchange, feed));
-      return document?.updatedAt.getTime();
+      if (!this.lastBarFetchTimes.has(cacheKey)) {
+        const document = await this.barFetchTimes.findOne(filter);
+        this.lastBarFetchTimes.set(cacheKey, document?.updatedAt.getTime());
+      }
+
+      return this.lastBarFetchTimes.get(cacheKey);
     } catch (err) {
       this.logErr(`Failed to get bar fetch time for ${symbol}`, err);
       throw err;
@@ -251,6 +255,7 @@ class Database extends Base {
       const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
       const update = { $set: { updatedAt: new Date(fetchTime) } };
       await this.barFetchTimes.findOneAndUpdate(filter, update, { upsert: true });
+      this.lastBarFetchTimes.set(JSON.stringify(filter), fetchTime);
     } catch (err) {
       this.logErr(`Failed to update bar fetch time for ${symbol}`, err);
       throw err;
@@ -301,8 +306,27 @@ class Database extends Base {
   }
 
   public runMigrations(): Promise<void> {
-    const migrations = new DatabaseMigrations(this.barBlock, this.cmcSymbols, this.barFetchTimes);
+    const migrations = new DatabaseMigrations(this.barBlock, this.fundingPayment, this.fundingRange, this.cmcSymbols, this.barFetchTimes);
     return migrations.run();
+  }
+
+  private async writeBarsInGap(bars: Bars, gap: TimeRange, previousRange?: BarBlockRange): Promise<void> {
+    const { exchange, symbol, feed, timeframe } = bars;
+    const filter = this.getBarFilter(symbol, timeframe, exchange, feed);
+    const startTime: number = previousRange?.startTime ?? gap.startTime;
+    const previousBlocks: BarBlock[] = previousRange ? await this.barBlock.find({ ...filter, startTime }).lean<BarBlock[]>() : [];
+    const barsToWrite: Bars = createBarsFromBlocks(bars, timeframe, previousBlocks);
+    barsToWrite.append(bars);
+
+    const bulkWriteOperations = createBarBlocks(barsToWrite, { startTime, endTime: gap.endTime }).map((block: BarBlock) => ({
+      replaceOne: {
+        filter: { ...filter, startTime: block.startTime },
+        replacement: block,
+        upsert: true,
+      },
+    }));
+
+    await this.barBlock.bulkWrite(bulkWriteOperations, { ordered: true });
   }
 
   private getBarFilter(symbol: string, timeframe: Timeframe, exchange: Exchange, feed?: AlpacaFeed) {
@@ -334,16 +358,6 @@ class Database extends Base {
       this.log(`Updated ${model.modelName}`);
     } catch (err) {
       this.logErr(`Failed to update ${model.modelName}: `, err);
-      throw err;
-    }
-  }
-
-  private async updateLastOutdatedBarRemoval(): Promise<void> {
-    try {
-      await this.appConfig.findOneAndUpdate({}, { lastOutdatedBarRemoval: new Date(clock.now()) }, { upsert: true });
-      this.log(`Updated last outdated bar removal date`);
-    } catch (err) {
-      this.logErr(`Failed updating last outdated bar removal date`, err);
       throw err;
     }
   }

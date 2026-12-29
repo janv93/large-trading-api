@@ -10,6 +10,9 @@ export default class RateLimiter {
   private waitingRequestCount = 0;
   private isWaitNotified = false;
   private readonly requestEvents = new EventEmitter().setMaxListeners(Infinity);
+  private readonly MAX_PARALLEL_REQUESTS = 50;
+  private freeSlotCount: number = this.MAX_PARALLEL_REQUESTS;
+  private readonly slotQueue: (() => void)[] = [];
 
   public constructor(
     private readonly getBudgetReport: (response: AxiosResponse) => RateLimitBudgetReport | undefined,
@@ -17,21 +20,53 @@ export default class RateLimiter {
   ) {}
 
   public async send(weight: number, request: () => Promise<AxiosResponse>): Promise<AxiosResponse> {
-    if (this.canSend(weight) && this.waitingRequestCount === 0) this.isWaitNotified = false;
+    await this.takeSlot();
 
-    while (!this.canSend(weight)) {
+    try {
+      executionContext.signal.throwIfAborted();
+      return await this.sendWithinBudget(weight, request);
+    } finally {
+      this.releaseSlot();
+    }
+  }
+
+  private async takeSlot(): Promise<void> {
+    if (this.freeSlotCount > 0) {
+      this.freeSlotCount--;
+    } else {
+      await new Promise<void>((resolve) => this.slotQueue.push(resolve));
+    }
+  }
+
+  private releaseSlot(): void {
+    const startNextRequest: (() => void) | undefined = this.slotQueue.shift();
+
+    if (startNextRequest) {
+      startNextRequest();
+    } else {
+      this.freeSlotCount++;
+    }
+  }
+
+  private async sendWithinBudget(weight: number, request: () => Promise<AxiosResponse>): Promise<AxiosResponse> {
+    let budget: RateLimitBudgetReport | undefined = this.getCurrentBudget();
+    if (this.canSend(weight, budget) && this.waitingRequestCount === 0) this.isWaitNotified = false;
+
+    while (!this.canSend(weight, budget)) {
       this.waitingRequestCount++;
 
       try {
-        if (this.isBudgetKnown()) {
+        if (budget && budget.remainingWeight < weight) {
           this.notifyWait();
-          await this.waitForBudgetReset();
+          await this.waitForBudgetReset(budget.resetTime);
         } else {
-          await this.waitForBudgetReport();
+          await this.waitForFinishedRequest();
         }
       } finally {
         this.waitingRequestCount--;
       }
+
+      budget = this.getCurrentBudget();
     }
 
     this.runningWeight += weight;
@@ -46,7 +81,7 @@ export default class RateLimiter {
       this.addBudgetReport(budgetReport);
 
       if (err.response?.status === 429 && isBudgetUsedUp) {
-        return this.send(weight, request); // resend the refused request; send waits until the reported budget resets before sending it
+        return this.sendWithinBudget(weight, request); // resend the refused request; sendWithinBudget waits until the reported budget resets before sending it
       } else {
         throw err;
       }
@@ -61,29 +96,27 @@ export default class RateLimiter {
     this.isWaitNotified = true;
   }
 
-  private async waitForBudgetReset(): Promise<void> {
-    await sleep(this.getNextResetTime() - clock.now(), executionContext.signal);
+  private async waitForBudgetReset(resetTime: number): Promise<void> {
+    await sleep(resetTime - clock.now(), executionContext.signal);
   }
 
-  private async waitForBudgetReport(): Promise<void> {
+  private async waitForFinishedRequest(): Promise<void> {
     await once(this.requestEvents, 'finished', { signal: executionContext.signal });
   }
 
-  private canSend(weight: number): boolean {
-    if (!this.isBudgetKnown()) return this.runningWeight === 0;
-
-    const lowestRemainingWeight: number = Math.min(
-      ...this.getCurrentBudgetReports().map((report: RateLimitBudgetReport) => report.remainingWeight),
-    );
-    return lowestRemainingWeight - this.runningWeight >= weight;
+  private canSend(weight: number, budget: RateLimitBudgetReport | undefined): boolean {
+    if (!budget) return this.runningWeight === 0;
+    return budget.remainingWeight - this.runningWeight >= weight;
   }
 
-  private isBudgetKnown(): boolean {
-    return this.getCurrentBudgetReports().length > 0;
-  }
+  private getCurrentBudget(): RateLimitBudgetReport | undefined {
+    const budgetReports: RateLimitBudgetReport[] = this.getCurrentBudgetReports();
+    if (!budgetReports.length) return undefined;
 
-  private getNextResetTime(): number {
-    return Math.min(...this.getCurrentBudgetReports().map((report: RateLimitBudgetReport) => report.resetTime));
+    return {
+      remainingWeight: Math.min(...budgetReports.map((report: RateLimitBudgetReport) => report.remainingWeight)),
+      resetTime: Math.min(...budgetReports.map((report: RateLimitBudgetReport) => report.resetTime)),
+    };
   }
 
   private getCurrentBudgetReports(): RateLimitBudgetReport[] {

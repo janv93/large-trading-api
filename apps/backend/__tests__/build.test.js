@@ -102,7 +102,6 @@ describe('bundled backend', () => {
       };
       require(path.join(output, 'utils/clock.js')).default.syncWithInternetTime = async () => {};
       const database = require(path.join(output, 'data/database.js')).default;
-      database.deleteOutdatedBars = async () => undefined;
       database.readHadStockSplitCleanup = async () => { stockSplitChecks++; return true; };
       database.runMigrations = async () => {};
       const clients = {
@@ -124,7 +123,7 @@ describe('bundled backend', () => {
       require(path.join(output, 'app.js'));
       setImmediate(() => {
         assert.equal(connections, 1);
-        assert.equal(registrations, 9);
+        assert.equal(registrations, 10);
         assert.equal(listens, 1);
         for (const exchange of Object.keys(clients)) {
           assert.ok(imports.has('app.js:' + exchange), 'app must share ' + exchange);

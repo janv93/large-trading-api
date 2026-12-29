@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { AlpacaFeed, Bars, Exchange, FrameType, Timeframe, encodeBars, encodeFrameHeader } from '@shared';
+import { AlpacaFeed, Bars, Exchange, ExchangeSymbol, FrameType, Timeframe, decodeBars, encodeBars, encodeFrameHeader } from '@shared';
 import { LivePriceTick } from '@interfaces';
 import { EventEmitter, once } from 'events';
 import { PassThrough } from 'stream';
 import { MessagePort } from 'worker_threads';
 import Run from '../../../src/backtesting/run';
-import { createBarRow, createBars } from '../../bar-helpers';
+import { createBarRow, createBars, getRows } from '../../bar-helpers';
 
 class FakeWorker extends EventEmitter {
   public readonly messages: LivePriceTick[] = [];
@@ -30,9 +30,16 @@ class FakeWorker extends EventEmitter {
   }
 }
 
+interface FakeModules {
+  binance?: object;
+  kucoin?: object;
+  alpaca?: object;
+  fundingHistory?: object;
+}
+
 let executionContext: any;
 
-function loadLive(workers: FakeWorker[], binance: object, kucoin: object, alpaca: object = {}): any {
+function loadLive(workers: FakeWorker[], { binance = {}, kucoin = {}, alpaca = {}, fundingHistory = {} }: FakeModules): any {
   jest.doMock('worker_threads', () => ({
     ...jest.requireActual<object>('worker_threads'),
     Worker: class extends FakeWorker {
@@ -46,6 +53,7 @@ function loadLive(workers: FakeWorker[], binance: object, kucoin: object, alpaca
   jest.doMock('../../../src/exchanges/binance', () => ({ __esModule: true, default: binance }));
   jest.doMock('../../../src/exchanges/kucoin', () => ({ __esModule: true, default: kucoin }));
   jest.doMock('../../../src/exchanges/alpaca', () => ({ __esModule: true, default: alpaca }));
+  jest.doMock('../../../src/exchanges/funding-history', () => ({ __esModule: true, default: fundingHistory }));
 
   let liveClass: any;
 
@@ -75,6 +83,7 @@ afterEach(() => {
   jest.dontMock('../../../src/exchanges/binance');
   jest.dontMock('../../../src/exchanges/kucoin');
   jest.dontMock('../../../src/exchanges/alpaca');
+  jest.dontMock('../../../src/exchanges/funding-history');
 });
 
 describe('live', () => {
@@ -92,7 +101,11 @@ describe('live', () => {
       ),
     };
 
-    const liveClass = loadLive(workers, binance, {});
+    const fundingHistory = {
+      addFundingRates: jest.fn<(bars: Bars, startTime: number) => Promise<void>>(async (bars) => bars.fundingRates.set(1, 0.001)),
+    };
+
+    const liveClass = loadLive(workers, { binance, fundingHistory });
     const abortController = new AbortController();
     const output = new PassThrough();
     jest.useFakeTimers();
@@ -123,7 +136,11 @@ describe('live', () => {
     const missingBars = new Promise<Uint8Array>((resolve) => workers[0].options.workerData.barsPort.once('message', resolve));
     workers[0].options.workerData.barsPort.postMessage(60_000);
 
-    expect(Buffer.from(await missingBars)).toEqual(Buffer.from(encodeBars(MISSING_BARS)));
+    expect(getRows(decodeBars(await missingBars))).toEqual([
+      createBarRow(60_000, 10),
+      { ...createBarRow(120_000, 10), fundingRate: 0.001 },
+    ]);
+    expect(fundingHistory.addFundingRates).toHaveBeenCalledWith(MISSING_BARS, 60_000);
     expect(binance.getBarsFromStartUntilNow).toHaveBeenCalledWith('BTCUSDT', 60_000, Timeframe._1Minute);
 
     abortController.abort();
@@ -141,7 +158,7 @@ describe('live', () => {
       },
     };
 
-    const liveClass = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, { binance });
     const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
@@ -159,23 +176,27 @@ describe('live', () => {
 
   it('answers a worker with the funding paid in the time range it asks for', async () => {
     const workers: FakeWorker[] = [];
+    const BARS: Bars = createBars([createBarRow(0, 10)]);
 
     const binance = {
       fetchPriceTicks: () => new Promise(() => undefined),
-      getFundingRate: jest.fn<(symbol: string, startTime: number, endTime: number) => Promise<number>>(async () => 0.001),
     };
 
-    const liveClass = loadLive(workers, binance, {});
+    const fundingHistory = {
+      getFundingRate: jest.fn<(exchangeSymbol: ExchangeSymbol, startTime: number, endTime: number) => Promise<number>>(async () => 0.001),
+    };
+
+    const liveClass = loadLive(workers, { binance, fundingHistory });
     const abortController = new AbortController();
     jest.useFakeTimers();
-    const running: Promise<void> = startLive(liveClass, abortController);
+    const running: Promise<void> = startLive(liveClass, abortController, [BARS]);
     await jest.advanceTimersByTimeAsync(0);
 
     const fundingRate = new Promise<number | null>((resolve) => workers[0].options.workerData.fundingPort.once('message', resolve));
     workers[0].options.workerData.fundingPort.postMessage({ startTime: 60_000, endTime: 179_999 });
 
     expect(await fundingRate).toBe(0.001);
-    expect(binance.getFundingRate).toHaveBeenCalledWith('BTCUSDT', 60_000, 179_999);
+    expect(fundingHistory.getFundingRate).toHaveBeenCalledWith(BARS, 60_000, 179_999);
 
     abortController.abort();
     await running;
@@ -186,12 +207,15 @@ describe('live', () => {
 
     const binance = {
       fetchPriceTicks: () => new Promise(() => undefined),
+    };
+
+    const fundingHistory = {
       getFundingRate: async () => {
         throw new Error('funding download failed');
       },
     };
 
-    const liveClass = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, { binance, fundingHistory });
     const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
@@ -215,6 +239,9 @@ describe('live', () => {
 
     const binance = {
       fetchPriceTicks: () => new Promise(() => undefined),
+    };
+
+    const fundingHistory = {
       getFundingRate: () => {
         fundingRequestSignal = executionContext.signal;
         markRequested();
@@ -225,7 +252,7 @@ describe('live', () => {
       },
     };
 
-    const liveClass = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, { binance, fundingHistory });
     const abortController = new AbortController();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     jest.useFakeTimers();
@@ -256,6 +283,9 @@ describe('live', () => {
 
     const binance = {
       fetchPriceTicks: async () => new Map(),
+    };
+
+    const fundingHistory = {
       getFundingRate: async () => {
         requests.emit('started');
         const [rate] = await once(requests, 'finished');
@@ -264,7 +294,7 @@ describe('live', () => {
     };
 
     const abortController = new AbortController();
-    const running = startLive(loadLive(workers, binance, {}), abortController);
+    const running = startLive(loadLive(workers, { binance, fundingHistory }), abortController);
     const port: MessagePort = workers[0].options.workerData.fundingPort;
     const range = { startTime: 60_000, endTime: 179_999 };
     const firstReply = once(port, 'message');
@@ -297,6 +327,9 @@ describe('live', () => {
         priceSignal = executionContext.signal;
         return new Map();
       },
+    };
+
+    const fundingHistory = {
       getFundingRate: async () => {
         fundingSignal = executionContext.signal;
         markRequested();
@@ -306,7 +339,7 @@ describe('live', () => {
       },
     };
 
-    const liveClass = loadLive(workers, binance, {});
+    const liveClass = loadLive(workers, { binance, fundingHistory });
     const abortController = new AbortController();
     const running = startLive(liveClass, abortController);
 
@@ -340,7 +373,7 @@ describe('live', () => {
   });
 
   it('ends right away when no ticker has bars', async () => {
-    const liveClass = loadLive([], {}, {});
+    const liveClass = loadLive([], {});
 
     await startLive(liveClass, new AbortController(), []);
   });
@@ -350,7 +383,7 @@ describe('live', () => {
     [false, 0],
   ])('asks for stock prices only while the market is open (open = %s)', async (isInSession, expectedRequestCount) => {
     const fetchPriceTicks = jest.fn(async () => new Map());
-    const liveClass = loadLive([], {}, {}, { isInSession: () => isInSession, fetchPriceTicks });
+    const liveClass = loadLive([], { alpaca: { isInSession: () => isInSession, fetchPriceTicks } });
     const abortController = new AbortController();
     jest.useFakeTimers();
     const stockBars: Bars = createBars([], { symbol: 'AAPL', exchange: Exchange.Alpaca, feed: AlpacaFeed.Iex });
@@ -367,7 +400,7 @@ describe('live', () => {
     const workers: FakeWorker[] = [];
     const binance = { fetchPriceTicks: () => new Promise(() => undefined) };
     const kucoin = { fetchPriceTicks: async () => new Map([['XBTUSDTM', { price: 11, time: 60_500 }]]) };
-    const liveClass = loadLive(workers, binance, kucoin);
+    const liveClass = loadLive(workers, { binance, kucoin });
     const abortController = new AbortController();
     jest.useFakeTimers();
 

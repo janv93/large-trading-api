@@ -1,19 +1,16 @@
 import { Bars, ExchangeSymbol, NumberColumn, Timeframe } from '@shared';
-import { BarBlock } from '@interfaces';
+import { BarBlock, TimeRange } from '@interfaces';
 import mongoose from 'mongoose';
 
 const BARS_PER_BLOCK = 1000;
 
-export function calcMaxBlockCount(newestBarCount: number): number {
-  const PARTLY_FILLED_NEWEST_BLOCK_COUNT = 1;
-  return Math.ceil(newestBarCount / BARS_PER_BLOCK) + PARTLY_FILLED_NEWEST_BLOCK_COUNT;
-}
-
-export function createBarBlocks(bars: Bars): BarBlock[] {
+export function createBarBlocks(bars: Bars, timeRange: TimeRange): BarBlock[] {
   const { exchange, symbol, feed, timeframe } = bars;
   const blocks: BarBlock[] = [];
+  const blockCount: number = Math.max(Math.ceil(bars.lengthAtIndex / BARS_PER_BLOCK), 1);
 
-  for (let startIndex = 0; startIndex < bars.lengthAtIndex; startIndex += BARS_PER_BLOCK) {
+  for (let i = 0; i < blockCount; i++) {
+    const startIndex: number = i * BARS_PER_BLOCK;
     const endIndex: number = Math.min(startIndex + BARS_PER_BLOCK, bars.lengthAtIndex);
 
     blocks.push({
@@ -21,8 +18,10 @@ export function createBarBlocks(bars: Bars): BarBlock[] {
       symbol,
       feed,
       timeframe,
-      firstOpenTime: bars.openTimes.at(startIndex),
-      lastOpenTime: bars.openTimes.at(endIndex - 1),
+      startTime: blocks.at(-1)?.endTime ?? timeRange.startTime,
+      endTime: endIndex < bars.lengthAtIndex ? bars.openTimes.at(endIndex) : timeRange.endTime,
+      barCount: endIndex - startIndex,
+      lastOpenTime: endIndex > startIndex ? bars.openTimes.at(endIndex - 1) : undefined,
       openTimes: createBinary(bars.openTimes.slice(startIndex, endIndex)),
       openPrices: createBinary(bars.openPrices.slice(startIndex, endIndex)),
       highPrices: createBinary(bars.highPrices.slice(startIndex, endIndex)),
@@ -37,7 +36,7 @@ export function createBarBlocks(bars: Bars): BarBlock[] {
 }
 
 export function createBarsFromBlocks(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, blocks: BarBlock[]): Bars {
-  const barCount: number = blocks.reduce((sum, block) => sum + countBlockBars(block), 0);
+  const barCount: number = blocks.reduce((sum, block) => sum + block.barCount, 0);
   const bars = new Bars(exchangeSymbol, timeframe, barCount);
   bars.fundingRates.setValues(new Float64Array(barCount));
   let startIndex = 0;
@@ -50,14 +49,10 @@ export function createBarsFromBlocks(exchangeSymbol: ExchangeSymbol, timeframe: 
     setBlockValues(bars.closePrices, block.closePrices, startIndex);
     setBlockValues(bars.volumes, block.volumes, startIndex);
     if (block.tradeCounts) setBlockValues(bars.tradeCounts, block.tradeCounts, startIndex);
-    startIndex += countBlockBars(block);
+    startIndex += block.barCount;
   });
 
   return bars;
-}
-
-function countBlockBars(block: BarBlock): number {
-  return block.openTimes.length() / Float64Array.BYTES_PER_ELEMENT;
 }
 
 function createBinary(values: ArrayLike<number>): mongoose.mongo.Binary {

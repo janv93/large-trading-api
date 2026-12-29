@@ -18,7 +18,7 @@ Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides
 ### Requirements
 
 - Node.js (e.g. 26.15.1)
-- MongoDB (local or cloud)
+- MongoDB 4.4 or newer (local or cloud)
 
 ### Setup
 

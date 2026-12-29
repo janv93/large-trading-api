@@ -1,42 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Bars, Exchange, Timeframe } from '@shared';
-import { createBars, getOpenTimes, getRows } from '../bar-helpers';
+import { getOpenTimes, getRows } from '../bar-helpers';
+import FakeDatabase from './fake-database';
 
 const EXISTING_CONTRACT = { code: '200000', data: { symbol: 'XBTUSDTM' } };
 
-let writtenOpenTimes: number[];
-
-const emptyDatabase = {
-  readLatestFundingPaymentTime: async () => undefined,
-  writeFundingPayments: async () => undefined,
-  readFundingPayments: async () => [],
-  readBars: async (symbol: string, timeframe: Timeframe, exchange: Exchange) => createBars([], { exchange, symbol }, timeframe),
-  readLastBarFetchTime: async () => undefined,
-  updateLastBarFetchTime: async () => undefined,
-  writeBars: async (bars: Bars) => {
-    writtenOpenTimes.push(...getOpenTimes(bars));
-  },
-};
-
 let contractAnswer: unknown;
 let barsAnswer: unknown;
-let fundingAnswer: unknown;
+let getFundingAnswer: (params: any) => unknown;
 let klineOpenTimes: number[];
 let barRequestDurationMs: number;
-let arrangePage: (openTimes: number[]) => number[];
+let arrangeResponse: (openTimes: number[]) => number[];
 
 function getBarsAnswer(params: any): unknown {
-  const startTime = Number(params.from);
+  const startTime = Number(params.from ?? 0);
   const endTime: number = Math.min(Number(params.to ?? Infinity), Date.now());
-  const page: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= endTime).slice(0, 200);
+  const openedBars: number[] = klineOpenTimes.filter((openTime: number) => openTime >= startTime && openTime <= endTime);
+  const responseOpenTimes: number[] = params.from === undefined ? openedBars.slice(-200) : openedBars.slice(0, 200);
   if (barRequestDurationMs) jest.setSystemTime(Date.now() + barRequestDurationMs);
-  return { code: '200000', data: arrangePage(page).map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
+  return { code: '200000', data: arrangeResponse(responseOpenTimes).map((openTime: number) => [openTime, 1, 1, 1, 1, 0]) };
 }
 
 function getAnswer(url: string, config?: any): unknown {
   if (url.includes('/contracts/')) return contractAnswer;
   if (url.includes('/kline/')) return barsAnswer ?? getBarsAnswer(config.params);
-  return fundingAnswer;
+  return getFundingAnswer(config.params);
 }
 
 const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
@@ -44,6 +32,10 @@ const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; 
   if (answer instanceof Error) throw answer;
   return { data: answer, headers: {} };
 });
+
+function countRangeRequests(): number {
+  return get.mock.calls.filter(([url, config]) => url.includes('/kline/') && config.params.to !== undefined).length;
+}
 
 afterEach(() => {
   jest.useRealTimers();
@@ -55,19 +47,20 @@ afterEach(() => {
 describe('kucoin', () => {
   let kucoin: any;
   let barHistory: any;
+  let database: FakeDatabase;
 
   beforeEach(() => {
     contractAnswer = EXISTING_CONTRACT;
     barsAnswer = undefined;
     klineOpenTimes = [];
     barRequestDurationMs = 0;
-    arrangePage = (openTimes) => openTimes;
-    writtenOpenTimes = [];
-    fundingAnswer = { code: '200000', data: null };
+    arrangeResponse = (openTimes) => openTimes;
+    database = new FakeDatabase();
+    getFundingAnswer = () => ({ code: '200000', data: null });
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.doMock('axios', () => ({ __esModule: true, default: { get } }));
-    jest.doMock('../../src/data/database', () => ({ __esModule: true, default: emptyDatabase }));
+    jest.doMock('../../src/data/database', () => ({ __esModule: true, default: database }));
 
     jest.isolateModules(() => {
       kucoin = require('../../src/exchanges/kucoin').default;
@@ -78,7 +71,8 @@ describe('kucoin', () => {
   it('reads the prices and volume of a bar', async () => {
     const OPEN_TIME = Date.UTC(2026, 0, 1);
     barsAnswer = { code: '200000', data: [[OPEN_TIME, 1, 4, 0.5, 2, 100]] };
-    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', OPEN_TIME, Timeframe._1Hour);
+    jest.useFakeTimers({ now: OPEN_TIME + 60 * 60_000 });
+    const bars: Bars = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', OPEN_TIME, Timeframe._1Hour);
 
     expect(getRows(bars)).toEqual([
       { openTime: OPEN_TIME, prices: { open: 1, high: 4, low: 0.5, close: 2 }, volume: 100, tradeCount: undefined, fundingRate: 0 },
@@ -89,7 +83,7 @@ describe('kucoin', () => {
     klineOpenTimes = [Date.UTC(2026, 2, 1, 7), Date.UTC(2026, 2, 1, 8)];
     barRequestDurationMs = 1000;
     jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 9) - 500 });
-    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
+    const bars: Bars = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(getOpenTimes(bars)).toEqual([klineOpenTimes[0]]);
   });
@@ -103,29 +97,37 @@ describe('kucoin', () => {
 
     expect(getOpenTimes(backtestBars)).toEqual([klineOpenTimes[0]]);
     expect(getOpenTimes(liveBars)).toEqual(klineOpenTimes);
-    expect(writtenOpenTimes).toEqual([klineOpenTimes[0], klineOpenTimes[0]]);
+    expect(database.writtenOpenTimes).toEqual([klineOpenTimes[0]]);
   });
 
-  it('downloads every bar since the start in pages of 200 bars', async () => {
+  it('requests 200 bars for every part of the time range', async () => {
     const HOURLY_OPEN_TIMES: number[] = Array.from({ length: 450 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60 * 60_000);
     klineOpenTimes = HOURLY_OPEN_TIMES.filter((_, i) => i < 300 || i >= 310);
     jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
-    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
-    const barRequests: unknown[] = get.mock.calls.filter(([url]) => url.includes('/kline/'));
+    const bars: Bars = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
-    expect(barRequests).toHaveLength(3);
+    expect(countRangeRequests()).toBe(3);
   });
 
-  it('keeps every bar once and in order when a page starts with its newest bar and repeats it', async () => {
+  it('keeps every bar once and in order when a response starts with its newest bar and repeats it', async () => {
     klineOpenTimes = Array.from({ length: 450 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60 * 60_000);
     jest.useFakeTimers({ now: klineOpenTimes.at(-1)! + 60 * 60_000 });
-    arrangePage = (openTimes) => [...openTimes.slice(-1), ...[...openTimes].reverse()];
+    arrangeResponse = (openTimes) => [...openTimes.slice(-1), ...[...openTimes].reverse()];
 
-    const bars: Bars = await kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.UTC(2015, 0, 1), Timeframe._1Hour);
+    const bars: Bars = await kucoin.getBarsFromStartUntilNow('XBTUSDTM', klineOpenTimes[0], Timeframe._1Hour);
 
     expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
-    expect(get.mock.calls.filter(([url]) => url.includes('/kline/'))).toHaveLength(3);
+    expect(countRangeRequests()).toBe(3);
+  });
+
+  it('finds the newest bars of a contract that stopped trading long ago with a few requests', async () => {
+    klineOpenTimes = Array.from({ length: 1000 }, (_, i) => Date.UTC(2024, 0, 1) + i * 60 * 60_000);
+    jest.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
+    const bars: Bars = await barHistory.getBars({ exchange: Exchange.Kucoin, symbol: 'XBTUSDTM' }, Timeframe._1Hour, 500);
+
+    expect(getOpenTimes(bars)).toEqual(klineOpenTimes.slice(500));
+    expect(get.mock.calls.filter(([url]) => url.includes('/kline/')).length).toBeLessThan(6);
   });
 
   it('treats only a contract that does not exist as an invalid symbol', async () => {
@@ -145,23 +147,32 @@ describe('kucoin', () => {
   it('fails for a symbol that does not exist', async () => {
     contractAnswer = { code: '404000', msg: 'The contract information you requested does not exist.' };
 
-    await expect(kucoin.fetchBarsFromStartUntilNow('NOTAREALM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow('Invalid symbol');
+    const NOTAREALM = { exchange: Exchange.Kucoin, symbol: 'NOTAREALM' };
+    await expect(barHistory.getBars(NOTAREALM, Timeframe._1Minute, 1000)).rejects.toThrow('Invalid symbol');
   });
 
   it('fails when the exchange reports an error inside a successful answer for bars', async () => {
     barsAnswer = { code: '400100', msg: 'Parameter error' };
 
-    await expect(kucoin.fetchBarsFromStartUntilNow('XBTUSDTM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow(
-      /^Parameter error$/,
-    );
+    await expect(kucoin.getBarsFromStartUntilNow('XBTUSDTM', Date.now() - 60_000, Timeframe._1Minute)).rejects.toThrow(/^Parameter error$/);
   });
 
   it('fails when the exchange reports an error inside a successful answer for funding', async () => {
-    fundingAnswer = { code: '404000', msg: 'This contract does not exist.' };
-    jest.useFakeTimers({ now: Date.UTC(2026, 2, 1, 8, 1) });
+    getFundingAnswer = () => ({ code: '404000', msg: 'This contract does not exist.' });
 
-    await expect(kucoin.getFundingRate('XBTUSDTM', Date.UTC(2026, 2, 1, 8), Date.UTC(2026, 2, 1, 8, 1) - 1)).rejects.toThrow(
-      /^This contract does not exist\.$/,
-    );
+    await expect(kucoin.fetchFundingPayments('XBTUSDTM', { startTime: 0, endTime: 1 })).rejects.toThrow(/^This contract does not exist\.$/);
+  });
+
+  it('reads every funding payment of a time range that has more of them than fit in one request, oldest first', async () => {
+    const PAYMENT_TIMES: number[] = Array.from({ length: 250 }, (_, i) => i * 8 * 60 * 60_000);
+
+    getFundingAnswer = ({ from, to }) => {
+      const newestTimes: number[] = PAYMENT_TIMES.filter((time) => time >= from && time <= to).slice(-100);
+      return { code: '200000', data: newestTimes.reverse().map((timepoint) => ({ timepoint, fundingRate: 0.0001 })) };
+    };
+
+    const fundingPayments: any[] = await kucoin.fetchFundingPayments('XBTUSDTM', { startTime: 0, endTime: PAYMENT_TIMES[249] });
+
+    expect(fundingPayments).toEqual(PAYMENT_TIMES.slice(0, -1).map((time) => ({ time, rate: 0.0001 })));
   });
 });

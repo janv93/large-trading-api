@@ -134,7 +134,7 @@ describe('rate limits', () => {
 
   it('gives binance funding downloads their own budget of 100 per five minutes', async () => {
     const binance: any = loadExchange('binance');
-    for (let i = 0; i < 101; i++) binance.fetchFundingPayments('BTCUSDT', 0, 1);
+    for (let i = 0; i < 101; i++) binance.fetchFundingPayments('BTCUSDT', { startTime: 0, endTime: 1 });
     binance.fetchPriceTicks(1000);
     await jest.advanceTimersByTimeAsync(299_999);
 
@@ -148,7 +148,7 @@ describe('rate limits', () => {
   it('waits for the binance funding window when binance refuses a funding request the app did not count, as after a restart', async () => {
     refusedRequestCount = 1;
     const binance: any = loadExchange('binance');
-    for (let i = 0; i < 2; i++) binance.fetchFundingPayments('BTCUSDT', 0, 1);
+    for (let i = 0; i < 2; i++) binance.fetchFundingPayments('BTCUSDT', { startTime: 0, endTime: 1 });
     await jest.advanceTimersByTimeAsync(299_999);
 
     expect(getRequestCount('/fundingRate')).toBe(1);

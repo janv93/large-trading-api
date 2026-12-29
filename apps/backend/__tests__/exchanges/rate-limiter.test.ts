@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RateLimitBudgetReport } from '@interfaces';
+import { clock } from '@utils';
 import { AxiosResponse } from 'axios';
 import executionContext from '../../src/execution-context';
 import RateLimiter from '../../src/exchanges/rate-limiter';
@@ -83,6 +84,7 @@ describe('rate limiter', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -138,6 +140,25 @@ describe('rate limiter', () => {
     expect(exchange.getSentCount()).toBe(3);
   });
 
+  it('waits only for a running request while running requests hold the rest of the budget', async () => {
+    const exchange = createManualExchange();
+    const onWait = jest.fn();
+    const rateLimiter = new RateLimiter(getBudgetReport, onWait);
+    for (let i = 0; i < 12; i++) rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(0, { remaining: 11, resetIn: 60_000 });
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(1, { remaining: 1, resetIn: 60_000 });
+    rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+    const sentCountWhileRunning: number = exchange.getSentCount();
+    for (let i = 2; i < 12; i++) exchange.respond(i, { remaining: 1, resetIn: 60_000 });
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect([sentCountWhileRunning, exchange.getSentCount()]).toEqual([12, 13]);
+    expect(onWait).not.toHaveBeenCalled();
+  });
+
   it('uses the budget of the next window as soon as the current window ends', async () => {
     const exchange = createManualExchange();
     const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
@@ -145,9 +166,9 @@ describe('rate limiter', () => {
     await jest.advanceTimersByTimeAsync(0);
     exchange.respond(0, { remaining: 2, resetIn: 1000 });
     await jest.advanceTimersByTimeAsync(0);
-    exchange.respond(2, { remaining: 50, resetIn: 31_000 });
+    exchange.respond(1, { remaining: 0, resetIn: 1000 });
     await jest.advanceTimersByTimeAsync(0);
-    exchange.respond(1, { remaining: 1, resetIn: 1000 });
+    exchange.respond(2, { remaining: 50, resetIn: 31_000 });
     await jest.advanceTimersByTimeAsync(999);
 
     expect(exchange.getSentCount()).toBe(3);
@@ -155,6 +176,73 @@ describe('rate limiter', () => {
     await jest.advanceTimersByTimeAsync(1);
 
     expect(exchange.getSentCount()).toBe(12);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])(
+    'sends a request when the budget resets after the time was read %i times',
+    async (readCountBeforeReset) => {
+      const exchange = createManualExchange();
+      const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+      rateLimiter.send(1, exchange.send);
+      await jest.advanceTimersByTimeAsync(0);
+      exchange.respond(0, { remaining: 0, resetIn: 1000 });
+      await jest.advanceTimersByTimeAsync(0);
+      let readCount = 0;
+      jest.spyOn(clock, 'now').mockImplementation(() => (readCount++ < readCountBeforeReset ? 999 : 1000));
+      rateLimiter.send(1, exchange.send);
+      await jest.advanceTimersByTimeAsync(10);
+
+      expect(exchange.getSentCount()).toBe(2);
+    },
+  );
+
+  it('runs at most 50 requests at the same time and starts a waiting one for every finished one', async () => {
+    const exchange = createManualExchange();
+    const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+    const startedRequests: number[] = [];
+
+    for (let i = 0; i < 120; i++) {
+      rateLimiter.send(1, () => {
+        startedRequests.push(i);
+        return exchange.send();
+      });
+    }
+
+    await jest.advanceTimersByTimeAsync(0);
+    exchange.respond(0, { remaining: 1000, resetIn: 10_000 });
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(startedRequests).toHaveLength(51);
+
+    for (let i = 1; i < 11; i++) exchange.respond(i, { remaining: 1000, resetIn: 10_000 });
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(startedRequests.sort((a, b) => a - b)).toEqual(Array.from({ length: 61 }, (_, i) => i));
+  });
+
+  it('never starts the waiting requests of a stopped run and lets later requests through', async () => {
+    const exchange = createManualExchange();
+    const rateLimiter = new RateLimiter(getBudgetReport, () => undefined);
+    const abortController = new AbortController();
+    rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+
+    const stoppedRequests: Promise<AxiosResponse>[] = executionContext.run(abortController.signal, () =>
+      Array.from({ length: 200 }, () => rateLimiter.send(1, exchange.send)),
+    );
+
+    const results = Promise.allSettled(stoppedRequests);
+    await jest.advanceTimersByTimeAsync(0);
+    abortController.abort();
+
+    expect((await results).every((result) => result.status === 'rejected')).toBe(true);
+    expect(exchange.getSentCount()).toBe(1);
+
+    exchange.respond(0, { remaining: 1000, resetIn: 10_000 });
+    for (let i = 0; i < 50; i++) rateLimiter.send(1, exchange.send);
+    await jest.advanceTimersByTimeAsync(0);
+
+    expect(exchange.getSentCount()).toBe(51);
   });
 
   it('learns the budget from a refused request and sends it again after the reset', async () => {
@@ -209,25 +297,24 @@ describe('rate limiter', () => {
     expect(onWait).toHaveBeenCalledTimes(1);
   });
 
-  it('notifies the wait once while a request still waits and a late response frees budget for a new request', async () => {
+  it('notifies the wait once while a heavy request still waits and a lighter one fits into the budget', async () => {
     const exchange = createManualExchange();
     const onWait = jest.fn();
     const rateLimiter = new RateLimiter(getBudgetReport, onWait);
-    for (let i = 0; i < 3; i++) rateLimiter.send(1, exchange.send);
+    rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
-    exchange.respond(0, { remaining: 3, resetIn: 10_000 });
+    exchange.respond(0, { remaining: 1, resetIn: 10_000 });
     await jest.advanceTimersByTimeAsync(0);
-    exchange.respond(2, { remaining: 1, resetIn: 10_000 });
+    rateLimiter.send(2, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
     rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
-    exchange.respond(1, { remaining: 2, resetIn: 10_000 });
+    exchange.respond(1, { remaining: 0, resetIn: 10_000 });
     await jest.advanceTimersByTimeAsync(0);
-    rateLimiter.send(1, exchange.send);
     rateLimiter.send(1, exchange.send);
     await jest.advanceTimersByTimeAsync(0);
 
-    expect(exchange.getSentCount()).toBe(4);
+    expect(exchange.getSentCount()).toBe(2);
     expect(onWait).toHaveBeenCalledTimes(1);
   });
 

@@ -1,10 +1,22 @@
 # Exchanges
 
-## Alpaca Pages Below One Day
+## Downloads in Parallel
 
-Alpaca builds stock bars shorter than one day from its minute bars at the time of the request, and one page of a response covers only about 10000 minute bars, whatever limit the request asks for. A page of hour bars therefore holds only about 170 to 260 bars, depending on how much the stock traded in that period. Downloading years of such bars for many stocks takes thousands of requests, so with the 200 requests per minute of Alpaca's free plan, a first download of many stocks waits for the rate limit several times.
+An exchange returns a limited number of bars per request. Following a response to the next one would force requests to run one after another, because each start is only known once the previous response has arrived. Missing bars are therefore divided into time ranges that are known in advance, so all requests can run at the same time. A range normally fits into one response. Only busy stocks can have more bars in it, because Alpaca also returns overnight bars since December 2026. The rest is then requested afterwards. Shorter ranges would not make this unnecessary, because trading hours can change again, and they would need more requests for all older bars.
 
-Day bars and longer do not come from minute bars and arrive in full pages, as do all bars from Binance and KuCoin.
+Neighboring time ranges share no moment, so no bar arrives twice.
+
+The number of requests running at once is limited. Otherwise a long history of many symbols would send hundreds of them at the same moment and hold all their bars in memory together.
+
+The number of bars in a time range is not known for stocks, because of nights, weekends, holidays and minutes without a trade. The app therefore first goes back as far as it would have to if the symbol always traded. If that gives too few bars, it goes back twice as far each time. An estimate from the bars that are already stored would not be better, because a long pause makes a symbol look as if it rarely trades.
+
+Going back through a pause of months this way would take hundreds of requests and load far too many bars from before it. When the app reaches a time without bars, it therefore asks for the newest bars before that time.
+
+## Alpaca Responses Below One Day
+
+Alpaca builds stock bars shorter than one day from its minute bars at the time of the request, and one response covers only about 10000 minute bars, whatever limit the request asks for. A response with hour bars therefore holds only about 170 to 260 bars, depending on how much the stock traded in that period. Downloading years of such bars for many stocks takes thousands of requests, so with the 200 requests per minute of Alpaca's free plan, a first download of many stocks waits for the rate limit several times.
+
+Day bars and longer do not come from minute bars and arrive in full responses, as do all bars from Binance and KuCoin. This is why a time range for them can be much longer.
 
 Alpaca does not document this; it was measured in December 2026.
 
@@ -26,7 +38,13 @@ A stock can go hours without trading while the market is open. The newest stored
 
 We use the start time because the exchange may omit bars that become available while the download is running.
 
-Downloads resume from the newest stored bar. Saving bars in chronological order and stopping at the first write error keeps that starting point safe. Otherwise a newer bar could hide a gap left by a failed write.
+A download that fails or is stopped leaves only a gap, because a time range counts as downloaded only together with its bars. The next run downloads what is still missing. The bars of a symbol are stored only after all its requests have finished. Otherwise one failed request could end the run while other bars are still being stored, and the next run could store the same bars again.
+
+An exchange can publish its newest bars or a funding payment late. Every download therefore starts again right after the newest stored bar, or from nothing if no bar is stored yet, and funding counts as downloaded only up to the last payment that arrived. Otherwise a late bar or payment would stay missing for good.
+
+A stock can stop trading for months or for good. Asking for all of that time again would take over 100 requests on every run, although there is nothing to find. When the time since the newest stored bar does not fit into one request, the app therefore asks for the newest bars, however old they are. Live trading needs every bar since the last one, so it first asks when the next bar comes.
+
+Live trading needs the funding of one bar at a time. If only the time of that bar counted as downloaded, the next backtest would have to ask for the time between all payments again. New funding is therefore requested from the last stored payment on, as long as that fits into the same request.
 
 Stocks on the same feed share a trading calendar. Loading both calendars at startup lets stocks load independently and keeps calendar requests out of live trading. For SIP we use Nasdaq's calendar, including overnight trading. IEX has shorter sessions and no overnight trading. Each feed follows its own calendar so that weekends, holidays and early closes do not trigger needless requests.
 

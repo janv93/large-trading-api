@@ -8,6 +8,7 @@ import Base from '../../base';
 import executionContext from '../../execution-context';
 import alpaca from '../../exchanges/alpaca';
 import binance from '../../exchanges/binance';
+import fundingHistory from '../../exchanges/funding-history';
 import kucoin from '../../exchanges/kucoin';
 import Run from '../run';
 import { sleep, writeFrame } from '@utils';
@@ -178,18 +179,13 @@ function getPriceTicks(tickers: Bars[], timeoutMs: number): Promise<Map<string, 
 }
 
 function getFundingRate(bars: Bars, { startTime, endTime }: LiveFundingTimeRange): Promise<number> {
-  switch (bars.exchange) {
-    case Exchange.Binance:
-      return binance.getFundingRate(bars.symbol, startTime, endTime);
-    case Exchange.Kucoin:
-      return kucoin.getFundingRate(bars.symbol, startTime, endTime);
-    case Exchange.Alpaca:
-      return alpaca.getFundingRate();
-  }
+  return fundingHistory.getFundingRate(bars, startTime, endTime);
 }
 
 async function getEncodedBarsSince(bars: Bars, startTime: number): Promise<Uint8Array> {
-  return encodeBars(await getBarsSince(bars, startTime));
+  const missingBars: Bars = await getBarsSince(bars, startTime);
+  await fundingHistory.addFundingRates(missingBars, startTime);
+  return encodeBars(missingBars);
 }
 
 function getBarsSince(bars: Bars, startTime: number): Promise<Bars> {
@@ -199,6 +195,6 @@ function getBarsSince(bars: Bars, startTime: number): Promise<Bars> {
     case Exchange.Kucoin:
       return kucoin.getBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe);
     case Exchange.Alpaca:
-      return alpaca.fetchBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe, bars.feed!);
+      return alpaca.getBarsFromStartUntilNow(bars.symbol, startTime, bars.timeframe, bars.feed);
   }
 }

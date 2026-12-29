@@ -6,6 +6,29 @@
 - Structure code clearly and reasonably from first principles. Do not preserve complexity or technical debt merely because it already exists; retain it only when intentional, and document what is retained and why in the relevant feature's `AGENTS.md`.
 - Do not repeat yourself (DRY): keep every piece of information and every piece of logic in exactly one place. Extract logic that is needed in several places into one function.
 - Write scalable code: structure it so that it still works well when the codebase grows.
+- Prefer composition over inheritance when inheritance would add complexity. A base class holds only what all its subclasses need. Avoid adding a class in between for behavior that only some of them need. Give that behavior its own class that calls them instead. Each of them then stays simple, and callers do not need to know which of them has the behavior.
+
+  ```typescript
+  // Avoid: every caller has to know which exchanges have funding
+  class FuturesExchange extends Exchange {
+    addFunding(bars: Bars): void {}
+  }
+
+  class ExchangeA extends FuturesExchange {}
+  class ExchangeB extends Exchange {}
+
+  if (exchange instanceof FuturesExchange) exchange.addFunding(bars);
+
+  // Prefer: only FundingHistory knows which exchanges have funding
+  class ExchangeA extends Exchange {}
+  class ExchangeB extends Exchange {}
+
+  class FundingHistory {
+    addFunding(bars: Bars): void {}
+  }
+
+  fundingHistory.addFunding(bars);
+  ```
 
 ## Module Boundaries and Imports
 
@@ -41,7 +64,7 @@
 
 - Give every function a single responsibility and name it after that responsibility. Extract additional behavior into its own function rather than widening the name: `waitForFreeSlot()` and `saveItem()`, not `waitAndSaveItem()`.
 - Name every function that returns a value after what it returns, for example `getTotal` or `createUser`, and booleans in a form such as `isDone` or `hasItems`.
-- Name a method that reads from the database `read…` and one that changes it `write…`, `update…` or `delete…`. Name a method that sends a REST request to read data `fetch…` and one that sends a REST request to change data `send…`.
+- Name a method that reads from the database `read…` and one that changes it `write…`, `update…` or `delete…`. Name a method that sends a REST request to read data `fetch…` and one that sends a REST request to change data `send…`. A `fetch…` method must call the URL itself. Name a method that only gets its data through another method `get…`: `getUsers()` calls `fetchUsers()`, which calls the URL.
 
 ## Parameters and Return Values
 

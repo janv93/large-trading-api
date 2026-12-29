@@ -1,62 +1,75 @@
 ﻿import mongoose from 'mongoose';
 
-export const barBlockSchema = new mongoose.Schema({
-  exchange: {
-    type: String,
-    required: true,
-  },
-  symbol: {
-    type: String,
-    required: true,
-  },
-  feed: {
-    type: String,
-    required: false,
-  },
-  timeframe: {
-    type: String,
-    required: true,
-  },
-  firstOpenTime: {
-    type: Number,
-    required: true,
-  },
-  lastOpenTime: {
-    type: Number,
-    required: true,
-  },
-  openTimes: {
-    type: Buffer,
-    required: true,
-  },
-  openPrices: {
-    type: Buffer,
-    required: true,
-  },
-  highPrices: {
-    type: Buffer,
-    required: true,
-  },
-  lowPrices: {
-    type: Buffer,
-    required: true,
-  },
-  closePrices: {
-    type: Buffer,
-    required: true,
-  },
-  volumes: {
-    type: Buffer,
-    required: true,
-  },
-  tradeCounts: {
-    type: Buffer,
-    required: false,
-  },
-});
+mongoose.Schema.Types.Buffer.checkRequired((value: unknown) => value instanceof Uint8Array);
 
-barBlockSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, firstOpenTime: 1 }, { unique: true });
-barBlockSchema.index({ timeframe: 1, lastOpenTime: 1 });
+export const barBlockSchema = new mongoose.Schema(
+  {
+    exchange: {
+      type: String,
+      required: true,
+    },
+    symbol: {
+      type: String,
+      required: true,
+    },
+    feed: {
+      type: String,
+      required: false,
+    },
+    timeframe: {
+      type: String,
+      required: true,
+    },
+    startTime: {
+      type: Number,
+      required: true,
+    },
+    endTime: {
+      type: Number,
+      required: true,
+    },
+    barCount: {
+      type: Number,
+      required: true,
+    },
+    lastOpenTime: {
+      type: Number,
+      required: false,
+    },
+    openTimes: {
+      type: Buffer,
+      required: true,
+    },
+    openPrices: {
+      type: Buffer,
+      required: true,
+    },
+    highPrices: {
+      type: Buffer,
+      required: true,
+    },
+    lowPrices: {
+      type: Buffer,
+      required: true,
+    },
+    closePrices: {
+      type: Buffer,
+      required: true,
+    },
+    volumes: {
+      type: Buffer,
+      required: true,
+    },
+    tradeCounts: {
+      type: Buffer,
+      required: false,
+    },
+  },
+  { autoIndex: false },
+);
+
+barBlockSchema.index({ exchange: 1, symbol: 1, feed: 1, timeframe: 1, startTime: 1 }, { unique: true });
+barBlockSchema.index({ exchange: 1, symbol: 1, timeframe: 1, feed: 1, startTime: 1, endTime: 1, barCount: 1, lastOpenTime: 1 });
 
 export const fundingPaymentSchema = new mongoose.Schema({
   exchange: {
@@ -78,6 +91,27 @@ export const fundingPaymentSchema = new mongoose.Schema({
 });
 
 fundingPaymentSchema.index({ exchange: 1, symbol: 1, time: 1 }, { unique: true });
+
+export const fundingRangeSchema = new mongoose.Schema({
+  exchange: {
+    type: String,
+    required: true,
+  },
+  symbol: {
+    type: String,
+    required: true,
+  },
+  startTime: {
+    type: Number,
+    required: true,
+  },
+  endTime: {
+    type: Number,
+    required: true,
+  },
+});
+
+fundingRangeSchema.index({ exchange: 1, symbol: 1, startTime: 1 });
 
 function createSymbolListSchema(): mongoose.Schema {
   return new mongoose.Schema(
@@ -118,10 +152,6 @@ export const binanceRateLimitSchema = new mongoose.Schema(
 );
 
 export const appConfigSchema = new mongoose.Schema({
-  lastOutdatedBarRemoval: {
-    type: Date,
-    required: true,
-  },
   hadStockSplitCleanup: {
     type: Boolean,
   },

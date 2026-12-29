@@ -1,13 +1,14 @@
 ﻿import { BarPrices, Bars, Exchange, Timeframe } from '@shared';
-import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
+import { FundingPayment, LivePriceTick, RateLimitBudgetReport, TimeRange } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import { NS_PER_MS } from '@constants';
-import FuturesExchange from './futures-exchange';
+import BaseExchange from './base-exchange';
 import RateLimiter from './rate-limiter';
 import { clock, timeframeToMilliseconds, timeframeToMinutes } from '@utils';
 
-class Kucoin extends FuturesExchange {
+export class Kucoin extends BaseExchange {
   readonly exchange = Exchange.Kucoin;
+  readonly fundingPaymentsPerRequest = 100;
 
   private readonly rateLimiter = new RateLimiter(
     (response: AxiosResponse) => this.getBudgetReport(response),
@@ -40,29 +41,21 @@ class Kucoin extends FuturesExchange {
     return response.data.code !== '404000' && !!this.getCheckedData(response);
   }
 
-  /**
-   * fetch startTime to now timeframes
-   */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bars> {
-    if (!(await this.isValidSymbol(symbol))) throw new Error('Invalid symbol');
-    const bars = new Bars({ exchange: this.exchange, symbol }, timeframe);
-    let nextStartTime: number = startTime;
-
-    while (true) {
-      const pageBars: Bars = await this.fetchBars(symbol, timeframe, nextStartTime);
-      bars.append(pageBars);
-      if (pageBars.lengthAtIndex < 200) break;
-      nextStartTime = pageBars.openTimes.at(pageBars.index) + timeframeToMilliseconds(timeframe);
-    }
-
-    const sortedBars: Bars = bars.getSortedUniqueBars();
-    this.logReceivedBars(sortedBars);
-    return sortedBars;
+  public getMaxRequestDuration(timeframe: Timeframe): number {
+    const BARS_PER_REQUEST = 200;
+    return BARS_PER_REQUEST * timeframeToMilliseconds(timeframe);
   }
 
-  protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
+  public async getNewestBars(symbol: string, timeframe: Timeframe, endTime: number): Promise<Bars> {
+    if (!(await this.isValidSymbol(symbol))) throw new Error('Invalid symbol');
+    const requestTime: number = clock.now();
+    const klines: any[] = await this.fetchBars(symbol, timeframe, { to: endTime - 1 });
+    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, klines), { startTime: 0, endTime }, requestTime);
+  }
+
+  public async fetchFundingPayments(symbol: string, { startTime, endTime }: TimeRange): Promise<FundingPayment[]> {
     const fundingPayments: FundingPayment[] = [];
-    let nextEndTime: number = endTime;
+    let nextEndTime: number = endTime - 1;
 
     const URL = 'https://api-futures.kucoin.com/api/v1/contract/funding-rates';
 
@@ -73,19 +66,31 @@ class Kucoin extends FuturesExchange {
 
       const entries: any[] = this.getCheckedData(response) ?? [];
       fundingPayments.push(...entries.map((entry: any) => ({ time: entry.timepoint, rate: entry.fundingRate })));
-      if (entries.length < 100) return fundingPayments.sort((a: FundingPayment, b: FundingPayment) => a.time - b.time);
+      if (entries.length < this.fundingPaymentsPerRequest) return fundingPayments.sort((a, b) => a.time - b.time);
       nextEndTime = entries.at(-1).timepoint - 1;
     }
   }
 
-  private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bars> {
-    const URL = 'https://api-futures.kucoin.com/api/v1/kline/query';
-    const queryParams = { granularity: timeframeToMinutes(timeframe), symbol, from: startTime };
-    this.log('GET ' + this.createUrl(URL, queryParams));
-
+  protected async getBars(symbol: string, timeframe: Timeframe, timeRange: TimeRange): Promise<Bars> {
+    const queryParams = { from: timeRange.startTime, to: timeRange.endTime - 1 };
     const requestTime: number = clock.now();
-    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(URL, { params: queryParams }));
-    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, this.getCheckedData(response)), requestTime);
+    const klines: any[] = await this.fetchBars(symbol, timeframe, queryParams);
+    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, klines), timeRange, requestTime);
+  }
+
+  protected async getFirstBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bars> {
+    const MIN_TIMESTAMP: number = 1_000_000_000_000; // Sept 2001 — minimum valid 13-digit ms timestamp
+    const queryParams = { from: Math.max(startTime, MIN_TIMESTAMP) };
+    return this.createBars(symbol, timeframe, await this.fetchBars(symbol, timeframe, queryParams));
+  }
+
+  private async fetchBars(symbol: string, timeframe: Timeframe, queryParams: any): Promise<any[]> {
+    const URL = 'https://api-futures.kucoin.com/api/v1/kline/query';
+    const params = { symbol, granularity: timeframeToMinutes(timeframe), ...queryParams };
+    this.log('GET ' + this.createUrl(URL, params));
+
+    const response: AxiosResponse = await this.rateLimiter.send(3, () => axios.get(URL, { params }));
+    return this.getCheckedData(response);
   }
 
   private createBars(symbol: string, timeframe: Timeframe, klines: any[]): Bars {

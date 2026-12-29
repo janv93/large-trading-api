@@ -1,6 +1,5 @@
 import { BacktestSignal, Bars, Exchange, FrameType, Signal, Timeframe, encodeFrameHeader, isExitSignal } from '@shared';
 import { Writable } from 'stream';
-import clock from './clock';
 import { FLOATING_POINT_TOLERANCE, MS_PER_DAY, MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND, MS_PER_WEEK } from '@constants';
 
 export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & { uniqueIdentifier: unknown }): BacktestSignal {
@@ -50,6 +49,15 @@ export function calcNextBarOpenTime(lastOpenTime: number, timeframe: Timeframe, 
   }
 
   return openTime;
+}
+
+export function calcMaxOpenTimeOfCompletedBar(time: number, timeframe: Timeframe, exchange: Exchange): number {
+  if (timeframe.endsWith('m') || timeframe.endsWith('h')) return time - timeframeToMilliseconds(timeframe);
+
+  const timeZone: string = getExchangeTimeZone(exchange);
+  const offset: number = getTimeZoneOffset(time, timeZone);
+  const localOpenTime: number = calcCalendarOpenTime(time + offset, timeframe);
+  return localOpenTime - getTimeZoneOffset(localOpenTime - offset, timeZone);
 }
 
 export function getCompletedBarIndices(bars: Bars, time: number): number[] {
@@ -107,18 +115,18 @@ function calcCalendarCloseTime(openTime: number, timeframe: Timeframe): number {
   return closeDate.getTime();
 }
 
+function calcCalendarOpenTime(closeTime: number, timeframe: Timeframe): number {
+  if (!timeframe.endsWith('M')) return closeTime - timeframeToMilliseconds(timeframe);
+  const closeDate = new Date(closeTime);
+  return Date.UTC(closeDate.getUTCFullYear(), closeDate.getUTCMonth() - Number(timeframe.slice(0, -1)), 1);
+}
+
 export function timeframeToSeconds(timeframe: Timeframe): number {
   return timeframeToMilliseconds(timeframe) / MS_PER_SECOND;
 }
 
 export function timeframeToMinutes(timeframe: Timeframe): number {
   return timeframeToMilliseconds(timeframe) / MS_PER_MINUTE;
-}
-
-export function calcStartTime(timeframe: Timeframe): number {
-  const MAX_BAR_COUNT: number = 100_000;
-  const MIN_TIMESTAMP: number = 1_000_000_000_000; // Sept 2001 — minimum valid 13-digit ms timestamp, relevant for kucoin
-  return Math.max(clock.now() - MAX_BAR_COUNT * timeframeToMilliseconds(timeframe), MIN_TIMESTAMP);
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {

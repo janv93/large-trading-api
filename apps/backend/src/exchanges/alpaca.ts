@@ -1,7 +1,7 @@
 import { AlpacaFeed, BarPrices, Bars, Exchange, Timeframe } from '@shared';
-import { AlpacaBarPage, AlpacaSession, AlpacaStockSplit, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
+import { AlpacaSession, AlpacaStockSplit, LivePriceTick, RateLimitBudgetReport, TimeRange } from '@interfaces';
 import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { clock } from '@utils';
+import { clock, timeframeToMilliseconds } from '@utils';
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
 import database from '../data/database';
 import BaseExchange from './base-exchange';
@@ -27,6 +27,7 @@ class Alpaca extends BaseExchange {
     () => this.logWarn('Trading rate limit reached, waiting'),
   );
 
+  private readonly BARS_PER_REQUEST = 10_000;
   private readonly LATE_STOCK_SPLIT_LOOKBACK_MS = 30 * MS_PER_DAY;
   private readonly sessionsByFeed = new Map<AlpacaFeed, AlpacaSession[]>();
 
@@ -88,62 +89,65 @@ class Alpaca extends BaseExchange {
     await this.removeBarsWithPastStockSplits();
   }
 
-  /**
-   * fetch bars from startTime until now
-   */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe, feed: AlpacaFeed): Promise<Bars> {
-    const bars = new Bars({ exchange: this.exchange, symbol, feed }, timeframe);
-    let pageToken: string | undefined;
-
-    do {
-      const page: AlpacaBarPage = await this.fetchBars(symbol, timeframe, startTime, feed, pageToken);
-      bars.append(page.bars);
-      pageToken = page.nextPageToken;
-    } while (pageToken);
-
-    const sortedBars: Bars = bars.getSortedUniqueBars();
-    this.logReceivedBars(sortedBars);
-    return sortedBars;
+  public getMaxRequestDuration(timeframe: Timeframe): number {
+    const isBuiltFromMinuteBars: boolean = timeframe.endsWith('m') || timeframe.endsWith('h');
+    return isBuiltFromMinuteBars ? 14 * MS_PER_DAY : this.BARS_PER_REQUEST * timeframeToMilliseconds(timeframe);
   }
 
-  // Alpaca has no funding rates yet
-  public async getFundingRate(): Promise<number> {
-    return 0;
-  }
-
-  public async getUnhandledStockSplitIds(symbol: string, lastCheckTime: number): Promise<string[]> {
-    const stockSplits: AlpacaStockSplit[] = await this.fetchStockSplits([symbol], lastCheckTime - this.LATE_STOCK_SPLIT_LOOKBACK_MS);
-    if (!stockSplits.length) return [];
-    const handledStockSplitIds: string[] = await database.readHandledStockSplitIds(symbol);
-    return stockSplits.map((stockSplit: AlpacaStockSplit) => stockSplit.id).filter((id: string) => !handledStockSplitIds.includes(id));
-  }
-
-  private async fetchBars(
-    symbol: string,
-    timeframe: Timeframe,
-    startTime: number,
-    feed: AlpacaFeed,
-    pageToken?: string,
-  ): Promise<AlpacaBarPage> {
-    const url = `${this.BASE_URLS.marketDataV2}/stocks/${symbol}/bars`;
-
+  public async getNewestBars(symbol: string, timeframe: Timeframe, endTime: number, feed: AlpacaFeed): Promise<Bars> {
     const queryParams = {
-      timeframe: this.mapTimeframe(timeframe),
-      limit: 10000,
-      adjustment: 'split',
-      feed,
-      start: new Date(startTime).toISOString(),
-      ...(pageToken ? { page_token: pageToken } : {}),
+      limit: this.BARS_PER_REQUEST,
+      start: new Date(0).toISOString(),
+      end: new Date(endTime - 1).toISOString(),
+      sort: 'desc',
     };
 
-    this.log('GET ' + this.createUrl(url, queryParams));
     const requestTime: number = clock.now();
-    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () =>
-      axios.get(url, { ...this.getRequestOptions(), params: queryParams }),
-    );
-    if (!response.data?.bars) return { nextPageToken: '', bars: this.createBars(symbol, timeframe, feed, []) };
-    const bars: Bars = this.createBars(symbol, timeframe, feed, response.data.bars);
-    return { nextPageToken: response.data.next_page_token, bars: this.getSortedCompletedBars(bars, requestTime) };
+    const data: any = await this.fetchBars(symbol, timeframe, feed, queryParams);
+    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, feed, data.bars ?? []), { startTime: 0, endTime }, requestTime);
+  }
+
+  public async deleteBarHistoryOnNewStockSplit(symbol: string, lastCheckTime: number): Promise<void> {
+    const unhandledStockSplitIds: string[] = await this.getUnhandledStockSplitIds(symbol, lastCheckTime);
+
+    if (unhandledStockSplitIds.length) {
+      await database.deleteBarHistory(symbol, this.exchange);
+      await database.writeHandledStockSplitIds(symbol, unhandledStockSplitIds);
+    }
+  }
+
+  protected async getBars(symbol: string, timeframe: Timeframe, timeRange: TimeRange, feed: AlpacaFeed): Promise<Bars> {
+    const queryParams = {
+      limit: this.BARS_PER_REQUEST,
+      start: new Date(timeRange.startTime).toISOString(),
+      end: new Date(timeRange.endTime - 1).toISOString(),
+    };
+
+    const requestTime: number = clock.now();
+    const data: any = await this.fetchBars(symbol, timeframe, feed, queryParams);
+    const bars: Bars = this.getSortedCompletedBars(this.createBars(symbol, timeframe, feed, data.bars ?? []), timeRange, requestTime);
+
+    if (data.next_page_token) {
+      const remainingTimeRange: TimeRange = { startTime: bars.openTimes.at(bars.index) + 1, endTime: timeRange.endTime };
+      bars.append(await this.getBars(symbol, timeframe, remainingTimeRange, feed));
+    }
+
+    return bars;
+  }
+
+  protected async getFirstBars(symbol: string, timeframe: Timeframe, startTime: number, feed: AlpacaFeed): Promise<Bars> {
+    const queryParams = { limit: 1, start: new Date(startTime).toISOString() };
+    const data: any = await this.fetchBars(symbol, timeframe, feed, queryParams);
+    return this.createBars(symbol, timeframe, feed, data.bars ?? []);
+  }
+
+  private async fetchBars(symbol: string, timeframe: Timeframe, feed: AlpacaFeed, queryParams: any): Promise<any> {
+    const url = `${this.BASE_URLS.marketDataV2}/stocks/${symbol}/bars`;
+    const params = { timeframe: this.mapTimeframe(timeframe), adjustment: 'split', feed, ...queryParams };
+    this.log('GET ' + this.createUrl(url, params));
+
+    const response: AxiosResponse = await this.marketDataRateLimiter.send(1, () => axios.get(url, { ...this.getRequestOptions(), params }));
+    return response.data;
   }
 
   private async fetchMostActiveSymbols(stockCount: number): Promise<string[]> {
@@ -170,6 +174,13 @@ class Alpaca extends BaseExchange {
     }
 
     await database.updateHadStockSplitCleanup();
+  }
+
+  private async getUnhandledStockSplitIds(symbol: string, lastCheckTime: number): Promise<string[]> {
+    const stockSplits: AlpacaStockSplit[] = await this.fetchStockSplits([symbol], lastCheckTime - this.LATE_STOCK_SPLIT_LOOKBACK_MS);
+    if (!stockSplits.length) return [];
+    const handledStockSplitIds: string[] = await database.readHandledStockSplitIds(symbol);
+    return stockSplits.map((stockSplit: AlpacaStockSplit) => stockSplit.id).filter((id: string) => !handledStockSplitIds.includes(id));
   }
 
   private async fetchStockSplits(symbols: string[], startTime?: number): Promise<AlpacaStockSplit[]> {

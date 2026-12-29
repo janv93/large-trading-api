@@ -1,17 +1,17 @@
 ﻿import { BarPrices, Bars, Exchange, Timeframe } from '@shared';
-import { FundingPayment, LivePriceTick, RateLimitBudgetReport } from '@interfaces';
+import { FundingPayment, LivePriceTick, RateLimitBudgetReport, TimeRange } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
-import { clock } from '@utils';
+import { clock, timeframeToMilliseconds } from '@utils';
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
 import database from '../data/database';
-import FuturesExchange from './futures-exchange';
+import BaseExchange from './base-exchange';
 import RateLimiter from './rate-limiter';
 
-class Binance extends FuturesExchange {
+export class Binance extends BaseExchange {
   readonly exchange = Exchange.Binance;
+  readonly fundingPaymentsPerRequest = 1000;
   private readonly USD_QUOTE_ASSETS: string[] = ['USDT', 'BUSD', 'USDC'];
   private readonly BARS_PER_REQUEST = 1000;
-  private readonly FUNDING_PAYMENTS_PER_REQUEST = 1000;
   private rateLimiter?: Promise<RateLimiter>;
   private fundingResponseTimes: number[] = [];
 
@@ -31,23 +31,32 @@ class Binance extends FuturesExchange {
     return new Map(response.data.map((ticker: any) => [ticker.symbol, { price: Number(ticker.price), time: ticker.time }]));
   }
 
-  /**
-   * fetch startTime to now timeframes
-   */
-  public async fetchBarsFromStartUntilNow(symbol: string, startTime: number, timeframe: Timeframe): Promise<Bars> {
-    const bars = new Bars({ exchange: this.exchange, symbol }, timeframe);
+  public getMaxRequestDuration(timeframe: Timeframe): number {
+    return this.BARS_PER_REQUEST * timeframeToMilliseconds(timeframe);
+  }
+
+  public async getNewestBars(symbol: string, timeframe: Timeframe, endTime: number): Promise<Bars> {
+    const queryParams = { limit: this.BARS_PER_REQUEST, endTime: endTime - 1 };
+    const requestTime: number = clock.now();
+    const klines: any[] = await this.fetchBars(symbol, timeframe, queryParams, 5);
+    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, klines), { startTime: 0, endTime }, requestTime);
+  }
+
+  public async fetchFundingPayments(symbol: string, { startTime, endTime }: TimeRange): Promise<FundingPayment[]> {
+    const fundingPayments: FundingPayment[] = [];
     let nextStartTime: number = startTime;
 
-    while (true) {
-      const pageBars: Bars = await this.fetchBars(symbol, timeframe, nextStartTime);
-      bars.append(pageBars);
-      if (pageBars.lengthAtIndex < this.BARS_PER_REQUEST) break;
-      nextStartTime = pageBars.openTimes.at(pageBars.index) + 1;
-    }
+    const URL = 'https://fapi.binance.com/fapi/v1/fundingRate';
 
-    const sortedBars: Bars = bars.getSortedUniqueBars();
-    this.logReceivedBars(sortedBars);
-    return sortedBars;
+    while (true) {
+      const queryParams = { symbol, startTime: nextStartTime, endTime: endTime - 1, limit: this.fundingPaymentsPerRequest };
+      this.log('GET ' + this.createUrl(URL, queryParams));
+      const response: AxiosResponse = await this.fundingRateLimiter.send(1, () => axios.get(URL, { params: queryParams }));
+
+      fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
+      if (response.data.length < this.fundingPaymentsPerRequest) return fundingPayments;
+      nextStartTime = response.data.at(-1).fundingTime + 1;
+    }
   }
 
   public async getPairs(): Promise<string[]> {
@@ -70,32 +79,25 @@ class Binance extends FuturesExchange {
     );
   }
 
-  protected async fetchFundingPayments(symbol: string, startTime: number, endTime: number): Promise<FundingPayment[]> {
-    const fundingPayments: FundingPayment[] = [];
-    let nextStartTime: number = startTime;
-
-    const URL = 'https://fapi.binance.com/fapi/v1/fundingRate';
-
-    while (true) {
-      const queryParams = { symbol, startTime: nextStartTime, endTime, limit: this.FUNDING_PAYMENTS_PER_REQUEST };
-      this.log('GET ' + this.createUrl(URL, queryParams));
-      const response: AxiosResponse = await this.fundingRateLimiter.send(1, () => axios.get(URL, { params: queryParams }));
-
-      fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
-      if (response.data.length < this.FUNDING_PAYMENTS_PER_REQUEST) return fundingPayments;
-      nextStartTime = response.data.at(-1).fundingTime + 1;
-    }
+  protected async getBars(symbol: string, timeframe: Timeframe, timeRange: TimeRange): Promise<Bars> {
+    const queryParams = { limit: this.BARS_PER_REQUEST, startTime: timeRange.startTime, endTime: timeRange.endTime - 1 };
+    const requestTime: number = clock.now();
+    const klines: any[] = await this.fetchBars(symbol, timeframe, queryParams, 5);
+    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, klines), timeRange, requestTime);
   }
 
-  private async fetchBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bars> {
+  protected async getFirstBars(symbol: string, timeframe: Timeframe, startTime: number): Promise<Bars> {
+    return this.createBars(symbol, timeframe, await this.fetchBars(symbol, timeframe, { limit: 1, startTime }, 1));
+  }
+
+  private async fetchBars(symbol: string, timeframe: Timeframe, queryParams: any, weight: number): Promise<any[]> {
     const URL = 'https://fapi.binance.com/fapi/v1/klines';
-    const queryParams = { limit: this.BARS_PER_REQUEST, interval: timeframe, symbol, startTime };
-    this.log('GET ' + this.createUrl(URL, queryParams));
+    const params = { symbol, interval: timeframe, ...queryParams };
+    this.log('GET ' + this.createUrl(URL, params));
 
     const rateLimiter: RateLimiter = await this.getRateLimiter();
-    const requestTime: number = clock.now();
-    const response: AxiosResponse = await rateLimiter.send(5, () => axios.get(URL, { params: queryParams }));
-    return this.getSortedCompletedBars(this.createBars(symbol, timeframe, response.data), requestTime);
+    const response: AxiosResponse = await rateLimiter.send(weight, () => axios.get(URL, { params }));
+    return response.data;
   }
 
   private async fetchPairs(): Promise<string[]> {
