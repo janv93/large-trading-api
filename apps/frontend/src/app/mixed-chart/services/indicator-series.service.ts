@@ -1,6 +1,7 @@
 import { Bars, NumberColumn, NumberColumnsByPeriod } from '@shared';
 import { AutoscaleInfo, BaselineSeries, IChartApi, ISeriesApi, LineSeries, LineSeriesPartialOptions, SeriesType } from 'lightweight-charts';
 import { ChartBollingerBandsSeries, ChartIndicatorPresence, ChartLegendValue } from '@interfaces';
+import { isRoundedToZero } from '@utils';
 import { createPriceFormat } from '../price-format';
 import { ViewportService } from './viewport.service';
 
@@ -137,8 +138,7 @@ export class IndicatorSeriesService {
   }
 
   private formatIndicatorValue(value: number, fractionDigits: number): string {
-    const fixedValue: string = value.toFixed(fractionDigits);
-    return Number(fixedValue) === 0 && value !== 0 ? value.toExponential(this.EXPONENTIAL_FRACTION_DIGITS) : fixedValue;
+    return isRoundedToZero(value, fractionDigits) ? value.toExponential(this.EXPONENTIAL_FRACTION_DIGITS) : value.toFixed(fractionDigits);
   }
 
   private createMissingPeriodSeries(seriesByPeriod: Map<number, ISeriesApi<'Line'>>, periods: Set<number>, colors: string[]): void {

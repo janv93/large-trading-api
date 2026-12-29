@@ -22,6 +22,7 @@ import {
   Time,
 } from 'lightweight-charts';
 import { ChartCompactCircleMarker, ChartSeriesMarker, ChartSignalMarker, ChartSignalPriceLine, ChartTrendLineSegment } from '@interfaces';
+import { isRoundedToZero } from '@utils';
 import { BarWindow } from '../bar-window';
 import { CompactCirclePrimitive } from '../primitives/compact-circle-primitive';
 import { SignalMarkersPrimitive } from '../primitives/signal-markers-primitive';
@@ -240,8 +241,8 @@ export class MarkersChartingService {
   }
 
   private formatSignalSize(size: number): string {
+    if (isRoundedToZero(size, 2)) return size.toExponential(1);
     const roundedSize: number = Number(size.toFixed(2));
-    if (roundedSize === 0 && size > 0) return size.toExponential(1);
     return roundedSize >= 1000 ? COMPACT_SIZE_FORMAT.format(roundedSize) : roundedSize.toString();
   }
 

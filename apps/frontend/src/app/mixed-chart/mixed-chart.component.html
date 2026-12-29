@@ -120,7 +120,9 @@
         </svg>
         <span class="stat-value">
           <span [ngClass]="getProfitColorClass(backtestStats.averageTradeProfitPercent)">{{
-            backtestStats.averageTradeProfitPercent | number: '1.2-2'
+            isRoundedToZero(backtestStats.averageTradeProfitPercent, 2)
+              ? backtestStats.averageTradeProfitPercent.toExponential(2)
+              : (backtestStats.averageTradeProfitPercent | number: '1.2-2')
           }}</span>
           <span class="stat-unit">%</span>
         </span>

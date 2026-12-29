@@ -42,7 +42,7 @@ export function calculateBacktestStats(bars: Bars, includeTradingCosts: boolean)
   return {
     profit: Number(finalProfit.toFixed(2)),
     numberOfTrades,
-    averageTradeProfitPercent: Number(getAverageTradeProfitPercent(finalProfit, investedAmount).toFixed(2)),
+    averageTradeProfitPercent: Number(getAverageTradeProfitPercent(finalProfit, investedAmount).toFixed(10)),
     maxDrawdown: Number(Math.max(...drawdownHistory).toFixed(2)),
     profitHistory,
     drawdownHistory,

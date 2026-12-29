@@ -2,7 +2,7 @@ import { Bars, Signal, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 
 export default class RandomUnequalTpSl extends Strategy {
-  public readonly defaultParams: StrategyParams = { slVolatilityFactor: 2, tpFactorOfSl: 2 };
+  public readonly defaultParams: StrategyParams = { slVolatilityFactor: 2, tpFactorOfSl: 5 };
 
   public readonly defaultAutoParamsRanges: StrategyParamRanges = {
     slVolatilityFactor: { min: 1, max: 3, step: 0.5 },

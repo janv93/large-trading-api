@@ -2,7 +2,7 @@ import { Bars, StrategyParamRanges, StrategyParams } from '@shared';
 import Strategy from '../strategy';
 import RandomUnequalTpSl from './random-unequal-tp-sl';
 
-export default class RandomTpSl extends Strategy {
+export default class RandomEqualTpSl extends Strategy {
   public readonly defaultParams: StrategyParams = {};
   public readonly defaultAutoParamsRanges: StrategyParamRanges = {};
   private randomUnequalTpSl = new RandomUnequalTpSl();

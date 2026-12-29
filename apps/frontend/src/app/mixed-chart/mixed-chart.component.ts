@@ -31,7 +31,7 @@ import {
   UTCTimestamp,
 } from 'lightweight-charts';
 import { ChartConfig, ChartCrosshairPrice, ChartLegendValue, ChartPoint, ChartPriceScaleWidths, ChartSignalMarker } from '@interfaces';
-import { getBarProfit } from '@utils';
+import { getBarProfit, isRoundedToZero } from '@utils';
 import { isMultiConfig } from '../chart-config/chart-config';
 import { BarWindow } from './bar-window';
 import { calculateBacktestStats } from './backtest-stats';
@@ -69,6 +69,8 @@ export class MixedChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   public readonly currentIndicatorValues = signal<ChartLegendValue[]>([]);
   public readonly crosshairPrice = signal<ChartCrosshairPrice | undefined>(undefined);
   public readonly priceScaleWidths = signal<ChartPriceScaleWidths>({ left: 0, right: 0 });
+
+  protected readonly isRoundedToZero = isRoundedToZero;
 
   private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private chart: IChartApi;
