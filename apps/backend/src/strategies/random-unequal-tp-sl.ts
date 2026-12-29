@@ -1,4 +1,5 @@
 import { Bars, Signal, StrategyParamRanges, StrategyParams } from '@shared';
+import { getAlternatingSignal } from '@utils';
 import Strategy from '../strategy';
 
 export default class RandomUnequalTpSl extends Strategy {
@@ -9,14 +10,12 @@ export default class RandomUnequalTpSl extends Strategy {
     tpFactorOfSl: { min: 0.5, max: 3, step: 0.5 },
   };
 
-  private readonly BARS_PER_ENTRY = 20;
-
   public stepSetSignals(bars: Bars, state: any, { slVolatilityFactor, tpFactorOfSl }: StrategyParams): void {
-    const entryNumber: number = bars.index / this.BARS_PER_ENTRY;
+    const signal: Signal | undefined = getAlternatingSignal(bars.index);
 
-    if (Number.isInteger(entryNumber)) {
+    if (signal) {
       bars.addSignal({
-        signal: entryNumber % 2 === 0 ? Signal.Buy : Signal.Sell,
+        signal,
         size: 1,
         price: bars.closePrices.at(bars.index),
         positionExitTrigger: {

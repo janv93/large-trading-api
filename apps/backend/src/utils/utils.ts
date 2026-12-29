@@ -6,6 +6,12 @@ export function createSignal(signal: Omit<BacktestSignal, 'uniqueIdentifier'> & 
   return { ...signal, uniqueIdentifier: JSON.stringify(signal.uniqueIdentifier) };
 }
 
+export function getAlternatingSignal(barIndex: number): Signal | undefined {
+  const BARS_PER_SIGNAL = 20;
+  if (barIndex % BARS_PER_SIGNAL !== 0) return undefined;
+  return barIndex % (2 * BARS_PER_SIGNAL) === 0 ? Signal.Buy : Signal.Sell;
+}
+
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
 
 const MS_PER_TIMEFRAME_UNIT: Record<string, number> = {
