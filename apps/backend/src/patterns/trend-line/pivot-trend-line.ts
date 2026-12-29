@@ -29,7 +29,7 @@ export default class PivotTrendLineController extends TrendLineBase {
 
     for (const candidate of state.candidateTrendLines) {
       const position: TrendLinePosition = candidate.side === PivotPointSide.High ? TrendLinePosition.Above : TrendLinePosition.Below;
-      const slope: number = this.calcSlope(bars, candidate.startIndex, i, position);
+      const slope: number = this.calcSlope(this.getPrices(bars, position), candidate.startIndex, i);
       if (!this.isSlopeAtLeastAsExtreme(slope, candidate.extremeSlope, position)) continue;
 
       candidate.extremeSlope = slope;

@@ -1,15 +1,10 @@
 import { PivotPointSide, TrendLine } from '@shared';
 
 export interface TrendLineStepState {
-  candidateTrendLines?: TrendLineStartEntry[];
+  minSlopesBelow?: number[];
+  maxSlopesAbove?: number[];
   confirmedTrendLines?: TrendLine[];
   pendingTrendLines?: TrendLine[];
-}
-
-export interface TrendLineStartEntry {
-  startIndex: number;
-  minSlopeBelow: number;
-  maxSlopeAbove: number;
 }
 
 export interface TrendLinesFromPivotPointsStepState {

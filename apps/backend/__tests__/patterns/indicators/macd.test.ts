@@ -114,19 +114,19 @@ describe('stepMacd', () => {
   });
 
   it.each([
-    { fast: 1, slow: 2.5 },
-    { fast: 2.5, slow: 1 },
+    { fast: 1, slow: 3 },
+    { fast: 3, slow: 1 },
   ])('starts the signal with the first bars that have both EMAs for $fast/$slow', ({ fast, slow }) => {
     const bars: Bars = createBars();
 
-    [10, 20, 40, 80, 50].forEach((price, i) => {
+    [10, 20, 40, 80].forEach((price, i) => {
       bars.add(i * 60_000, createPrices(price), 100);
-      stepMacd(bars, fast, slow, 2.5);
+      stepMacd(bars, fast, slow, 2);
     });
 
     const macdLines: number[] = [2, 3].map((i) => bars.emas.get(fast)!.at(i) - bars.emas.get(slow)!.at(i));
-    expect(getMacd(bars, 3)).toBeUndefined();
-    expect(getMacd(bars, 4)?.signal).toBe((macdLines[0] + macdLines[1]) / 2);
+    expect(getMacd(bars, 2)).toBeUndefined();
+    expect(getMacd(bars, 3)?.signal).toBe((macdLines[0] + macdLines[1]) / 2);
   });
 
   it('does not finish the fast and slow warm-up by counting repeated ticks as bars', () => {

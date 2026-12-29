@@ -32,11 +32,11 @@ function calcSignal(bars: Bars, macdLineValue: number, fast: number, slow: numbe
   const signals: NumberColumn = bars.macdSignals;
 
   if (!signals.has(index - 1)) {
-    const firstMacdIndex: number = Math.ceil(Math.max(fast, slow)) - 1;
+    const firstMacdIndex: number = Math.max(fast, slow) - 1;
     if (index + 1 < firstMacdIndex + signal) return;
 
     const macdLines: number[] = [];
-    for (let i = firstMacdIndex; i < firstMacdIndex + Math.floor(signal); i++) macdLines.push(calcMacdLine(bars, fast, slow, i));
+    for (let i = firstMacdIndex; i < firstMacdIndex + signal; i++) macdLines.push(calcMacdLine(bars, fast, slow, i));
     return calcAverage(macdLines);
   }
 

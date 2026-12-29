@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { Bars, TrendLine, TrendLinePosition } from '@shared';
+import { BarPrices, Bars, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLineStepState } from '@interfaces';
 import TrendLineController from '../../../src/patterns/trend-line/trend-line';
 import { createBars, createPrices } from '../../bar-helpers';
@@ -49,6 +49,29 @@ describe.each([
   { position: TrendLinePosition.Above, direction: -1 },
 ])('current-bar trend lines $position price', ({ position, direction }) => {
   const reflectPrice = (price: number): number => 110 + direction * (price - 110);
+
+  it.each([
+    { wickPrice: 90, crossed: true },
+    { wickPrice: 130, crossed: false },
+  ])('finds a line only when no bar in between crosses it, with a wick to $wickPrice', ({ wickPrice, crossed }) => {
+    const controller = new TrendLineController();
+    const state: TrendLineStepState = {};
+    const bars: Bars = createBars();
+    const barPrices: BarPrices[] = [120, 100, 110, 110, 110, 110, 102].map((price) => createPrices(reflectPrice(price)));
+    barPrices[2].high = Math.max(110, reflectPrice(wickPrice));
+    barPrices[2].low = Math.min(110, reflectPrice(wickPrice));
+
+    for (const prices of barPrices) {
+      bars.add(bars.lengthAtIndex * 60_000, prices, 100);
+      controller.stepTrendLines(bars, state, 5, 5, false, false);
+    }
+
+    const line: TrendLine | undefined = state.confirmedTrendLines!.find(
+      (line) => line.startIndex === 1 && line.endIndex === 6 && line.position === position,
+    );
+
+    expect(line !== undefined).toBe(!crossed);
+  });
 
   it('replaces a line only on a crossing and keeps previous objects unchanged', () => {
     const controller = new TrendLineController();

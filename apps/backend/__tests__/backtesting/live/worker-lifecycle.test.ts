@@ -1001,7 +1001,7 @@ describe('live worker lifecycle', () => {
     const controller = new TrendLineController();
     const pendingCounts: number[] = [];
     const confirmedCounts: number[] = [];
-    const candidateSlopes: number[] = [];
+    const incomingMinSlopesBelow: number[] = [];
 
     const strategy = {
       stepSetSignals(bars: Bars, state: StrategyState): void {
@@ -1009,7 +1009,8 @@ describe('live worker lifecycle', () => {
 
         if (bars.lengthAtIndex === 11) {
           state.trendLines = {
-            candidateTrendLines: [{ startIndex: 0, minSlopeBelow: Infinity, maxSlopeAbove: -Infinity }],
+            minSlopesBelow: [Infinity],
+            maxSlopesAbove: [-Infinity],
             pendingTrendLines: [
               {
                 function: new LinearFunction(0, 10, 10, 10),
@@ -1026,7 +1027,7 @@ describe('live worker lifecycle', () => {
           return;
         }
 
-        candidateSlopes.push(state.trendLines.candidateTrendLines[0].minSlopeBelow);
+        incomingMinSlopesBelow.push(state.trendLines.minSlopesBelow[0]);
         controller.stepTrendLines(bars, state.trendLines, 40, 200, true, true);
         pendingCounts.push(state.trendLines.pendingTrendLines.length);
         confirmedCounts.push(state.trendLines.confirmedTrendLines.length);
@@ -1040,7 +1041,7 @@ describe('live worker lifecycle', () => {
 
     expect(pendingCounts.at(-1)).toBe(remainingTrendLineCount);
     expect(confirmedCounts).toEqual(prices.map(() => 0));
-    expect(candidateSlopes).toEqual(incomingSlopes);
+    expect(incomingMinSlopesBelow).toEqual(incomingSlopes);
 
     jest.spyOn(clock, 'now').mockReturnValue(720_000);
     lifecycle.finalizeBar();

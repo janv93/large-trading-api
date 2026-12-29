@@ -45,10 +45,12 @@ export default abstract class TrendLineBase extends Base {
     return newBreakthroughs;
   }
 
-  protected calcSlope(bars: Bars, startIndex: number, endIndex: number, position: TrendLinePosition): number {
-    const startPrice: number = this.getPrice(bars, startIndex, position);
-    const endPrice: number = this.getPrice(bars, endIndex, position);
-    return (endPrice - startPrice) / (endIndex - startIndex);
+  protected getPrices(bars: Bars, position: TrendLinePosition): Readonly<Float64Array> {
+    return position === TrendLinePosition.Below ? bars.lowPrices.getValues() : bars.highPrices.getValues();
+  }
+
+  protected calcSlope(prices: Readonly<Float64Array>, startIndex: number, endIndex: number): number {
+    return (prices[endIndex] - prices[startIndex]) / (endIndex - startIndex);
   }
 
   // nearly equal slopes count as equal, so floating-point noise cannot reject a line
@@ -58,8 +60,9 @@ export default abstract class TrendLineBase extends Base {
   }
 
   protected createTrendLine(bars: Bars, startIndex: number, endIndex: number, position: TrendLinePosition): TrendLine {
-    const startPrice: number = this.getPrice(bars, startIndex, position);
-    const endPrice: number = this.getPrice(bars, endIndex, position);
+    const prices: Readonly<Float64Array> = this.getPrices(bars, position);
+    const startPrice: number = prices[startIndex];
+    const endPrice: number = prices[endIndex];
     const linearFunction: LinearFunction = new LinearFunction(startIndex, startPrice, endIndex, endPrice);
 
     return {
@@ -142,10 +145,6 @@ export default abstract class TrendLineBase extends Base {
     const getCurrentTrendLine = (line: TrendLine): TrendLine => (this.isSameTrendLine(line, trendLine) ? trendLine : line);
     bars.trendLines.set(trendLine.startIndex, bars.trendLines.get(trendLine.startIndex)!.map(getCurrentTrendLine));
     state.confirmedTrendLines = state.confirmedTrendLines!.map(getCurrentTrendLine);
-  }
-
-  private getPrice(bars: Bars, index: number, position: TrendLinePosition): number {
-    return position === TrendLinePosition.Below ? bars.lowPrices.at(index) : bars.highPrices.at(index);
   }
 
   private hasConfirmedTrendLine(state: TrendLineStepState | TrendLinesFromPivotPointsStepState, trendLine: TrendLine): boolean {
