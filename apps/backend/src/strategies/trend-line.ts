@@ -16,19 +16,18 @@ export default class TrendLineBreakthrough extends Strategy {
     const breakthroughs: TrendLine[] = this.trendLineController.stepTrendLineBreakthroughs(bars, state.trendLines, true);
     if (!breakthroughs.length) return;
 
-    const highPrice: number = bars.highPrices.at(bars.index);
-    const lowPrice: number = bars.lowPrices.at(bars.index);
+    const openPrice: number = bars.openPrices.at(bars.index);
 
     breakthroughs.forEach((trendLine: TrendLine) => {
+      const signal: Signal = trendLine.position === TrendLinePosition.Above ? Signal.Buy : Signal.Sell;
       const score: number = trendLine.length / 100;
       const breakthroughPrice: number = trendLine.function.getY(trendLine.breakThroughIndex!);
-      const entryPrice: number = Math.min(highPrice, Math.max(lowPrice, breakthroughPrice));
+      const entryPrice: number = signal === Signal.Buy ? Math.max(openPrice, breakthroughPrice) : Math.min(openPrice, breakthroughPrice);
       const trendLineCloses: number[] = bars.closePrices.slice(trendLine.startIndex, trendLine.endIndex);
       const averagePriceChange: number = calcAverageAbsoluteRelativeChange(trendLineCloses);
       const entryDistance: number = Math.abs(entryPrice - breakthroughPrice) / breakthroughPrice;
       if (entryDistance > averagePriceChange * 0.5) return;
 
-      const signal: Signal = trendLine.position === TrendLinePosition.Above ? Signal.Buy : Signal.Sell;
       const takeProfit: number = averagePriceChange * 5;
       const stopLoss: number = averagePriceChange * 2;
       this.enterPosition(bars, signal, score, entryPrice, takeProfit, stopLoss, params.percentOfProfit);

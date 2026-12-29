@@ -14,17 +14,21 @@ describe('trend-line breakthrough strategy', () => {
   it.each([
     { signal: Signal.Buy, prices: { open: 99, high: 106, low: 98, close: 103 }, entryPrice: 100 },
     { signal: Signal.Buy, prices: { open: 100, high: 106, low: 100, close: 104 }, entryPrice: 100 },
-    { signal: Signal.Buy, prices: { open: 100.2, high: 110, low: 100.1, close: 108 }, entryPrice: 100.1 },
+    { signal: Signal.Buy, prices: { open: 100.2, high: 110, low: 100.1, close: 108 }, entryPrice: 100.2 },
+    { signal: Signal.Buy, prices: { open: 100.2, high: 110, low: 98, close: 108 }, entryPrice: 100.2 },
     { signal: Signal.Buy, prices: createPrices(100.1), entryPrice: 100.1 },
     { signal: Signal.Sell, prices: { open: 101, high: 102, low: 94, close: 97 }, entryPrice: 100 },
     { signal: Signal.Sell, prices: { open: 100, high: 100, low: 94, close: 96 }, entryPrice: 100 },
-    { signal: Signal.Sell, prices: { open: 99.8, high: 99.9, low: 90, close: 92 }, entryPrice: 99.9 },
+    { signal: Signal.Sell, prices: { open: 99.8, high: 99.9, low: 90, close: 92 }, entryPrice: 99.8 },
+    { signal: Signal.Sell, prices: { open: 99.8, high: 102, low: 90, close: 92 }, entryPrice: 99.8 },
     { signal: Signal.Sell, prices: createPrices(99.9), entryPrice: 99.9 },
     { signal: Signal.Buy, prices: { open: 105, high: 110, low: 104, close: 108 }, entryPrice: undefined },
+    { signal: Signal.Buy, prices: { open: 105, high: 110, low: 100.1, close: 108 }, entryPrice: undefined },
     { signal: Signal.Buy, prices: createPrices(105), entryPrice: undefined },
     { signal: Signal.Sell, prices: { open: 95, high: 96, low: 90, close: 92 }, entryPrice: undefined },
+    { signal: Signal.Sell, prices: { open: 95, high: 99.9, low: 90, close: 92 }, entryPrice: undefined },
     { signal: Signal.Sell, prices: createPrices(95), entryPrice: undefined },
-  ])('limits or rejects $signal entries within $prices', ({ signal, prices, entryPrice }) => {
+  ])('enters $signal at the first price beyond the line or rejects it within $prices', ({ signal, prices, entryPrice }) => {
     const historyPrice: number = signal === Signal.Buy ? 90 : 110;
     const bars: Bars = createBars(Array.from({ length: 71 }, (_value, i) => createBarRow(i * 60_000, historyPrice)));
     const startPrice: number = signal === Signal.Buy ? 115 : 85;
