@@ -25,7 +25,7 @@ const SCREENSHOTS = [
     chartConfig: {
       strategy: 'trendLineBreakthrough',
       timeframe: '1h',
-      times: 1,
+      barCountInThousands: 1,
       autoParams: false,
       live: false,
       autoSymbols: false,
@@ -40,7 +40,7 @@ const SCREENSHOTS = [
     chartConfig: {
       strategy: 'ema',
       timeframe: '1h',
-      times: 2,
+      barCountInThousands: 2,
       autoParams: false,
       live: false,
       autoSymbols: false,

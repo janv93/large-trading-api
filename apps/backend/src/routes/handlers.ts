@@ -105,11 +105,11 @@ export default class Handlers extends Base {
   }
 
   private async loadTickers(req: Request, run: Run): Promise<Bars[]> {
-    const { autoSymbols, symbols, rank, timeframe, times } = req.body;
+    const { autoSymbols, symbols, rank, timeframe, barCountInThousands } = req.body;
     const exchangeSymbols: ExchangeSymbol[] = autoSymbols ? await getAutoSymbols(run, rank) : symbols;
     run.signal.throwIfAborted();
 
-    const newestBarCount: number = 1000 * Number(times); // get last times * 1000 timeframes
+    const newestBarCount: number = 1000 * Number(barCountInThousands); // get last barCountInThousands * 1000 timeframes
     const tickerLoads: Promise<Bars>[] = [];
 
     for (const exchangeSymbol of exchangeSymbols) {

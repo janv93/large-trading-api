@@ -10,7 +10,7 @@ body {
   height: 100%;
 }
 
-input[type='checkbox'] {
+input:is([type='checkbox'], [type='range']) {
   accent-color: var(--accent-color);
 }
 

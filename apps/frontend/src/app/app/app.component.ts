@@ -37,7 +37,7 @@ export class AppComponent {
 
   constructor(
     public loadingService: LoadingService,
-    private httpService: HttpService,
+    public httpService: HttpService,
   ) {}
 
   public prevPage(): void {

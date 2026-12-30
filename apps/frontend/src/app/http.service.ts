@@ -16,7 +16,7 @@ import { ByteReader } from './byte-reader';
   providedIn: 'root',
 })
 export class HttpService {
-  public readonly isBackendConnected = signal(false);
+  public readonly isBackendConnected = signal<boolean | undefined>(undefined);
   private readonly BASE_URL = 'http://127.0.0.1:3000';
 
   private runResponse?: Promise<Response>;
@@ -66,12 +66,12 @@ export class HttpService {
   }
 
   private createRequestBody(config: ChartConfig): object {
-    const { autoSymbols, rank, timeframe, times, commission, strategy, strategySettings, autoParams, symbols } = config;
+    const { autoSymbols, rank, timeframe, barCountInThousands, commission, strategy, strategySettings, autoParams, symbols } = config;
     const { params, autoParamsRanges } = strategySettings[strategy];
 
     return {
       timeframe,
-      times,
+      barCountInThousands,
       commission,
       autoSymbols,
       ...(autoSymbols ? { rank } : { symbols }),

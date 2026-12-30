@@ -9,7 +9,7 @@ export enum RunStatus {
 
 export interface ChartConfig {
   timeframe: Timeframe;
-  times: number;
+  barCountInThousands: number;
   commission: number;
   strategy: string;
   strategySettings: Record<string, StrategySettings>;

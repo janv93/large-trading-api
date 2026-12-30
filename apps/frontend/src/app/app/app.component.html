@@ -16,7 +16,16 @@
       </div>
     </div>
   } @else if (runStatus() === RUN_STATUS.Idle && !tickers().length) {
-    <div class="empty-hint">Choose settings and press Run</div>
+    <div class="empty-hint">
+      @switch (httpService.isBackendConnected()) {
+        @case (true) {
+          Choose settings and press Run
+        }
+        @case (false) {
+          Start backend
+        }
+      }
+    </div>
   }
   @if (tickers().length) {
     <div class="chart-results-wrapper">

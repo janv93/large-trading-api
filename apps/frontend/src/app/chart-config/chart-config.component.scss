@@ -28,7 +28,8 @@
   border: 0;
 }
 
-label {
+label,
+.bar-count-field {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -67,8 +68,13 @@ input[type='number'] {
   -moz-appearance: textfield;
 }
 
-input.times-input {
-  width: 3rem;
+.bar-count-slider {
+  width: 90px;
+}
+
+.bar-count-value {
+  min-width: 5ch;
+  text-align: left;
 }
 
 input[type='number']::-webkit-inner-spin-button,

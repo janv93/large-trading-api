@@ -11,11 +11,13 @@ import {
 } from '@shared';
 import { ChartConfig } from '@interfaces';
 
+export const BAR_COUNT_IN_THOUSANDS_OPTIONS: number[] = [1, 10, 100, 200, 1000];
+
 const STORAGE_KEY = 'large-trading.chartConfig.v1';
 
 const DEFAULT_CONFIG: ChartConfig = {
   timeframe: Timeframe._1Hour,
-  times: 1,
+  barCountInThousands: 1,
   commission: 0.0006, // per trade: exchange fee plus half the estimated spread
   strategy: 'example',
   strategySettings: {},
@@ -36,7 +38,7 @@ export function normalizeChartConfig(value: Partial<ChartConfig> | null | undefi
 
   return {
     timeframe: getAllowedValue(value?.timeframe, Object.values(Timeframe), DEFAULT_CONFIG.timeframe),
-    times: getPositiveInteger(value?.times, DEFAULT_CONFIG.times),
+    barCountInThousands: getPositiveInteger(value?.barCountInThousands, DEFAULT_CONFIG.barCountInThousands),
     commission: getNonNegativeNumber(value?.commission, DEFAULT_CONFIG.commission),
     strategy: getNonEmptyString(value?.strategy, DEFAULT_CONFIG.strategy),
     strategySettings: getStoredStrategySettings(value?.strategySettings),
@@ -101,6 +103,10 @@ export function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+export function isPositiveInteger(value: unknown): value is number {
+  return isFiniteNumber(value) && Number.isInteger(value) && value > 0;
+}
+
 export function getExchangeTimeframes(exchange: Exchange): Timeframe[] {
   const unsupportedTimeframes: Timeframe[] = getUnsupportedTimeframes(exchange);
   return Object.values(Timeframe).filter((timeframe: Timeframe) => !unsupportedTimeframes.includes(timeframe));
@@ -155,7 +161,7 @@ function getNonEmptyString(value: unknown, fallback: string): string {
 
 function getPositiveInteger(value: unknown, fallback: number): number {
   const number = Number(value);
-  return Number.isInteger(number) && number > 0 ? number : fallback;
+  return isPositiveInteger(number) ? number : fallback;
 }
 
 function getNonNegativeNumber(value: unknown, fallback: number): number {

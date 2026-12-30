@@ -11,7 +11,14 @@
 
     <button class="popover-trigger" type="button" popovertarget="params-popover" [class.invalid]="hasInvalidParams">params</button>
 
-    <div #paramsPopover class="config-popover" id="params-popover" popover tabindex="-1" (keydown.enter)="closeParamsOnEnter($event)">
+    <div
+      #paramsPopover
+      class="config-popover"
+      id="params-popover"
+      popover
+      tabindex="-1"
+      (keydown.enter)="closePopoverOnEnter(paramsPopover, $event)"
+    >
       @let definition = strategyDefinition;
       @let settings = strategySettings;
       @if (definition && settings) {
@@ -67,32 +74,6 @@
         }
       }
     </div>
-
-    <label>
-      <span>timeframe</span>
-      <select [(ngModel)]="config.timeframe">
-        @for (timeframe of timeframes; track timeframe) {
-          <option [ngValue]="timeframe">{{ timeframe }}</option>
-        }
-      </select>
-    </label>
-
-    <label>
-      <span>times</span>
-      <input class="times-input" type="number" min="1" step="1" [ngModel]="config.times" (ngModelChange)="setTimes($event)" />
-    </label>
-
-    <label>
-      <span>commission</span>
-      <input type="number" min="0" step="0.0001" [(ngModel)]="config.commission" />
-    </label>
-
-    @if (!config.autoParams) {
-      <label class="checkbox-label">
-        <input type="checkbox" [(ngModel)]="config.live" />
-        <span>live</span>
-      </label>
-    }
 
     <button
       class="popover-trigger"
@@ -179,6 +160,71 @@
         <button class="text-button" type="button" (click)="addSymbol()">+ Add symbol</button>
       </fieldset>
     </div>
+
+    <select [(ngModel)]="config.timeframe" aria-label="Timeframe">
+      @for (timeframe of timeframes; track timeframe) {
+        <option [ngValue]="timeframe">{{ timeframe }}</option>
+      }
+    </select>
+
+    <div class="bar-count-field">
+      <input
+        class="bar-count-slider"
+        type="range"
+        min="0"
+        [max]="BAR_COUNT_IN_THOUSANDS_OPTIONS.length - 1"
+        [step]="BAR_COUNT_IN_THOUSANDS_OPTIONS.includes(config.barCountInThousands) ? 1 : 0.5"
+        [ngModel]="barCountSliderPosition"
+        (ngModelChange)="setBarCountFromSlider($event)"
+        [attr.aria-valuetext]="config.barCountInThousands + 'k'"
+        aria-label="Bar count"
+      />
+      <button
+        class="popover-trigger bar-count-value"
+        type="button"
+        popovertarget="bar-count-popover"
+        [class.invalid]="!isPositiveInteger(config.barCountInThousands)"
+      >
+        {{ config.barCountInThousands }}k
+      </button>
+    </div>
+
+    <div
+      #barCountPopover
+      class="config-popover"
+      id="bar-count-popover"
+      popover
+      tabindex="-1"
+      (keydown.enter)="closePopoverOnEnter(barCountPopover, $event)"
+    >
+      <div class="popover-title">bar count</div>
+      <label>
+        <input
+          #barCountInput
+          autofocus
+          type="number"
+          min="1"
+          step="1"
+          [(ngModel)]="config.barCountInThousands"
+          (focus)="barCountInput.select()"
+          [class.invalid]="!isPositiveInteger(config.barCountInThousands)"
+          aria-label="Bar count in thousands"
+        />
+        <span>k</span>
+      </label>
+    </div>
+
+    <label>
+      <span>commission</span>
+      <input type="number" min="0" step="0.0001" [(ngModel)]="config.commission" />
+    </label>
+
+    @if (!config.autoParams) {
+      <label class="checkbox-label">
+        <input type="checkbox" [(ngModel)]="config.live" />
+        <span>live</span>
+      </label>
+    }
   </fieldset>
 
   @if (runStatus() === RUN_STATUS.Stopping) {

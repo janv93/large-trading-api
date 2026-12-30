@@ -79,7 +79,7 @@ function createRequest(exchange: Exchange, symbol: string, params: StrategyParam
   return {
     body: {
       timeframe: Timeframe._1Hour,
-      times: 1,
+      barCountInThousands: 1,
       commission: 0,
       autoParamsIncludeTradingCosts: false,
       strategy: 'idleStrategy',
@@ -92,7 +92,15 @@ function createRequest(exchange: Exchange, symbol: string, params: StrategyParam
 
 function createAutoSymbolsRequest(): object {
   return {
-    body: { strategy: 'idleStrategy', autoSymbols: true, rank: 1, timeframe: Timeframe._1Hour, times: 1, commission: 0, params: {} },
+    body: {
+      strategy: 'idleStrategy',
+      autoSymbols: true,
+      rank: 1,
+      timeframe: Timeframe._1Hour,
+      barCountInThousands: 1,
+      commission: 0,
+      params: {},
+    },
     headers: {},
   };
 }
@@ -168,6 +176,15 @@ describe('handlers', () => {
     await expect(runBacktest(handlers, Exchange.Binance, 'BTCUSDT', res)).rejects.toThrow('Failed to send headers');
     await runBacktest(handlers, Exchange.Binance, 'BTCUSDT');
     expect(createBacktestPool).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the requested thousands of bars', async () => {
+    const getBars = jest.fn(async (..._args: unknown[]) => createAaplBars());
+    const handlers = loadHandlers({ getBars });
+    const req: any = createRequest(Exchange.Binance, 'BTCUSDT');
+    req.body.barCountInThousands = 3;
+    await startRun(handlers, req, createResponse(), false);
+    expect(getBars).toHaveBeenCalledWith({ exchange: Exchange.Binance, symbol: 'BTCUSDT' }, Timeframe._1Hour, 3000, false);
   });
 
   it('allows futures without Alpaca credentials and explains why stocks are unavailable', async () => {

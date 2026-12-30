@@ -3,11 +3,13 @@ import { AlpacaFeed, Exchange, ExchangeSymbol, StrategyDefinition, StrategySetti
 import { ChartConfig, RunStatus } from '@interfaces';
 import { HttpService } from '../http.service';
 import {
+  BAR_COUNT_IN_THOUSANDS_OPTIONS,
   copyChartConfig,
   getExchangeTimeframes,
   getKnownStrategy,
   getStrategySettings,
   isFiniteNumber,
+  isPositiveInteger,
   isValidParamRange,
   normalizeChartConfig,
 } from './chart-config';
@@ -30,11 +32,12 @@ export class ChartConfigComponent implements OnChanges, OnInit {
   public highlightedSuggestionIndex = -1;
 
   protected readonly isFiniteNumber = isFiniteNumber;
+  protected readonly isPositiveInteger = isPositiveInteger;
   protected readonly RUN_STATUS = RunStatus;
+  protected readonly BAR_COUNT_IN_THOUSANDS_OPTIONS = BAR_COUNT_IN_THOUSANDS_OPTIONS;
   protected readonly isValidParamRange = isValidParamRange;
 
   @ViewChild('symbolsPopover') private symbolsPopover?: ElementRef<HTMLElement>;
-  @ViewChild('paramsPopover') private paramsPopover?: ElementRef<HTMLElement>;
   @ViewChild('runButton') private runButton?: ElementRef<HTMLButtonElement>;
   private runOriginControl?: HTMLInputElement | HTMLSelectElement;
   private symbolsByExchange = new Map<Exchange, string[]>();
@@ -62,12 +65,19 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     const hasSymbols: boolean = this.config.autoSymbols || (this.config.symbols.length > 0 && !this.hasInvalidSymbols);
 
     return (
-      this.httpService.isBackendConnected() &&
+      this.httpService.isBackendConnected() === true &&
       hasSymbols &&
       this.timeframes.includes(this.config.timeframe) &&
+      isPositiveInteger(this.config.barCountInThousands) &&
       this.strategyDefinition !== undefined &&
       !this.hasInvalidParams
     );
+  }
+
+  public get barCountSliderPosition(): number {
+    const { barCountInThousands } = this.config;
+    const smallerOptionCount: number = BAR_COUNT_IN_THOUSANDS_OPTIONS.filter((option: number) => option < barCountInThousands).length;
+    return BAR_COUNT_IN_THOUSANDS_OPTIONS.includes(barCountInThousands) ? smallerOptionCount : smallerOptionCount - 0.5;
   }
 
   public get strategyDefinition(): StrategyDefinition | undefined {
@@ -203,14 +213,14 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     this.config.strategySettings[definition.name] = getStrategySettings(definition);
   }
 
-  public closeParamsOnEnter(event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
-    this.closePopover(this.paramsPopover);
+  public setBarCountFromSlider(sliderPosition: number): void {
+    this.config.barCountInThousands = BAR_COUNT_IN_THOUSANDS_OPTIONS[Math.round(sliderPosition)];
   }
 
-  public setTimes(value: number): void {
-    this.config.times = Math.max(1, Math.trunc(Number(value) || 1));
+  public closePopoverOnEnter(popover: HTMLElement, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.closePopover(popover);
   }
 
   public closeSymbolsOnEnter(event: Event): void {
@@ -276,11 +286,11 @@ export class ChartConfigComponent implements OnChanges, OnInit {
 
   private closeSymbols(): void {
     this.config.symbols.forEach((item: ExchangeSymbol) => this.trimSymbol(item));
-    this.closePopover(this.symbolsPopover);
+    this.closePopover(this.symbolsPopover?.nativeElement);
   }
 
-  private closePopover(popover?: ElementRef<HTMLElement>): void {
-    popover?.nativeElement.hidePopover();
+  private closePopover(popover?: HTMLElement): void {
+    popover?.hidePopover();
     setTimeout(() => this.runButton?.nativeElement.focus());
   }
 }
