@@ -6,7 +6,7 @@ An exchange returns a limited number of bars per request. Following a response t
 
 Neighboring time ranges share no moment, so no bar arrives twice.
 
-The number of requests running at once is limited. Otherwise a long history of many symbols would send hundreds of them at the same moment and hold all their bars in memory together.
+The number of requests running at once is limited. Otherwise a long history of many symbols would leave thousands of requests waiting for the exchange's limit, and all of them would check it again whenever one finishes. This keeps the app so busy that the download gets slower.
 
 The number of bars in a time range is not known for stocks, because of nights, weekends, holidays and minutes without a trade. The app therefore first goes back as far as it would have to if the symbol always traded. If that gives too few bars, it goes back twice as far each time. An estimate from the bars that are already stored would not be better, because a long pause makes a symbol look as if it rarely trades.
 
