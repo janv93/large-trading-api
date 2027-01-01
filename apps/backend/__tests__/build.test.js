@@ -7,6 +7,7 @@ const { join, relative, resolve } = require('node:path');
 const { MessageChannel, Worker } = require('node:worker_threads');
 const { FRAME_HEADER_BYTES, FrameType, decodeBars, encodeBars, getFrameContentLength, getFrameType } = require('@shared');
 const { createBarRow, createBars, getOpenTimes, getRows } = require('./bar-helpers');
+const { getTickPrices } = require('../src/backtesting/tick-simulation/tick-prices');
 
 const projectDir = resolve(__dirname, '..');
 const outputDir = resolve(projectDir, '../../dist/apps/backend-test');
@@ -214,6 +215,44 @@ describe('bundled backend', () => {
     expect(await collectSentBytes(backtestPool)).toEqual(sentBytes);
   });
 
+  it('finds the file with the tick patterns next to the bundled module', () => {
+    const { getTickPatterns } = require(join(outputDir, 'backtesting/tick-simulation/tick-patterns.js'));
+    expect(Object.keys(getTickPatterns('1h'))).toHaveLength(525);
+  });
+
+  it('simulates the ticks of every ticker in the auto params trials and in the final backtest', async () => {
+    const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
+    const { getTickPatterns } = require(join(outputDir, 'backtesting/tick-simulation/tick-patterns.js'));
+    const strategyPath = join(outputDir, 'strategy-that-buys-after-a-fall.js');
+
+    writeFileSync(
+      strategyPath,
+      `exports.default = class {
+        stepSetSignals(bars, state, { maxPrice }) {
+          const price = bars.closePrices.at(bars.index);
+          if (state.isEntered || price > maxPrice) return;
+          bars.addSignal({ signal: 'BUY', size: 1, price });
+          state.isEntered = true;
+        }
+      };`,
+    );
+
+    const firstBars = [
+      { open: 100, high: 100, low: 95, close: 97 },
+      { open: 100, high: 101, low: 95.5, close: 97.5 },
+    ];
+
+    const tickers = firstBars.map((prices) =>
+      createBars([{ ...createBarRow(0, 100), prices }, createBarRow(60_000, 98), createBarRow(120_000, 99)]),
+    );
+    const backtestPool = new BacktestPool(tickers, strategyPath, 0, false, true);
+    const progress = recordProgress(backtestPool);
+    const sentTickers = decodeTickers(await collectSentBytes(backtestPool, { maxPrice: { min: 98, max: 100, step: 2 } }));
+    const entryPrices = sentTickers.map((bars) => bars.getSignals(0).map(({ price }) => price));
+    expect(entryPrices).toEqual(tickers.map((bars) => [getTickPrices(bars, 0, getTickPatterns('1m')).find((price) => price <= 98)]));
+    expect(progress.map(Math.round)).toEqual([0, 17, 33, 50, 67, 83, 99, 100]);
+  });
+
   it('uses one progress bar for both auto params trials and the final backtest with the winning params', async () => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const tickers = [createTicker('A', 10), createTicker('B', 10)];
@@ -236,12 +275,11 @@ describe('bundled backend', () => {
     writeFileSync(
       strategyPath,
       `exports.default = class {
-        async setSignalsForAllBars(bars, { barsPerEntry }) {
-          for (let i = 0; i < bars.lengthAtIndex; i += barsPerEntry) {
-            const price = bars.closePrices.at(i);
-            const signal = bars.closePrices.at(Math.min(i + 1, bars.lengthAtIndex - 1)) >= price ? 'BUY' : 'SELL';
-            bars.signals.set(i, [{ signal, size: 1, price, positionExitTrigger: { tpSl: { takeProfit: 0.001, stopLoss: 0.5 } } }]);
-          }
+        stepSetSignals(bars, state, { barsPerEntry }) {
+          if (bars.index % barsPerEntry !== 0) return;
+          const isPriceRising = Math.sin((bars.index + 1) / 10) >= Math.sin(bars.index / 10);
+          const positionExitTrigger = { tpSl: { takeProfit: 0.001, stopLoss: 0.5 } };
+          bars.addSignal({ signal: isPriceRising ? 'BUY' : 'SELL', size: 1, price: bars.closePrices.at(bars.index), positionExitTrigger });
         }
       };`,
     );
@@ -324,7 +362,7 @@ describe('bundled backend', () => {
   ])('fails when a strategy %s during a backtest', async (name, statement, expectedError) => {
     const BacktestPool = require(join(outputDir, 'backtesting/backtest-pool/backtest-pool.js')).default;
     const strategyPath = join(outputDir, `strategy-that-${name}.js`);
-    writeFileSync(strategyPath, `exports.default = class { async setSignalsForAllBars() { ${statement}; } };`);
+    writeFileSync(strategyPath, `exports.default = class { stepSetSignals() { ${statement}; } };`);
     const backtestPool = new BacktestPool([createTicker('A', 10)], strategyPath, 0, false);
 
     await expect(collectSentBytes(backtestPool)).rejects.toThrow(expectedError);

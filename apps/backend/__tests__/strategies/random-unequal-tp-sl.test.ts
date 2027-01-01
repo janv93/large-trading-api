@@ -4,6 +4,7 @@ import { BacktesterState, StrategyState } from '@interfaces';
 import Backtester from '../../src/backtesting/backtester/backtester';
 import RandomUnequalTpSl from '../../src/strategies/random-unequal-tp-sl';
 import { createBarRow, createBars } from '../bar-helpers';
+import { runStrategyOnAllBars } from '../strategy-helpers';
 
 const createAlternatingBars = (count: number): Bars =>
   createBars(Array.from({ length: count }, (_value, i) => createBarRow(i * 60_000, i % 2 === 0 ? 100 : 102)));
@@ -12,7 +13,7 @@ describe('random unequal tp/sl strategy', () => {
   it('alternates between buy and sell every 20 bars', async () => {
     const bars: Bars = createAlternatingBars(70);
 
-    await new RandomUnequalTpSl().setSignalsForAllBars(bars, { slVolatilityFactor: 3, tpFactorOfSl: 2 }, () => undefined);
+    await runStrategyOnAllBars(new RandomUnequalTpSl(), bars, { slVolatilityFactor: 3, tpFactorOfSl: 2 });
 
     expect(bars.signals.getIndices().map((i) => [i, ...bars.getSignals(i).map((s) => s.signal)])).toEqual([
       [0, Signal.Buy],

@@ -3,7 +3,7 @@ import { calcAverage } from '@utils';
 
 export function stepEma(bars: Bars, period: number): void {
   const emas: NumberColumn = bars.emas.getOrAdd(period);
-  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
+  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live and simulated ticks
   if (!emas.has(bars.index)) calcEma(bars, emas, period, bars.index - 1);
   calcEma(bars, emas, period, bars.index);
 }

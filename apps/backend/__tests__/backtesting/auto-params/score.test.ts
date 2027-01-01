@@ -88,13 +88,13 @@ describe('calcScore', () => {
 
     jest.doMock('../../../src/strategies/example', () => ({
       __esModule: true,
-      default: jest.fn(() => ({ setSignalsForAllBars: async () => undefined })),
+      default: jest.fn(() => ({ stepSetSignals: () => undefined })),
     }));
 
     jest.doMock('../../../src/backtesting/backtester/backtester', () => ({
       __esModule: true,
       default: jest.fn(() => ({
-        calcBacktestPerformanceForAllBars: () => undefined,
+        stepCalcBacktestPerformance: () => undefined,
       })),
     }));
 

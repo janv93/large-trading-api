@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Bars, Signal } from '@shared';
 import { createBarRow, createBars } from '../bar-helpers';
+import { runStrategyOnAllBars } from '../strategy-helpers';
 
 describe('Example strategy', () => {
   const FEAR_AND_GREED_BAR_INDEX = 810;
@@ -31,7 +32,7 @@ describe('Example strategy', () => {
   async function getSignalsOfFearAndGreedBar(): Promise<any[]> {
     const rows = Array.from({ length: FEAR_AND_GREED_BAR_INDEX + 1 }, (_, i) => createBarRow(FIRST_OPEN_TIME + i * MS_PER_HOUR, 100));
     const bars: Bars = createBars(rows);
-    await new exampleClass().setSignalsForAllBars(bars, { size: 10 }, () => undefined);
+    await runStrategyOnAllBars(new exampleClass(), bars, { size: 10 });
     return [...bars.getSignals(FEAR_AND_GREED_BAR_INDEX)];
   }
 

@@ -2,13 +2,17 @@ import { Bars } from '@shared';
 import { calcAverage, calcStandardDeviation } from '@utils';
 
 export function stepBb(bars: Bars, period: number): void {
-  const i: number = bars.index;
-  if (i < period - 1) return;
+  if (!bars.middleBollingerBands.has(bars.index)) calcBb(bars, period, bars.index - 1);
+  calcBb(bars, period, bars.index);
+}
 
-  const closes: number[] = bars.closePrices.slice(i - period + 1, i + 1);
+function calcBb(bars: Bars, period: number, index: number): void {
+  if (index < period - 1) return;
+
+  const closes: number[] = bars.closePrices.slice(index - period + 1, index + 1);
   const middleBand: number = calcAverage(closes);
   const standardDeviation: number = calcStandardDeviation(closes);
-  bars.upperBollingerBands.set(i, middleBand + 2 * standardDeviation);
-  bars.middleBollingerBands.set(i, middleBand);
-  bars.lowerBollingerBands.set(i, middleBand - 2 * standardDeviation);
+  bars.upperBollingerBands.set(index, middleBand + 2 * standardDeviation);
+  bars.middleBollingerBands.set(index, middleBand);
+  bars.lowerBollingerBands.set(index, middleBand - 2 * standardDeviation);
 }

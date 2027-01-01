@@ -15,6 +15,7 @@ export interface ChartConfig {
   strategySettings: Record<string, StrategySettings>;
   autoParams: boolean;
   autoParamsIncludeTradingCosts: boolean;
+  simulateTicks: boolean;
   live: boolean;
   symbols: ExchangeSymbol[];
   autoSymbols: boolean;

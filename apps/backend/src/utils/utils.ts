@@ -187,8 +187,8 @@ export function calcAverage(numbers: number[]): number {
 
 export function calcStandardDeviation(numbers: number[]): number {
   const average: number = calcAverage(numbers);
-  const variance: number = calcAverage(numbers.map((x: number) => (x - average) ** 2));
-  return Math.sqrt(variance);
+  const squaredDeviationSum: number = numbers.reduce((sum: number, x: number) => sum + (x - average) ** 2, 0);
+  return Math.sqrt(squaredDeviationSum / numbers.length);
 }
 
 export function calcAverageAbsoluteRelativeChange(numbers: number[]): number {
@@ -201,6 +201,17 @@ export function calcAverageAbsoluteRelativeChange(numbers: number[]): number {
   }
 
   return totalChange / (numbers.length - 1);
+}
+
+export function getUniqueSignals(signals: readonly BacktestSignal[]): BacktestSignal[] {
+  const identifiers = new Set<string>();
+
+  return signals.filter((signal: BacktestSignal) => {
+    if (signal.uniqueIdentifier === undefined) return true;
+    if (identifiers.has(signal.uniqueIdentifier)) return false;
+    identifiers.add(signal.uniqueIdentifier);
+    return true;
+  });
 }
 
 export function isTriggeredExitSignal(signal: Signal): boolean {

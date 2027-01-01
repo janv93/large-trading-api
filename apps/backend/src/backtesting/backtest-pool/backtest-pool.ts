@@ -6,6 +6,7 @@ import {
   BacktestPoolTask,
   BacktestPoolTaskResult,
   BacktestPoolWorkerMessage,
+  TickPatterns,
 } from '@interfaces';
 import { EventEmitter, once } from 'events';
 import * as os from 'os';
@@ -15,6 +16,7 @@ import { Worker } from 'worker_threads';
 import Base from '../../base';
 import executionContext from '../../execution-context';
 import AutoParams from '../auto-params/auto-params';
+import { getTickPatterns } from '../tick-simulation/tick-patterns';
 import { countBars, writeFrame } from '@utils';
 
 export default class BacktestPool extends Base {
@@ -23,7 +25,7 @@ export default class BacktestPool extends Base {
   private readonly PEAK_WORKER_MEMORY_MB = 150; // measured with the most memory-hungry strategy on 100k bars
   private readonly WORKER_MEMORY_HEADROOM = 1.5;
   private readonly encodedTickers: Uint8Array[];
-  /** every combo walks all bars twice, once for the signals and once for the backtest */
+  private readonly tickPatterns?: TickPatterns;
   private readonly stepsPerBacktest: number;
 
   constructor(
@@ -31,9 +33,11 @@ export default class BacktestPool extends Base {
     private readonly strategyModulePath: string,
     private readonly commission: number,
     private readonly autoParamsIncludeTradingCosts: boolean,
+    simulateTicks: boolean,
   ) {
     super();
-    this.stepsPerBacktest = 2 * countBars(tickers);
+    this.stepsPerBacktest = countBars(tickers);
+    if (simulateTicks) this.tickPatterns = getTickPatterns(tickers[0].timeframe);
     this.encodedTickers = tickers.map((bars: Bars) => this.createSharedCopy(encodeBars(bars)));
   }
 
@@ -148,6 +152,7 @@ export default class BacktestPool extends Base {
         strategyModulePath: this.strategyModulePath,
         commission: this.commission,
         autoParamsIncludeTradingCosts: this.autoParamsIncludeTradingCosts,
+        tickPatterns: this.tickPatterns,
       },
     });
 

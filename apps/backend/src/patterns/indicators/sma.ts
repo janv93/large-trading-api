@@ -3,8 +3,12 @@ import { calcAverage } from '@utils';
 
 export function stepSma(bars: Bars, period: number): void {
   const smas: NumberColumn = bars.smas.getOrAdd(period);
-  const i: number = bars.index;
-  if (i < period - 1) return;
+  if (!smas.has(bars.index)) calcSma(bars, smas, period, bars.index - 1);
+  calcSma(bars, smas, period, bars.index);
+}
 
-  smas.set(i, calcAverage(bars.closePrices.slice(i - period + 1, i + 1)));
+function calcSma(bars: Bars, smas: NumberColumn, period: number, index: number): void {
+  if (index < period - 1) return;
+
+  smas.set(index, calcAverage(bars.closePrices.slice(index - period + 1, index + 1)));
 }

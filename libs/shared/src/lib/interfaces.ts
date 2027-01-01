@@ -122,7 +122,7 @@ export interface BarsHeaderNumberColumn {
 }
 
 export interface BacktestSignal {
-  readonly uniqueIdentifier?: string; // only needed for live mode, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
+  readonly uniqueIdentifier?: string; // only needed for live mode and simulated ticks, in case multiple ticks within the same bar trigger the same signal, this is used to deduplicate them
   readonly signal: Signal;
   readonly price: number;
   readonly size?: number; // not required if exit

@@ -6,7 +6,7 @@ export function stepMacd(bars: Bars, fast: number, slow: number, signal: number)
   stepEma(bars, fast);
   stepEma(bars, slow);
 
-  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
+  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live and simulated ticks
   if (!bars.macdLines.has(bars.index)) calcMacd(bars, fast, slow, signal, bars.index - 1);
   calcMacd(bars, fast, slow, signal, bars.index);
 }

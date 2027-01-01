@@ -2,6 +2,7 @@ import { StrategyParams } from '@shared';
 import { EventEmitter } from 'events';
 import { Worker } from 'worker_threads';
 import { AutoParamsTickerMetrics } from './auto-params.interfaces';
+import { TickPatterns } from './tick-simulation.interfaces';
 
 export enum BacktestPoolResultType {
   Metrics = 'METRICS',
@@ -13,6 +14,7 @@ export interface BacktestPoolWorkerData {
   strategyModulePath: string;
   commission: number;
   autoParamsIncludeTradingCosts: boolean;
+  tickPatterns?: TickPatterns;
 }
 
 export interface BacktestPoolBatch {

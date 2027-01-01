@@ -77,7 +77,8 @@ export default class Handlers extends Base {
       req.headers['accept-encoding'] = 'identity'; // disable gzip for this streaming response
       res.flushHeaders();
 
-      const { strategy, autoSymbols, symbols, commission, params, autoParamsRanges, autoParamsIncludeTradingCosts } = req.body;
+      const { strategy, autoSymbols, symbols, commission, params, autoParamsRanges, autoParamsIncludeTradingCosts, simulateTicks } =
+        req.body;
       const strategyModulePath: string = this.strategyRegistry.getModulePath(strategy);
       const usesAlpaca: boolean = autoSymbols || symbols.some((item: ExchangeSymbol) => item.exchange === Exchange.Alpaca);
       if (usesAlpaca) this.requireAlpacaCredentials();
@@ -89,7 +90,7 @@ export default class Handlers extends Base {
         const live = new Live(this.activeRun);
         await live.run(tickers, strategyModulePath, params, commission, res);
       } else {
-        const backtestPool = new BacktestPool(tickers, strategyModulePath, commission, autoParamsIncludeTradingCosts);
+        const backtestPool = new BacktestPool(tickers, strategyModulePath, commission, autoParamsIncludeTradingCosts, simulateTicks);
         tickers.length = 0;
         await backtestPool.runBacktests(params, res, autoParamsRanges);
         this.log(`Run finished in ${formatDuration(clock.now() - startTime)}`);

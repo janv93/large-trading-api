@@ -82,6 +82,7 @@ function createRequest(exchange: Exchange, symbol: string, params: StrategyParam
       barCountInThousands: 1,
       commission: 0,
       autoParamsIncludeTradingCosts: false,
+      simulateTicks: false,
       strategy: 'idleStrategy',
       params,
       symbols: [exchange === Exchange.Alpaca ? { exchange, symbol, feed: AlpacaFeed.Sip } : { exchange, symbol }],
@@ -401,7 +402,7 @@ describe('handlers', () => {
 
     const res = createResponse(write);
     await runBacktest(handlers, Exchange.Alpaca, 'AAPL', res, { size: 7 });
-    expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0, false);
+    expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0, false, false);
     expect(createBacktestPool.mock.results[0].value).toMatchObject({ tickersAtStart: [createAaplBars()] });
     expect(runBacktests).toHaveBeenCalledWith({ size: 7 }, res, undefined);
     expect(write).toHaveBeenCalledWith(ENCODED_BARS);
@@ -421,9 +422,18 @@ describe('handlers', () => {
       const res = createResponse();
       await startRun(handlers, req, res, false);
       expect(runBacktests).toHaveBeenCalledWith(undefined, res, req.body.autoParamsRanges);
-      expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0, includeTradingCosts);
+      expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0, includeTradingCosts, false);
     },
   );
+
+  it.each([true, false])('tells the backtest pool whether to simulate ticks: %s', async (simulateTicks) => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const handlers = loadHandlers({ getBars: async (): Promise<Bars> => createAaplBars() });
+    const req: any = createRequest(Exchange.Alpaca, 'AAPL');
+    req.body.simulateTicks = simulateTicks;
+    await startRun(handlers, req, createResponse(), false);
+    expect(createBacktestPool).toHaveBeenCalledWith(expect.any(Array), strategyModulePath, 0, false, simulateTicks);
+  });
 
   it('lets go of the bars once the backtest pool has its own copy, so they do not take up memory during the run', async () => {
     const barHistory = { getBars: async (): Promise<Bars> => createAaplBars() };

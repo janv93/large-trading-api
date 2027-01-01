@@ -78,6 +78,7 @@ export class HttpService {
       strategy,
       ...(autoParams ? { autoParamsRanges } : { params }),
       autoParamsIncludeTradingCosts: config.autoParamsIncludeTradingCosts,
+      simulateTicks: config.simulateTicks,
     };
   }
 

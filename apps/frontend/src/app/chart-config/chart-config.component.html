@@ -219,6 +219,13 @@
       <input type="number" min="0" step="0.0001" [(ngModel)]="config.commission" />
     </label>
 
+    @if (!config.live) {
+      <label class="checkbox-label">
+        <input type="checkbox" [(ngModel)]="config.simulateTicks" />
+        <span>simulate ticks</span>
+      </label>
+    }
+
     @if (!config.autoParams) {
       <label class="checkbox-label">
         <input type="checkbox" [(ngModel)]="config.live" />

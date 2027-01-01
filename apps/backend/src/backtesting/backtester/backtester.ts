@@ -15,16 +15,6 @@ import Base from '../../base';
 import { calcTrueRange } from '../../patterns/indicators/atr';
 
 export default class Backtester extends Base {
-  public calcBacktestPerformanceForAllBars(bars: Bars, commission: number, onStepDone: () => void): void {
-    const state: BacktesterState = {};
-    bars.restart();
-
-    while (bars.next()) {
-      this.stepCalcBacktestPerformance(bars, state, commission);
-      onStepDone();
-    }
-  }
-
   /**
    * @param bars the bars, standing at the bar to calculate
    * @param state the active positions, the running profits and the index of the current bar; pass the same object for every bar of a ticker

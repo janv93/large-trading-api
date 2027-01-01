@@ -4,6 +4,7 @@ import { BacktesterState, StrategyState } from '@interfaces';
 import Backtester from '../../src/backtesting/backtester/backtester';
 import RandomTrailingSl from '../../src/strategies/random-trailing-sl';
 import { createBarRow, createBars, createPrices } from '../bar-helpers';
+import { runStrategyOnAllBars } from '../strategy-helpers';
 
 const PARAMS = { percentOfProfit: 0.5 };
 
@@ -14,7 +15,7 @@ describe('random trailing sl strategy', () => {
   it('alternates between buy and sell every 20 bars', async () => {
     const bars: Bars = createAlternatingBars(70);
 
-    await new RandomTrailingSl().setSignalsForAllBars(bars, PARAMS, () => undefined);
+    await runStrategyOnAllBars(new RandomTrailingSl(), bars, PARAMS);
 
     expect(bars.signals.getIndices().map((i) => [i, ...bars.getSignals(i).map((s) => s.signal)])).toEqual([
       [0, Signal.Buy],

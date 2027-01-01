@@ -44,6 +44,21 @@ Backtest any custom trading strategy on cryptos, stocks, ETFs. The code provides
 
 Add or use existing strategies in `apps/backend/src/strategies`. See `example.ts` for reference. The strategy will then automatically be initialized without any further todos.
 
+## Features
+
+### Live mode
+
+With **live** enabled, a strategy first runs on past bars and then continues on current prices, about one per second. It uses the same code as a backtest and never places real orders.
+
+A signal can repeat within the same bar, just like with simulated ticks. To avoid this:
+
+- Set `state.barDone = true` to stop until the next bar, see [`rsi.ts`](apps/backend/src/strategies/rsi.ts).
+- Give a signal a `uniqueIdentifier` to count it only once per bar, see [`bb.ts`](apps/backend/src/strategies/bb.ts).
+
+### Simulated ticks
+
+A bar only tells its open, high, low and close, not how the price moved in between. With **simulate ticks** enabled, a backtest runs through every bar tick by tick, like live mode. The ticks follow the price inside real bars from the past that looked alike. See [examples for all types of bars](.github/images/ticks).
+
 ## Notes
 
 - This repo has merged into a monorepo with the frontend

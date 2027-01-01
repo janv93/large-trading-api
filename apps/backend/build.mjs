@@ -1,6 +1,6 @@
 import { parseSync } from '@swc/core';
 import { build } from 'esbuild';
-import { readFileSync, readdirSync } from 'node:fs';
+import { cpSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,8 +26,14 @@ for (const file of sourceFiles) {
   }
 }
 
-// Keep singletons shared. Controllers and the strategy registry find the files they load relative to their own path, so each keeps its path.
-const sharedEntries = [...singletonEntries, 'src/backtesting/live/live.ts', 'src/backtesting/backtest-pool/backtest-pool.ts', 'src/routes/strategy-registry.ts'];
+// Keep singletons shared. Controllers, the strategy registry and the tick patterns find the files they load relative to their own path, so each keeps its path.
+const sharedEntries = [
+  ...singletonEntries,
+  'src/backtesting/live/live.ts',
+  'src/backtesting/backtest-pool/backtest-pool.ts',
+  'src/backtesting/tick-simulation/tick-patterns.ts',
+  'src/routes/strategy-registry.ts',
+];
 // Worker threads launch files directly, so each needs its own bundle.
 const WORKER_ENTRIES = ['src/backtesting/live/worker.ts', 'src/backtesting/backtest-pool/worker.ts'];
 const sharedModules = new Set(sharedEntries.map((entry) => resolve(projectDir, entry)));
@@ -81,3 +87,6 @@ await Promise.all(
     }),
   ),
 );
+
+const TICK_PATTERN_FILE = 'backtesting/tick-simulation/tick-patterns.json.gz';
+cpSync(join(projectDir, 'src', TICK_PATTERN_FILE), resolve(projectDir, outputDir, TICK_PATTERN_FILE));

@@ -3,7 +3,7 @@ import { RsiAverages } from '@interfaces';
 import { calcWilderAverage } from './wilder-average';
 
 export function stepRsi(bars: Bars, period: number): void {
-  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live
+  // for the first tick of the current bar, recalculates the indicator for previous bar close, because that tick may have never run. only applies for live and simulated ticks
   if (!bars.rsis.has(bars.index)) calcRsi(bars, period, bars.index - 1);
   calcRsi(bars, period, bars.index);
 }

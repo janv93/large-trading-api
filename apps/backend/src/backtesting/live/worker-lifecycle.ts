@@ -1,29 +1,28 @@
-import { BacktestSignal, BarPrices, Bars, StrategyParams, encodeBars } from '@shared';
-import { BacktesterState, LiveFundingTimeRange, LivePriceTick, StrategyState } from '@interfaces';
+import { BarPrices, Bars, StrategyParams, encodeBars } from '@shared';
+import { LiveFundingTimeRange, LivePriceTick } from '@interfaces';
 import { calcBarCloseTime, calcNextBarOpenTime, clock } from '@utils';
+import BacktestStepper from '../backtest-stepper';
 
 export default class LiveWorkerLifecycle {
   private readonly changedIndices = new Set<number>();
-  private readonly strategyState: StrategyState = {};
+  private readonly backtestStepper: BacktestStepper;
   private observedPrices?: BarPrices;
-  private readonly backtesterState: BacktesterState = {};
 
   public constructor(
     private readonly bars: Bars,
-    private readonly strategyInstance: any,
-    private readonly backtesterInstance: any,
-    private readonly strategyParams: StrategyParams,
-    private readonly commission: number,
+    strategyInstance: any,
+    backtesterInstance: any,
+    strategyParams: StrategyParams,
+    commission: number,
   ) {
+    this.backtestStepper = new BacktestStepper(bars, strategyInstance, backtesterInstance, strategyParams, commission);
     this.bars.addChangeCallback((index) => this.changedIndices.add(index));
   }
 
   public async addCompletedBars(completedBars: Bars): Promise<void> {
     for (let i = 0; i < completedBars.lengthAtIndex; i++) {
       this.bars.addFrom(completedBars, i);
-      await this.runStrategy();
-      this.strategyState.barDone = false;
-      this.runBacktester();
+      await this.backtestStepper.stepCompletedBar();
     }
   }
 
@@ -44,7 +43,6 @@ export default class LiveWorkerLifecycle {
 
   public finalizeBar(fundingRate: number): void {
     this.bars.fundingRates.set(this.bars.index, fundingRate);
-    this.strategyState.barDone = false;
     this.observedPrices = undefined;
   }
 
@@ -55,17 +53,13 @@ export default class LiveWorkerLifecycle {
     if (!this.observedPrices) {
       const openTime: number = calcNextBarOpenTime(this.getLastOpenTime(), this.bars.timeframe, this.bars.exchange, time);
       this.bars.add(openTime, prices, 0);
+      this.backtestStepper.startTicksOfBar();
       this.observedPrices = prices;
     } else {
       this.bars.setPrices(this.bars.index, prices);
     }
 
-    if (!this.strategyState.barDone) {
-      await this.runStrategy();
-      this.bars.signals.set(this.bars.index, this.deduplicateSignals(this.bars.getSignals(this.bars.index)));
-    }
-
-    this.runBacktester();
+    await this.backtestStepper.stepTick();
     this.updateObservedPrices(price);
     this.bars.setPrices(this.bars.index, this.observedPrices);
   }
@@ -98,24 +92,5 @@ export default class LiveWorkerLifecycle {
     this.observedPrices!.high = Math.max(this.observedPrices!.high, price);
     this.observedPrices!.low = Math.min(this.observedPrices!.low, price);
     this.observedPrices!.close = price;
-  }
-
-  private async runStrategy(): Promise<void> {
-    await this.strategyInstance.stepSetSignals(this.bars, this.strategyState, this.strategyParams);
-  }
-
-  private runBacktester(): void {
-    this.backtesterInstance.stepCalcBacktestPerformance(this.bars, this.backtesterState, this.commission);
-  }
-
-  private deduplicateSignals(signals: readonly BacktestSignal[]): BacktestSignal[] {
-    const identifiers = new Set<string>();
-
-    return signals.filter((signal: BacktestSignal) => {
-      if (signal.uniqueIdentifier === undefined) return true;
-      if (identifiers.has(signal.uniqueIdentifier)) return false;
-      identifiers.add(signal.uniqueIdentifier);
-      return true;
-    });
   }
 }
