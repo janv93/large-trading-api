@@ -159,7 +159,7 @@ class SignalMarkersPaneView implements IPrimitivePaneView {
 }
 
 export class SignalMarkersPrimitive extends SeriesPrimitive {
-  private paneView = new SignalMarkersPaneView();
+  protected paneView = new SignalMarkersPaneView();
   private markers: ChartSignalMarker[] = [];
   private highlightedMarkerIds = new Set<string>();
 
@@ -179,13 +179,18 @@ export class SignalMarkersPrimitive extends SeriesPrimitive {
     }
   }
 
-  public updateAllViews(): void {
+  public getMarkerAt(x: number, y: number): ChartSignalMarker | undefined {
+    return this.paneView.getMarkerAt(x, y);
+  }
+
+  protected updatePaneView(): void {
     if (!this.chart || !this.series) return;
     const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
+    const getY: (price: number) => number | null = this.getPriceCoordinateConverter();
     const renderedMarkers: ChartRenderedSignalMarker[] = [];
 
     for (const marker of getVisibleItems(this.markers, this.viewport.getVisibleBarRange())) {
-      const barEdgeY = this.series.priceToCoordinate(marker.barEdgePrice);
+      const barEdgeY = getY(marker.barEdgePrice);
 
       if (barEdgeY !== null) {
         renderedMarkers.push({ x: getX(marker.barIndex), barEdgeY, marker, isHighlighted: this.highlightedMarkerIds.has(marker.id) });
@@ -193,13 +198,5 @@ export class SignalMarkersPrimitive extends SeriesPrimitive {
     }
 
     this.paneView.update(renderedMarkers, this.chart.options().layout.fontFamily);
-  }
-
-  public paneViews(): readonly IPrimitivePaneView[] {
-    return [this.paneView];
-  }
-
-  public getMarkerAt(x: number, y: number): ChartSignalMarker | undefined {
-    return this.paneView.getMarkerAt(x, y);
   }
 }

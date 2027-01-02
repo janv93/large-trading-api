@@ -108,7 +108,7 @@ class SignalPriceLinesPaneView implements IPrimitivePaneView {
 }
 
 export class SignalPriceLinesPrimitive extends SeriesPrimitive {
-  private paneView = new SignalPriceLinesPaneView();
+  protected paneView = new SignalPriceLinesPaneView();
   private lines: ChartSignalPriceLine[] = [];
   private hoveredSignalMarkerId: string | undefined;
 
@@ -128,21 +128,18 @@ export class SignalPriceLinesPrimitive extends SeriesPrimitive {
     }
   }
 
-  public updateAllViews(): void {
+  protected updatePaneView(): void {
     if (!this.chart || !this.series) return;
     const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
+    const getY: (price: number) => number | null = this.getPriceCoordinateConverter();
     const renderedLines: ChartRenderedSignalPriceLine[] = [];
 
     for (const line of getVisibleItems(this.lines, this.viewport.getVisibleBarRange())) {
-      const y = this.series.priceToCoordinate(line.price);
+      const y = getY(line.price);
       if (y !== null) renderedLines.push({ x: getX(line.barIndex), y, colors: line.colors, isHighlighted: this.isHoveredLine(line) });
     }
 
     this.paneView.update(renderedLines, this.chart.timeScale().options().barSpacing);
-  }
-
-  public paneViews(): readonly IPrimitivePaneView[] {
-    return [this.paneView];
   }
 
   private isHoveredLine(line: ChartSignalPriceLine): boolean {

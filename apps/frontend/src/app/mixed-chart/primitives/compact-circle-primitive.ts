@@ -59,7 +59,7 @@ class CompactCirclePaneView implements IPrimitivePaneView {
 }
 
 export class CompactCirclePrimitive extends SeriesPrimitive {
-  private paneView = new CompactCirclePaneView();
+  protected paneView = new CompactCirclePaneView();
   private markers: ChartCompactCircleMarker[] = [];
 
   constructor(private readonly viewport: ViewportService) {
@@ -71,20 +71,17 @@ export class CompactCirclePrimitive extends SeriesPrimitive {
     this.requestUpdate?.();
   }
 
-  public updateAllViews(): void {
+  protected updatePaneView(): void {
     if (!this.chart || !this.series) return;
     const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
+    const getY: (price: number) => number | null = this.getPriceCoordinateConverter();
     const circles: ChartRenderedCompactCircle[] = [];
 
     for (const marker of getVisibleItems(this.markers, this.viewport.getVisibleBarRange())) {
-      const y = this.series.priceToCoordinate(marker.price);
+      const y = getY(marker.price);
       if (y !== null) circles.push({ x: getX(marker.barIndex), y, isBelowBar: marker.isBelowBar, color: marker.color });
     }
 
     this.paneView.update(circles);
-  }
-
-  public paneViews(): readonly IPrimitivePaneView[] {
-    return [this.paneView];
   }
 }

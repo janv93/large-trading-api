@@ -61,8 +61,9 @@ class TrendLinesPaneView implements IPrimitivePaneView {
 }
 
 export class TrendLinesPrimitive extends SeriesPrimitive {
-  private paneView = new TrendLinesPaneView();
+  protected paneView = new TrendLinesPaneView();
   private segments: ChartTrendLineSegment[] = [];
+  private renderedLines: ChartRenderedLine[] = [];
   private hoverX: number | null = null;
   private hoverY: number | null = null;
 
@@ -79,14 +80,20 @@ export class TrendLinesPrimitive extends SeriesPrimitive {
     if (this.hoverX === x && this.hoverY === y) return;
     this.hoverX = x;
     this.hoverY = y;
-    this.requestUpdate?.();
+
+    const hasHighlightChanged: boolean = this.renderedLines.some(
+      (line: ChartRenderedLine) => line.isHighlighted !== this.isHovered(line.x1, line.y1, line.x2, line.y2),
+    );
+
+    if (hasHighlightChanged) this.requestUpdate?.();
   }
 
-  public updateAllViews(): void {
+  protected updatePaneView(): void {
     if (!this.chart || !this.series) return;
     const getX: (barIndex: number) => number = this.viewport.getCoordinateConverter();
+    const getY: (price: number) => number | null = this.getPriceCoordinateConverter();
     const visibleRange: IRange<number> | undefined = this.viewport.getVisibleBarRange();
-    const lines: ChartRenderedLine[] = [];
+    this.renderedLines = [];
 
     for (const segment of this.segments) {
       if (visibleRange) {
@@ -98,20 +105,16 @@ export class TrendLinesPrimitive extends SeriesPrimitive {
       }
 
       const x1: number = getX(segment.startIndex);
-      const y1 = this.series.priceToCoordinate(segment.startValue);
+      const y1 = getY(segment.startValue);
       const x2: number = getX(segment.endIndex);
-      const y2 = this.series.priceToCoordinate(segment.endValue);
+      const y2 = getY(segment.endValue);
 
       if (y1 !== null && y2 !== null) {
-        lines.push({ x1, y1, x2, y2, isHighlighted: this.isHovered(x1, y1, x2, y2) });
+        this.renderedLines.push({ x1, y1, x2, y2, isHighlighted: this.isHovered(x1, y1, x2, y2) });
       }
     }
 
-    this.paneView.update(lines);
-  }
-
-  public paneViews(): readonly IPrimitivePaneView[] {
-    return [this.paneView];
+    this.paneView.update(this.renderedLines);
   }
 
   private isHovered(x1: number, y1: number, x2: number, y2: number): boolean {

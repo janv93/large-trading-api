@@ -12,10 +12,12 @@ export abstract class SeriesPrimitive implements ISeriesPrimitive<Time> {
   protected chart: IChartApiBase<Time> | null = null;
   protected series: ISeriesApi<SeriesType, Time> | null = null;
   protected requestUpdate: (() => void) | null = null;
+  protected abstract paneView: IPrimitivePaneView;
+  private isPaneViewOutdated: boolean = false;
 
   /**
    * Lifecycle hook called automatically by lightweight-charts when attachPrimitive() is invoked.
-   * Provides references needed by updateAllViews() to convert data to coordinates and request redraws.
+   * Provides references needed by updatePaneView() to convert data to coordinates and request redraws.
    */
   public attached(param: SeriesAttachedParameter<Time, SeriesType>): void {
     this.chart = param.chart;
@@ -33,7 +35,24 @@ export abstract class SeriesPrimitive implements ISeriesPrimitive<Time> {
     this.requestUpdate = null;
   }
 
-  public abstract updateAllViews(): void;
+  public updateAllViews(): void {
+    this.isPaneViewOutdated = true;
+  }
 
-  public abstract paneViews(): readonly IPrimitivePaneView[];
+  public paneViews(): readonly IPrimitivePaneView[] {
+    if (this.isPaneViewOutdated) {
+      this.isPaneViewOutdated = false;
+      this.updatePaneView();
+    }
+
+    return [this.paneView];
+  }
+
+  protected abstract updatePaneView(): void;
+
+  protected getPriceCoordinateConverter(): (price: number) => number | null {
+    const zeroPriceY: number | null = this.series!.priceToCoordinate(0);
+    const onePriceY: number | null = this.series!.priceToCoordinate(1);
+    return (price: number) => (zeroPriceY === null || onePriceY === null ? null : zeroPriceY + price * (onePriceY - zeroPriceY));
+  }
 }
