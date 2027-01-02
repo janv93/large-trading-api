@@ -17,10 +17,7 @@ class Logger {
     magenta: '\x1b[35m',
     cyan: '\x1b[36m',
     white: '\x1b[37m',
-    pink: '\x1b[38;5;218m',
     purple: '\x1b[38;5;141m',
-    lightBlue: '\x1b[38;5;39m',
-    teal: '\x1b[38;5;36m',
     reset: '\x1b[0m',
   };
 
@@ -94,22 +91,17 @@ class Logger {
       case 'DatabaseMigrations':
         color = this.COLORS.green;
         break;
-      case 'Alpaca':
-        color = this.COLORS.purple;
-        break;
       case 'BacktestPool':
       case 'AutoParams':
       case 'Live':
         color = this.COLORS.cyan;
         break;
+      case 'Alpaca':
       case 'Binance':
-        color = this.COLORS.lightBlue;
-        break;
       case 'Kucoin':
-        color = this.COLORS.teal;
-        break;
+      case 'ArchiveClient':
       case 'Coinmarketcap':
-        color = this.COLORS.pink;
+        color = this.COLORS.purple;
         break;
       default:
         color = this.COLORS.white;
