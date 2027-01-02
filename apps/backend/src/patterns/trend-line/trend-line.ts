@@ -11,61 +11,74 @@ export default class TrendLineController extends TrendLineBase {
     againstTrend: boolean,
     rightBuffer: boolean,
   ): void {
-    state.minSlopesBelow ??= [];
-    state.maxSlopesAbove ??= [];
     state.confirmedTrendLines ??= [];
     state.pendingTrendLines ??= [];
 
     const i: number = bars.index;
-    state.minSlopesBelow[i] ??= Infinity;
-    state.maxSlopesAbove[i] ??= -Infinity;
+
+    if (state.currentBarIndex !== i) {
+      state.currentBarIndex = i;
+      state.currentBarLowestPrice = Infinity;
+      state.currentBarHighestPrice = -Infinity;
+    }
 
     this.updatePendingTrendLines(bars, state, i);
     this.removeCrossedCurrentBarTrendLines(bars, state);
 
-    const lowPrices: Readonly<Float64Array> = this.getPrices(bars, TrendLinePosition.Below);
-    const highPrices: Readonly<Float64Array> = this.getPrices(bars, TrendLinePosition.Above);
-
-    for (let startIndex = Math.max(0, i - maxLength); startIndex < i; startIndex++) {
-      const isLongEnough: boolean = i - startIndex >= minLength;
-      const slopeBelow: number = this.calcSlope(lowPrices, startIndex, i);
-      const slopeAbove: number = this.calcSlope(highPrices, startIndex, i);
-
-      if (this.isSlopeAtLeastAsExtreme(slopeBelow, state.minSlopesBelow[startIndex], TrendLinePosition.Below)) {
-        state.minSlopesBelow[startIndex] = slopeBelow;
-        if (isLongEnough) this.addTrendLineIfAccepted(bars, state, startIndex, TrendLinePosition.Below, againstTrend, rightBuffer);
-      }
-
-      if (this.isSlopeAtLeastAsExtreme(slopeAbove, state.maxSlopesAbove[startIndex], TrendLinePosition.Above)) {
-        state.maxSlopesAbove[startIndex] = slopeAbove;
-        if (isLongEnough) this.addTrendLineIfAccepted(bars, state, startIndex, TrendLinePosition.Above, againstTrend, rightBuffer);
+    for (const position of this.getPositionsWithNewExtremePrice(bars, state)) {
+      for (const startIndex of this.getUninterruptedStartIndices(bars, position, minLength, maxLength)) {
+        const trendLine: TrendLine = this.createTrendLine(bars, startIndex, i, position);
+        if (this.isTrendLineAccepted(bars, trendLine, againstTrend)) this.addTrendLine(bars, state, trendLine, rightBuffer);
       }
     }
+
+    this.updateCurrentBarExtremePrices(bars, state);
   }
 
   // a later live tick can cross a line that an earlier tick of the same bar created
   private removeCrossedCurrentBarTrendLines(bars: Bars, state: TrendLineStepState): void {
-    const i: number = bars.index;
-    const isCrossed = (trendLine: TrendLine): boolean => trendLine.endIndex === i && this.isPriceCrossingTrendLine(bars, trendLine, i);
-    state.pendingTrendLines = state.pendingTrendLines!.filter((trendLine) => !isCrossed(trendLine));
+    state.pendingTrendLines = state.pendingTrendLines!.filter((trendLine) => !this.isCrossedCurrentBarTrendLine(bars, trendLine));
 
     state.confirmedTrendLines = state.confirmedTrendLines!.filter((trendLine) => {
-      if (!isCrossed(trendLine)) return true;
+      if (!this.isCrossedCurrentBarTrendLine(bars, trendLine)) return true;
       this.removeTrendLine(bars, trendLine);
       return false;
     });
   }
 
-  private addTrendLineIfAccepted(
-    bars: Bars,
-    state: TrendLineStepState,
-    startIndex: number,
-    position: TrendLinePosition,
-    againstTrend: boolean,
-    rightBuffer: boolean,
-  ): void {
-    const trendLine: TrendLine = this.createTrendLine(bars, startIndex, bars.index, position);
-    if (this.isTrendLineAccepted(bars, trendLine, againstTrend)) this.addTrendLine(bars, state, trendLine, rightBuffer);
+  private isCrossedCurrentBarTrendLine(bars: Bars, trendLine: TrendLine): boolean {
+    return trendLine.endIndex === bars.index && this.isPriceCrossingTrendLine(bars, trendLine, bars.index);
+  }
+
+  private getPositionsWithNewExtremePrice(bars: Bars, state: TrendLineStepState): TrendLinePosition[] {
+    const positions: TrendLinePosition[] = [];
+    if (bars.lowPrices.at(bars.index) < state.currentBarLowestPrice!) positions.push(TrendLinePosition.Below);
+    if (bars.highPrices.at(bars.index) > state.currentBarHighestPrice!) positions.push(TrendLinePosition.Above);
+    return positions;
+  }
+
+  private updateCurrentBarExtremePrices(bars: Bars, state: TrendLineStepState): void {
+    state.currentBarLowestPrice = Math.min(state.currentBarLowestPrice!, bars.lowPrices.at(bars.index));
+    state.currentBarHighestPrice = Math.max(state.currentBarHighestPrice!, bars.highPrices.at(bars.index));
+  }
+
+  private getUninterruptedStartIndices(bars: Bars, position: TrendLinePosition, minLength: number, maxLength: number): number[] {
+    const i: number = bars.index;
+    const prices: Readonly<Float64Array> = this.getPrices(bars, position);
+    const isBelow: boolean = position === TrendLinePosition.Below;
+    const oppositePosition: TrendLinePosition = isBelow ? TrendLinePosition.Above : TrendLinePosition.Below;
+    const startIndices: number[] = [];
+    let extremeSlope: number = isBelow ? -Infinity : Infinity;
+
+    for (let startIndex = i - 1; startIndex >= Math.max(0, i - maxLength); startIndex--) {
+      const slope: number = this.calcSlope(prices, startIndex, i);
+      if (!this.isSlopeAtLeastAsExtreme(slope, extremeSlope, oppositePosition)) continue;
+
+      extremeSlope = slope;
+      if (i - startIndex >= minLength) startIndices.push(startIndex);
+    }
+
+    return startIndices;
   }
 
   private addTrendLine(bars: Bars, state: TrendLineStepState, trendLine: TrendLine, rightBuffer: boolean): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { BarPrices, Bars, TrendLine, TrendLinePosition } from '@shared';
+import { BarPrices, Bars, LinearFunction, TrendLine, TrendLinePosition } from '@shared';
 import { TrendLineStepState } from '@interfaces';
 import TrendLineController from '../../../src/patterns/trend-line/trend-line';
 import { createBars, createPrices } from '../../bar-helpers';
@@ -42,6 +42,78 @@ it('accepts a line through a bar that lies exactly on it despite floating-point 
   );
 
   expect(line).toBeDefined();
+});
+
+it.each([
+  { position: TrendLinePosition.Below, direction: 1 },
+  { position: TrendLinePosition.Above, direction: -1 },
+])('rejects lines $position price that a bar crosses by a tiny amount', ({ position, direction }) => {
+  const controller = new TrendLineController();
+  const state: TrendLineStepState = {};
+  const bars: Bars = createBars();
+  const offsets: number[] = Array(241).fill(5);
+  offsets.splice(40, 3, -2.01, -2, -1.99);
+  offsets[240] = 0;
+
+  for (const offset of offsets) {
+    bars.add(bars.lengthAtIndex * 60_000, createPrices(75_000 + direction * offset), 100);
+    controller.stepTrendLines(bars, state, 40, 200, false, false);
+  }
+
+  const lastBarLines: TrendLine[] = state.confirmedTrendLines!.filter((line) => line.endIndex === 240 && line.position === position);
+  expect(lastBarLines.map((line) => line.startIndex)).toEqual([42]);
+});
+
+it.each([false, true])('finds exactly the lines that no bar crosses, with ticks: %s', (hasTicks) => {
+  const MIN_LENGTH = 5;
+  const MAX_LENGTH = 20;
+  const controller = new TrendLineController();
+  const state: TrendLineStepState = {};
+  const bars: Bars = createBars();
+
+  for (let i = 0; i < 200; i++) {
+    const close: number = 100 + 10 * Math.sin(i / 9) + 4 * Math.sin(i * 1.7);
+    const open: number = close + 2 * Math.sin(i * 2.3);
+    const high: number = Math.max(open, close) + 1 + Math.sin(i * 3.1);
+    const low: number = Math.min(open, close) - 1 - Math.sin(i * 4.3);
+    const barPrices: BarPrices = { open, high, low, close };
+    const steps: BarPrices[] = hasTicks ? [open, (open + high) / 2, high, close, low, close].map(createPrices) : [barPrices];
+    bars.add(i * 60_000, steps[0], 100);
+
+    for (const prices of steps) {
+      bars.setPrices(i, prices);
+      controller.stepTrendLines(bars, state, MIN_LENGTH, MAX_LENGTH, false, false);
+    }
+
+    bars.setPrices(i, barPrices);
+  }
+
+  const isCrossed = (startIndex: number, endIndex: number, position: TrendLinePosition): boolean => {
+    const isBelow: boolean = position === TrendLinePosition.Below;
+    const prices: number[] = (isBelow ? bars.lowPrices : bars.highPrices).slice(0, endIndex + 1);
+    const line = new LinearFunction(startIndex, prices[startIndex], endIndex, prices[endIndex]);
+    const firstIndex: number = startIndex - Math.round((endIndex - startIndex) * 0.2);
+    if (firstIndex < 0) return true;
+
+    return prices.some((price, i) => {
+      if (i < firstIndex || i === startIndex || i === endIndex) return false;
+      return isBelow ? price < line.getY(i) : price > line.getY(i);
+    });
+  };
+
+  const expectedLines: string[] = [];
+
+  for (let endIndex = MIN_LENGTH; endIndex < 200; endIndex++) {
+    for (let startIndex = Math.max(0, endIndex - MAX_LENGTH); startIndex <= endIndex - MIN_LENGTH; startIndex++) {
+      for (const position of [TrendLinePosition.Below, TrendLinePosition.Above]) {
+        if (!isCrossed(startIndex, endIndex, position)) expectedLines.push(`${startIndex}-${endIndex} ${position}`);
+      }
+    }
+  }
+
+  const lines: string[] = state.confirmedTrendLines!.map((line) => `${line.startIndex}-${line.endIndex} ${line.position}`);
+  expect(lines.length).toBeGreaterThan(50);
+  expect(lines.sort()).toEqual(expectedLines.sort());
 });
 
 describe.each([
@@ -127,7 +199,7 @@ describe.each([
     }
   });
 
-  it('removes the crossed line when its replacement fails left-buffer validation', () => {
+  it('removes the crossed line for good when its replacement fails left-buffer validation', () => {
     const controller = new TrendLineController();
     const state: TrendLineStepState = {};
     const bars: Bars = createBars();
@@ -142,13 +214,17 @@ describe.each([
     );
 
     expect(originalTrendLine).toBeDefined();
-    setTickPrice(bars, reflectPrice(60));
-    controller.stepTrendLines(bars, state, 10, 10, false, false);
 
-    expect(
-      state.confirmedTrendLines!.filter((line) => line.startIndex === 2 && line.endIndex === 12 && line.position === position),
-    ).toEqual([]);
-    expect(bars.trendLines.get(2)?.filter((line) => line.endIndex === 12 && line.position === position)).toEqual([]);
+    for (const price of [60, 110]) {
+      setTickPrice(bars, reflectPrice(price));
+      controller.stepTrendLines(bars, state, 10, 10, false, false);
+
+      expect(
+        state.confirmedTrendLines!.filter((line) => line.startIndex === 2 && line.endIndex === 12 && line.position === position),
+      ).toEqual([]);
+      expect(bars.trendLines.get(2)?.filter((line) => line.endIndex === 12 && line.position === position)).toEqual([]);
+    }
+
     expect(originalTrendLine!.function.getY(12)).toBeCloseTo(reflectPrice(110));
   });
 

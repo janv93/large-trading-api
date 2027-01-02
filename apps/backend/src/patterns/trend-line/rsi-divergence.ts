@@ -7,14 +7,14 @@ import { calcCloseChange, calcInitialRsiAverages, calcRsiValue, calcSmoothedRsiA
 export default class RsiDivergenceController extends TrendLineController {
   public stepRsiDivergence(bars: Bars, state: TrendLineStepState, minStrength: number): RsiDivergenceData | undefined {
     state.confirmedTrendLines ??= [];
+    this.removeUnneededTrendLines(bars, state);
+
     const i: number = bars.index;
     const currentRsiDivergence: RsiDivergenceData | undefined = bars.rsiDivergences.get(i);
     const newDivergences: DetectedRsiDivergence[] = [];
 
     for (const trendLine of state.confirmedTrendLines) {
-      this.removeLineWithoutDivergence(bars, state, trendLine);
-      if (trendLine.endIndex !== i) continue;
-      if (currentRsiDivergence?.originTrendLines.some((line) => this.isSameTrendLine(line, trendLine))) continue;
+      if (trendLine.endIndex !== i || this.hasRsiDivergence(bars, trendLine)) continue;
 
       const divergence: RsiDivergenceStrengths | undefined = this.calcRsiDivergence(bars, trendLine, minStrength);
       if (divergence) newDivergences.push({ ...divergence, originTrendLine: trendLine });
@@ -27,43 +27,53 @@ export default class RsiDivergenceController extends TrendLineController {
     return newRsiDivergence;
   }
 
-  private removeLineWithoutDivergence(bars: Bars, state: TrendLineStepState, trendLine: TrendLine): void {
+  private removeUnneededTrendLines(bars: Bars, state: TrendLineStepState): void {
     const previousIndex: number = bars.index - 1;
-    if (trendLine.endIndex !== previousIndex) return;
-    const previousRsiDivergence: RsiDivergenceData | undefined = bars.rsiDivergences.get(previousIndex);
 
-    if (!previousRsiDivergence?.originTrendLines.some((line) => this.isSameTrendLine(line, trendLine))) {
-      state.confirmedTrendLines = state.confirmedTrendLines!.filter((line) => line !== trendLine);
-      this.removeTrendLine(bars, trendLine);
-    }
+    state.confirmedTrendLines = state.confirmedTrendLines!.filter((trendLine) => {
+      if (trendLine.endIndex === previousIndex && !this.hasRsiDivergence(bars, trendLine)) {
+        this.removeTrendLine(bars, trendLine);
+        return false;
+      }
+
+      return this.canStillBreakThrough(trendLine, previousIndex);
+    });
+  }
+
+  private hasRsiDivergence(bars: Bars, trendLine: TrendLine): boolean {
+    const rsiDivergence: RsiDivergenceData | undefined = bars.rsiDivergences.get(trendLine.endIndex);
+    return !!rsiDivergence?.originTrendLines.some((line) => this.isSameTrendLine(line, trendLine));
   }
 
   private calcRsiDivergence(bars: Bars, trendLine: TrendLine, minStrength: number): RsiDivergenceStrengths | undefined {
     const startIndex: number = trendLine.startIndex;
     const endIndex: number = trendLine.endIndex;
     const length: number = trendLine.length;
+    const sqrtLength: number = Math.sqrt(length);
+
+    const closes: number[] = bars.closePrices.slice(startIndex, endIndex + 1);
+    const startPrice: number = trendLine.function.getY(startIndex);
+    const endPrice: number = trendLine.function.getY(endIndex);
+    const priceStandardDeviation: number = this.calcChangeStandardDeviation(closes);
+    if (priceStandardDeviation === 0) return undefined;
+
+    const normalizedPriceSlope: number = Math.tanh((endPrice - startPrice) / (priceStandardDeviation * sqrtLength));
+    if (Math.abs(normalizedPriceSlope) < minStrength) return undefined;
+
     const period: number = Math.floor(length / 2);
     const localRsi: number[] = this.calcLocalRsi(bars, startIndex, endIndex, period);
     const startRsi: number = localRsi[0];
     const endRsi: number = localRsi[localRsi.length - 1];
-    const closes: number[] = bars.closePrices.slice(startIndex, endIndex + 1);
-    const startPrice: number = trendLine.function.getY(startIndex);
-    const endPrice: number = trendLine.function.getY(endIndex);
-
-    const priceStandardDeviation: number = this.calcChangeStandardDeviation(closes);
-    const rsiStandardDeviation: number = this.calcChangeStandardDeviation(localRsi);
-
-    if (priceStandardDeviation === 0 || rsiStandardDeviation === 0) return undefined;
-
-    const sqrtLength: number = Math.sqrt(length);
-    const normalizedPriceSlope: number = Math.tanh((endPrice - startPrice) / (priceStandardDeviation * sqrtLength));
-    const normalizedRsiSlope: number = Math.tanh((endRsi - startRsi) / (rsiStandardDeviation * sqrtLength));
-    const priceGoesUp: boolean = normalizedPriceSlope > 0;
-    const rsiGoesUp: boolean = normalizedRsiSlope > 0;
+    const priceGoesUp: boolean = endPrice > startPrice;
+    const rsiGoesUp: boolean = endRsi > startRsi;
     const isDivergence: boolean = priceGoesUp !== rsiGoesUp;
-
     if (!isDivergence) return undefined;
-    if (Math.abs(normalizedPriceSlope) < minStrength || Math.abs(normalizedRsiSlope) < minStrength) return undefined;
+
+    const rsiStandardDeviation: number = this.calcChangeStandardDeviation(localRsi);
+    if (rsiStandardDeviation === 0) return undefined;
+
+    const normalizedRsiSlope: number = Math.tanh((endRsi - startRsi) / (rsiStandardDeviation * sqrtLength));
+    if (Math.abs(normalizedRsiSlope) < minStrength) return undefined;
     if (!this.isRsiLineUninterrupted(localRsi, startIndex, endIndex, rsiGoesUp)) return undefined;
 
     const strength: number = Math.abs(normalizedPriceSlope - normalizedRsiSlope);
@@ -132,7 +142,12 @@ export default class RsiDivergenceController extends TrendLineController {
   }
 
   private calcChangeStandardDeviation(values: number[]): number {
-    const changes: number[] = values.slice(1).map((value: number, i: number) => value - values[i]);
+    const changes: number[] = [];
+
+    for (let i = 1; i < values.length; i++) {
+      changes.push(values[i] - values[i - 1]);
+    }
+
     if (changes.length < 2) return 0;
 
     return calcStandardDeviation(changes);

@@ -50,6 +50,7 @@ export abstract class SeriesPrimitive implements ISeriesPrimitive<Time> {
 
   protected abstract updatePaneView(): void;
 
+  // Using the same pixel distance per price unit assumes a linear price scale.
   protected getPriceCoordinateConverter(): (price: number) => number | null {
     const zeroPriceY: number | null = this.series!.priceToCoordinate(0);
     const onePriceY: number | null = this.series!.priceToCoordinate(1);

@@ -990,18 +990,14 @@ describe('live worker lifecycle', () => {
   });
 
   it.each([
-    { prices: [11, 9], remainingTrendLineCount: 0, incomingSlopes: [Infinity, expect.closeTo(1 / 11, 10)] },
-    {
-      prices: [9, 11, 9],
-      remainingTrendLineCount: 0,
-      incomingSlopes: [Infinity, expect.closeTo(-1 / 11, 10), expect.closeTo(-1 / 11, 10)],
-    },
-    { prices: [9], remainingTrendLineCount: 1, incomingSlopes: [Infinity] },
-  ])('carries the trend-line state across ticks $prices', async ({ prices, remainingTrendLineCount, incomingSlopes }) => {
+    { prices: [11, 9], remainingTrendLineCount: 0, expectedLowestPrices: [undefined, 11] },
+    { prices: [9, 11, 9], remainingTrendLineCount: 0, expectedLowestPrices: [undefined, 9, 9] },
+    { prices: [9], remainingTrendLineCount: 1, expectedLowestPrices: [undefined] },
+  ])('carries the trend-line state across ticks $prices', async ({ prices, remainingTrendLineCount, expectedLowestPrices }) => {
     const controller = new TrendLineController();
     const pendingCounts: number[] = [];
     const confirmedCounts: number[] = [];
-    const incomingMinSlopesBelow: number[] = [];
+    const incomingLowestPrices: (number | undefined)[] = [];
 
     const strategy = {
       stepSetSignals(bars: Bars, state: StrategyState): void {
@@ -1009,8 +1005,6 @@ describe('live worker lifecycle', () => {
 
         if (bars.lengthAtIndex === 11) {
           state.trendLines = {
-            minSlopesBelow: [Infinity],
-            maxSlopesAbove: [-Infinity],
             pendingTrendLines: [
               {
                 function: new LinearFunction(0, 10, 10, 10),
@@ -1027,7 +1021,7 @@ describe('live worker lifecycle', () => {
           return;
         }
 
-        incomingMinSlopesBelow.push(state.trendLines.minSlopesBelow[0]);
+        incomingLowestPrices.push(state.trendLines.currentBarLowestPrice);
         controller.stepTrendLines(bars, state.trendLines, 40, 200, true, true);
         pendingCounts.push(state.trendLines.pendingTrendLines.length);
         confirmedCounts.push(state.trendLines.confirmedTrendLines.length);
@@ -1041,7 +1035,7 @@ describe('live worker lifecycle', () => {
 
     expect(pendingCounts.at(-1)).toBe(remainingTrendLineCount);
     expect(confirmedCounts).toEqual(prices.map(() => 0));
-    expect(incomingMinSlopesBelow).toEqual(incomingSlopes);
+    expect(incomingLowestPrices).toEqual(expectedLowestPrices);
 
     jest.spyOn(clock, 'now').mockReturnValue(720_000);
     lifecycle.finalizeBar();

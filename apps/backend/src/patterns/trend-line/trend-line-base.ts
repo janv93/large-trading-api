@@ -18,7 +18,7 @@ export default abstract class TrendLineBase extends Base {
 
     state.confirmedTrendLines = state.confirmedTrendLines.filter((trendLine) => {
       if (trendLine.breakThroughIndex !== undefined) return false;
-      if (i < trendLine.endIndex + Math.round(trendLine.length * this.BREAKTHROUGH_MAX_LENGTH_FACTOR)) return true;
+      if (this.canStillBreakThrough(trendLine, i)) return true;
       this.removeTrendLine(bars, trendLine); // past the max length for a breakthrough, remove it from the chart
       return false;
     });
@@ -43,6 +43,10 @@ export default abstract class TrendLineBase extends Base {
     }
 
     return newBreakthroughs;
+  }
+
+  protected canStillBreakThrough(trendLine: TrendLine, index: number): boolean {
+    return index < trendLine.endIndex + Math.round(trendLine.length * this.BREAKTHROUGH_MAX_LENGTH_FACTOR);
   }
 
   protected getPrices(bars: Bars, position: TrendLinePosition): Readonly<Float64Array> {
