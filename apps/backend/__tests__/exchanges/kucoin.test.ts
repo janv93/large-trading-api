@@ -27,7 +27,8 @@ function getAnswer(url: string, config?: any): unknown {
   return getFundingAnswer(config.params);
 }
 
-const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
+const get = jest.fn(async (url: string, config?: any): Promise<any> => {
+  if (url.endsWith('.zip')) return { status: 404 };
   const answer: unknown = getAnswer(url, config);
   if (answer instanceof Error) throw answer;
   return { data: answer, headers: {} };

@@ -1,4 +1,5 @@
 export * from './alpaca.interfaces';
+export * from './archive.interfaces';
 export * from './auto-params.interfaces';
 export * from './backtest-pool.interfaces';
 export * from './backtester.interfaces';

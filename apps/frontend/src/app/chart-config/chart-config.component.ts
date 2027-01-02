@@ -11,6 +11,7 @@ import {
   isFiniteNumber,
   isPositiveInteger,
   isValidParamRange,
+  MAX_RANK,
   normalizeChartConfig,
 } from './chart-config';
 
@@ -138,6 +139,13 @@ export class ChartConfigComponent implements OnChanges, OnInit {
     const prefixSymbols: string[] = matchingSymbols.filter((symbol: string) => symbol.startsWith(query));
     const otherSymbols: string[] = matchingSymbols.filter((symbol: string) => !symbol.startsWith(query));
     return [...prefixSymbols, ...otherSymbols].slice(0, 10);
+  }
+
+  public limitRank(input: HTMLInputElement): void {
+    if (this.config.rank > MAX_RANK) {
+      this.config.rank = MAX_RANK;
+      input.value = String(MAX_RANK);
+    }
   }
 
   public addSymbol(): void {

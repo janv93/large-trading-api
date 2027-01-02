@@ -1,17 +1,21 @@
 ﻿import { BarPrices, Bars, Exchange, Timeframe } from '@shared';
-import { FundingPayment, LivePriceTick, RateLimitBudgetReport, TimeRange } from '@interfaces';
+import { ArchivePeriod, FundingPayment, LivePriceTick, RateLimitBudgetReport, TimeRange } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import { clock, timeframeToMilliseconds } from '@utils';
 import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from '@constants';
 import database from '../data/database';
+import ArchiveClient from './archive-client';
 import BaseExchange from './base-exchange';
 import RateLimiter from './rate-limiter';
 
 export class Binance extends BaseExchange {
   readonly exchange = Exchange.Binance;
-  readonly fundingPaymentsPerRequest = 1000;
+  readonly FUNDING_PAYMENTS_PER_REQUEST = 1000;
+  readonly ARCHIVE_PERIODS: ArchivePeriod[] = [ArchivePeriod.Month, ArchivePeriod.Day];
+  readonly HAS_BARS_WITHOUT_TRADES = true;
   private readonly USD_QUOTE_ASSETS: string[] = ['USDT', 'BUSD', 'USDC'];
   private readonly BARS_PER_REQUEST = 1000;
+  private readonly archiveClient = new ArchiveClient('https://data.binance.vision/data/futures/um');
   private rateLimiter?: Promise<RateLimiter>;
   private fundingResponseTimes: number[] = [];
 
@@ -42,6 +46,10 @@ export class Binance extends BaseExchange {
     return this.getSortedCompletedBars(this.createBars(symbol, timeframe, klines), { startTime: 0, endTime }, requestTime);
   }
 
+  public async getArchivedBars(symbol: string, timeframe: Timeframe, period: ArchivePeriod, startTime: number): Promise<Bars> {
+    return this.createBars(symbol, timeframe, await this.archiveClient.getBarRows(symbol, timeframe, period, startTime));
+  }
+
   public async fetchFundingPayments(symbol: string, { startTime, endTime }: TimeRange): Promise<FundingPayment[]> {
     const fundingPayments: FundingPayment[] = [];
     let nextStartTime: number = startTime;
@@ -49,14 +57,19 @@ export class Binance extends BaseExchange {
     const URL = 'https://fapi.binance.com/fapi/v1/fundingRate';
 
     while (true) {
-      const queryParams = { symbol, startTime: nextStartTime, endTime: endTime - 1, limit: this.fundingPaymentsPerRequest };
+      const queryParams = { symbol, startTime: nextStartTime, endTime: endTime - 1, limit: this.FUNDING_PAYMENTS_PER_REQUEST };
       this.log('GET ' + this.createUrl(URL, queryParams));
       const response: AxiosResponse = await this.fundingRateLimiter.send(1, () => axios.get(URL, { params: queryParams }));
 
       fundingPayments.push(...response.data.map((entry: any) => ({ time: entry.fundingTime, rate: Number(entry.fundingRate) })));
-      if (response.data.length < this.fundingPaymentsPerRequest) return fundingPayments;
+      if (response.data.length < this.FUNDING_PAYMENTS_PER_REQUEST) return fundingPayments;
       nextStartTime = response.data.at(-1).fundingTime + 1;
     }
+  }
+
+  public async getFundingPaymentsOfArchivedMonth(symbol: string, startTime: number): Promise<FundingPayment[]> {
+    const rows: string[][] = await this.archiveClient.getFundingRows(symbol, ArchivePeriod.Month, startTime);
+    return rows.map(([time, _intervalHours, rate]) => ({ time: Number(time), rate: Number(rate) }));
   }
 
   public async getPairs(): Promise<string[]> {
@@ -120,7 +133,7 @@ export class Binance extends BaseExchange {
 
     klines.forEach((kline: any) => {
       const prices: BarPrices = { open: Number(kline[1]), high: Number(kline[2]), low: Number(kline[3]), close: Number(kline[4]) };
-      bars.add(kline[0], prices, Number(kline[5]), kline[8]);
+      bars.add(Number(kline[0]), prices, Number(kline[5]), Number(kline[8]));
     });
 
     return bars;

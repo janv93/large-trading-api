@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { AlpacaFeed, Bars, Exchange, Timeframe } from '@shared';
 import { createBarRow, createBars, getRows } from '../bar-helpers';
+import { createZipFile } from './archive-helpers';
 import FakeDatabase from './fake-database';
 
 const BTCUSDT = { exchange: Exchange.Binance, symbol: 'BTCUSDT' };
@@ -17,12 +18,14 @@ describe('funding history', () => {
   let fundingEntries: { fundingTime: number; fundingRate: string }[];
   let fundingPublishDelayMs: number;
   let isFundingUnavailable: boolean;
+  let archivedFundingFiles: Map<string, string>;
   let database: FakeDatabase;
   let binance: any;
   let barHistory: any;
   let fundingHistory: any;
 
-  const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
+  const get = jest.fn(async (url: string, config?: any): Promise<any> => {
+    if (url.endsWith('.zip')) return getArchiveResponse(url);
     if (url.includes('/exchangeInfo')) return { data: EXCHANGE_INFO, headers: {} };
     if (url.includes('kucoin')) return { data: { code: '200000', data: [] }, headers: {} };
     const { startTime = 0, endTime = Infinity } = config.params;
@@ -37,14 +40,19 @@ describe('funding history', () => {
     return { data: openTimes.map((openTime) => [openTime, '1', '1', '1', '1', '0', 0, '0', 0]), headers: {} };
   });
 
+  function getArchiveResponse(url: string): any {
+    const csv: string | undefined = archivedFundingFiles.get(url.split('/').at(-1)!);
+    return csv === undefined ? { status: 404 } : { status: 200, data: createZipFile(csv) };
+  }
+
   async function getBarsWithFunding(startTime: number, timeframe: Timeframe): Promise<Bars> {
     const bars: Bars = await binance.getBarsFromStartUntilNow('BTCUSDT', startTime, timeframe);
     await fundingHistory.addFundingRates(bars, startTime);
     return bars;
   }
 
-  function getFundingRequestConfigs(urlPart: string): any[] {
-    return get.mock.calls.filter(([url]) => url.includes(urlPart)).map(([, config]) => config);
+  function getFundingRequestConfigs(path: string): any[] {
+    return get.mock.calls.filter(([url]) => url.endsWith(path)).map(([, config]) => config);
   }
 
   function getFundingRequestRanges(): number[][] {
@@ -56,6 +64,7 @@ describe('funding history', () => {
     fundingEntries = EIGHT_HOUR_FUNDING_ENTRIES;
     fundingPublishDelayMs = 0;
     isFundingUnavailable = false;
+    archivedFundingFiles = new Map();
     database = new FakeDatabase();
     get.mockClear();
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -264,6 +273,59 @@ describe('funding history', () => {
     await fundingHistory.getFundingRate({ exchange: Exchange.Kucoin, symbol: 'BTCUSDT' }, START_TIME, START_TIME + 60_000 - 1);
 
     expect([getFundingRequestConfigs('/fundingRate').length, getFundingRequestConfigs('/funding-rates').length]).toEqual([1, 1]);
+  });
+
+  describe('archive', () => {
+    const START_TIME: number = Date.UTC(2025, 0, 1);
+    const END_TIME: number = Date.UTC(2026, 2, 1);
+
+    function createArchivedFundingFile(year: number, month: number): void {
+      const PAYMENTS_PER_DAY = 3;
+      const paymentCount: number = new Date(Date.UTC(year, month, 0)).getUTCDate() * PAYMENTS_PER_DAY;
+      const firstTime: number = Date.UTC(year, month - 1);
+      const rows: string[] = Array.from({ length: paymentCount }, (_, i) => `${firstTime + i * 8 * 60 * 60_000},8,0.01`);
+      const csv: string = ['calc_time,funding_interval_hours,last_funding_rate', ...rows, ''].join('\n');
+      archivedFundingFiles.set(`BTCUSDT-fundingRate-${year}-${String(month).padStart(2, '0')}.zip`, csv);
+    }
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: END_TIME });
+      fundingEntries = Array.from({ length: 500 * 3 }, (_, i) => ({ fundingTime: START_TIME + i * 8 * 60 * 60_000, fundingRate: '1' }));
+    });
+
+    it('takes a long history from monthly files and asks the exchange only for months without one', async () => {
+      for (let month = 1; month <= 12; month++) {
+        if (month !== 6) createArchivedFundingFile(2025, month);
+      }
+
+      const fundingRate: number = await fundingHistory.getFundingRate(BTCUSDT, START_TIME, END_TIME - 1);
+
+      expect(getFundingRequestRanges()).toEqual([
+        [Date.UTC(2025, 5, 1), Date.UTC(2025, 6, 1) - 1],
+        [Date.UTC(2026, 0, 1), END_TIME - 1],
+      ]);
+
+      expect(fundingRate).toBeCloseTo((365 - 30) * 3 * 0.01 + (30 + 31 + 28) * 3);
+    });
+
+    it('takes only the payments of the requested time from the first monthly file', async () => {
+      const MIDDLE_OF_MONTH: number = Date.UTC(2025, 0, 16);
+      createArchivedFundingFile(2025, 1);
+      const writeFundingPayments = jest.spyOn(database, 'writeFundingPayments');
+      await fundingHistory.getFundingRate(BTCUSDT, MIDDLE_OF_MONTH, END_TIME - 1);
+      const times: number[] = writeFundingPayments.mock.calls.flatMap(([, , payments]) => payments.map((payment) => payment.time));
+
+      expect(times[0]).toBe(MIDDLE_OF_MONTH);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      expect(new Set(times).size).toBe((END_TIME - MIDDLE_OF_MONTH) / (8 * 60 * 60_000));
+    });
+
+    it('asks the exchange when all payments fit into one request or the exchange is KuCoin', async () => {
+      await fundingHistory.getFundingRate(BTCUSDT, Date.UTC(2025, 10, 1), END_TIME - 1);
+      await fundingHistory.getFundingRate({ exchange: Exchange.Kucoin, symbol: 'XBTUSDTM' }, START_TIME, END_TIME - 1);
+
+      expect(get.mock.calls.filter(([url]) => url.endsWith('.zip'))).toEqual([]);
+    });
   });
 
   it('has no funding for a stock and asks no exchange for it', async () => {

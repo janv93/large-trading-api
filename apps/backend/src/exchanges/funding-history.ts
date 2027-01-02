@@ -1,7 +1,7 @@
 import { MS_PER_HOUR } from '@constants';
-import { FundingPayment, TimeRange } from '@interfaces';
+import { ArchivedFundingMonth, ArchivePeriod, FundingPayment, TimeRange } from '@interfaces';
 import { Bars, Exchange, ExchangeSymbol } from '@shared';
-import { calcBarCloseTime, getGaps, splitTimeRange } from '@utils';
+import { calcBarCloseTime, getCalendarRanges, getGaps, isInTimeRange, splitTimeRange } from '@utils';
 import database from '../data/database';
 import binance, { Binance } from './binance';
 import kucoin, { Kucoin } from './kucoin';
@@ -33,7 +33,7 @@ class FundingHistory {
     const downloadRange: TimeRange = { ...timeRange, startTime: this.calcDownloadStartTime(exchangeClient, timeRange, newestStoredRange) };
     const gaps: TimeRange[] = getGaps(storedRanges, downloadRange).filter((gap) => this.hasNewPossiblePayment(exchange, symbol, gap));
     const paymentsByGap: FundingPayment[][] = await Promise.all(
-      gaps.map((gap) => this.getFundingPaymentsInParallel(exchangeClient, symbol, gap)),
+      gaps.map((gap) => this.getFundingPaymentsInGap(exchangeClient, symbol, gap)),
     );
 
     for (const [i, gap] of gaps.entries()) {
@@ -84,6 +84,32 @@ class FundingHistory {
     return `${exchange}:${symbol}`;
   }
 
+  private async getFundingPaymentsInGap(exchangeClient: Binance | Kucoin, symbol: string, gap: TimeRange): Promise<FundingPayment[]> {
+    const archivedMonths: ArchivedFundingMonth[] = await this.getArchivedMonths(exchangeClient, symbol, gap);
+
+    const unarchivedPayments: FundingPayment[][] = await Promise.all(
+      getGaps(archivedMonths, gap).map((timeRange) => this.getFundingPaymentsInParallel(exchangeClient, symbol, timeRange)),
+    );
+
+    return [...archivedMonths.flatMap((month) => month.fundingPayments), ...unarchivedPayments.flat()]
+      .filter((fundingPayment) => isInTimeRange(fundingPayment.time, gap))
+      .sort((a, b) => a.time - b.time);
+  }
+
+  private async getArchivedMonths(exchangeClient: Binance | Kucoin, symbol: string, timeRange: TimeRange): Promise<ArchivedFundingMonth[]> {
+    const fitsIntoOneRequest: boolean = timeRange.endTime - timeRange.startTime <= this.calcMaxRequestDuration(exchangeClient);
+    if (exchangeClient.exchange !== Exchange.Binance || fitsIntoOneRequest) return [];
+
+    const months: ArchivedFundingMonth[] = await Promise.all(
+      getCalendarRanges(timeRange, ArchivePeriod.Month).map(async (month) => ({
+        ...month,
+        fundingPayments: await binance.getFundingPaymentsOfArchivedMonth(symbol, month.startTime),
+      })),
+    );
+
+    return months.filter((month) => month.fundingPayments.length > 0);
+  }
+
   private async getFundingPaymentsInParallel(
     exchangeClient: Binance | Kucoin,
     symbol: string,
@@ -96,8 +122,8 @@ class FundingHistory {
     return paymentsByRequest.flat();
   }
 
-  private calcMaxRequestDuration({ fundingPaymentsPerRequest }: Binance | Kucoin): number {
-    return (fundingPaymentsPerRequest - 1) * 8 * MS_PER_HOUR;
+  private calcMaxRequestDuration(exchangeClient: Binance | Kucoin): number {
+    return (exchangeClient.FUNDING_PAYMENTS_PER_REQUEST - 1) * 8 * MS_PER_HOUR;
   }
 
   private assignFundingPayments(bars: Bars, fundingPayments: FundingPayment[]): void {

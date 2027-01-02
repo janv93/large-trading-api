@@ -12,6 +12,27 @@ The number of bars in a time range is not known for stocks, because of nights, w
 
 Going back through a pause of months this way would take hundreds of requests and load far too many bars from before it. When the app reaches a time without bars, it therefore asks for the newest bars before that time.
 
+## Archives of Binance and KuCoin
+
+Binance and KuCoin also publish their history as files. Downloading them does not count towards the request limits, while a long history of short bars requested from the exchange spends most of its download time waiting for them. Files are therefore used for long histories of short bars, and the rest comes from the exchange. Alpaca has no such files.
+
+The files are made for whole months or days and appear a day or more later, so the newest bars always come from the exchange. A range that fits into one request comes from there too, because one request is faster than several files. Files that would hold only a few bars are not used, because the exchange returns the same bars with far fewer downloads.
+
+A missing file is normal, for example for the newest days or before a symbol was listed. Any other error stops the run like a failed request. Asking the exchange instead would hide that the archive no longer works, and the downloads would quietly become slow again.
+
+In January 2027, the files of about 40 Binance and 40 KuCoin symbols were compared with the exchanges' own bars. The files are not always right:
+
+- Some of Binance's month files miss days that its day files contain. Binance returns a bar even for a time without trades, so a day with fewer bars than expected is known to be incomplete.
+- On 7 days, a few bars differ from the exchange's own, and sometimes it is the exchange whose bars are wrong. The worst day is 2024-10-28, when Binance's files are wrong for about 75 minutes, by up to 3 % in the checked symbols. This is rare enough to accept. A list of these days would have to be maintained by hand, and a comparison with the exchange's day bars would not find them.
+- KuCoin's files are not sorted, and since 2025-09-29 their volume is exactly twice the volume of the same trades. KuCoin has no bar for a time without trades, so a missing bar cannot be noticed.
+
+The files of both exchanges can go back further than the exchange itself, but the history still starts where the exchange's own history starts:
+
+- KuCoin's files go back to 2023, while the exchange returns short bars only for about the last 2 years. For older bars, the exchange could neither replace a missing file nor find the newest bars before a pause, so they would need special cases. Only about a third of the symbols traded back then, and Binance has longer histories of short bars.
+- Binance's files can hold bars of an earlier listing, for example under ICPUSDT.
+
+Binance's funding comes from files too, because its limit for funding requests is especially low (see [agent-docs/TRADING_COSTS.md](../../../../agent-docs/TRADING_COSTS.md)). KuCoin has only one funding file per day with a few payments each, so its funding comes from the exchange.
+
 ## Alpaca Responses Below One Day
 
 Alpaca builds stock bars shorter than one day from its minute bars at the time of the request, and one response covers only about 10000 minute bars, whatever limit the request asks for. A response with hour bars therefore holds only about 170 to 260 bars, depending on how much the stock traded in that period. Downloading years of such bars for many stocks takes thousands of requests, so with the 200 requests per minute of Alpaca's free plan, a first download of many stocks waits for the rate limit several times.

@@ -12,6 +12,7 @@ import {
 import { ChartConfig } from '@interfaces';
 
 export const BAR_COUNT_IN_THOUSANDS_OPTIONS: number[] = [1, 10, 100, 200, 1000];
+export const MAX_RANK = 96;
 
 const STORAGE_KEY = 'large-trading.chartConfig.v1';
 
@@ -49,7 +50,7 @@ export function normalizeChartConfig(value: Partial<ChartConfig> | null | undefi
     live: Boolean(value?.live),
     symbols: symbols.length ? symbols : structuredClone(DEFAULT_CONFIG.symbols),
     autoSymbols: Boolean(value?.autoSymbols),
-    rank: getPositiveInteger(value?.rank, DEFAULT_CONFIG.rank),
+    rank: Math.min(getPositiveInteger(value?.rank, DEFAULT_CONFIG.rank), MAX_RANK),
   };
 }
 

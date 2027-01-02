@@ -3,6 +3,7 @@ import { AxiosResponse } from 'axios';
 import { EventEmitter, once } from 'events';
 import executionContext from '../execution-context';
 import { clock, sleep } from '@utils';
+import RequestSlots from './request-slots';
 
 export default class RateLimiter {
   private budgetReports: RateLimitBudgetReport[] = [];
@@ -11,8 +12,7 @@ export default class RateLimiter {
   private isWaitNotified = false;
   private readonly requestEvents = new EventEmitter().setMaxListeners(Infinity);
   private readonly MAX_PARALLEL_REQUESTS = 50;
-  private freeSlotCount: number = this.MAX_PARALLEL_REQUESTS;
-  private readonly slotQueue: (() => void)[] = [];
+  private readonly requestSlots = new RequestSlots(this.MAX_PARALLEL_REQUESTS);
 
   public constructor(
     private readonly getBudgetReport: (response: AxiosResponse) => RateLimitBudgetReport | undefined,
@@ -20,32 +20,7 @@ export default class RateLimiter {
   ) {}
 
   public async send(weight: number, request: () => Promise<AxiosResponse>): Promise<AxiosResponse> {
-    await this.takeSlot();
-
-    try {
-      executionContext.signal.throwIfAborted();
-      return await this.sendWithinBudget(weight, request);
-    } finally {
-      this.releaseSlot();
-    }
-  }
-
-  private async takeSlot(): Promise<void> {
-    if (this.freeSlotCount > 0) {
-      this.freeSlotCount--;
-    } else {
-      await new Promise<void>((resolve) => this.slotQueue.push(resolve));
-    }
-  }
-
-  private releaseSlot(): void {
-    const startNextRequest: (() => void) | undefined = this.slotQueue.shift();
-
-    if (startNextRequest) {
-      startNextRequest();
-    } else {
-      this.freeSlotCount++;
-    }
+    return this.requestSlots.run(() => this.sendWithinBudget(weight, request));
   }
 
   private async sendWithinBudget(weight: number, request: () => Promise<AxiosResponse>): Promise<AxiosResponse> {

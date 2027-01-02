@@ -1,9 +1,10 @@
 import { MS_PER_MINUTE } from '@constants';
-import { BarBlockRange, TimeRange } from '@interfaces';
+import { ArchivedBarDay, BarBlockRange, TimeRange } from '@interfaces';
 import { AlpacaFeed, Bars, Exchange, ExchangeSymbol, Timeframe } from '@shared';
 import { calcBarCloseTime, calcMaxOpenTimeOfCompletedBar, calcNextBarOpenTime, clock, getGaps, timeframeToMilliseconds } from '@utils';
 import database from '../data/database';
 import alpaca from './alpaca';
+import barArchive from './bar-archive';
 import BaseExchange from './base-exchange';
 import binance from './binance';
 import fundingHistory from './funding-history';
@@ -144,7 +145,7 @@ class BarHistory {
         await this.writeTimeBeforeFirstBar(exchangeSymbol, timeframe, storedRanges[0].startTime);
       } else {
         const gaps: TimeRange[] = getGaps(storedRanges, { startTime, endTime });
-        const barsByGap: Bars[] = await Promise.all(gaps.map((gap) => exchangeClient.getBarsInParallel(symbol, timeframe, gap, feed)));
+        const barsByGap: Bars[] = await Promise.all(gaps.map((gap) => this.getBarsInGap(exchangeSymbol, timeframe, gap)));
 
         for (const [i, gap] of gaps.entries()) {
           await database.writeBars(barsByGap[i], gap);
@@ -153,6 +154,25 @@ class BarHistory {
         durationFactor *= 2;
       }
     }
+  }
+
+  private async getBarsInGap(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, gap: TimeRange): Promise<Bars> {
+    const { exchange, symbol, feed } = exchangeSymbol;
+    const exchangeClient: BaseExchange = this.exchanges[exchange];
+    const archivedDays: ArchivedBarDay[] = await barArchive.getDays(exchangeSymbol, timeframe, gap);
+
+    const unarchivedBars: Bars[] = await Promise.all(
+      getGaps(archivedDays, gap).map((timeRange) => exchangeClient.getBarsInParallel(symbol, timeframe, timeRange, feed)),
+    );
+
+    const bars = new Bars(exchangeSymbol, timeframe);
+
+    [...archivedDays.map((day) => day.bars), ...unarchivedBars]
+      .filter((partialBars) => partialBars.lengthAtIndex > 0)
+      .sort((a, b) => a.openTimes.at(0) - b.openTimes.at(0))
+      .forEach((partialBars) => bars.append(partialBars));
+
+    return bars;
   }
 
   private async writeTimeBeforeFirstBar(exchangeSymbol: ExchangeSymbol, timeframe: Timeframe, oldestStoredTime: number): Promise<void> {

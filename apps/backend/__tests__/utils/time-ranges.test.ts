@@ -1,13 +1,23 @@
 import { describe, expect, it } from '@jest/globals';
 import { Exchange, Timeframe } from '@shared';
-import { TimeRange } from '@interfaces';
-import { calcBarCloseTime, calcMaxOpenTimeOfCompletedBar, getGaps, splitTimeRange } from '@utils';
+import { ArchivePeriod, TimeRange } from '@interfaces';
+import { calcBarCloseTime, calcMaxOpenTimeOfCompletedBar, getCalendarRanges, getGaps, splitTimeRange } from '@utils';
 
 function createTimeRanges(ranges: number[][]): TimeRange[] {
   return ranges.map(([startTime, endTime]) => ({ startTime, endTime }));
 }
 
 describe('time ranges', () => {
+  it.each([
+    { period: ArchivePeriod.Month, dates: ['2025-11-01', '2025-12-01', '2026-01-01', '2026-02-01'] },
+    { period: ArchivePeriod.Day, dates: ['2025-11-30', '2025-12-01', '2025-12-02'], endTime: Date.UTC(2025, 11, 2) },
+  ])('returns every $period range that a time range touches', ({ period, dates, endTime = Date.UTC(2026, 0, 1) + 1 }) => {
+    const times: number[] = dates.map((date) => Date.parse(date));
+    const calendarRanges: TimeRange[] = getCalendarRanges({ startTime: Date.UTC(2025, 10, 30, 8), endTime }, period);
+
+    expect(calendarRanges).toEqual(createTimeRanges(times.slice(1).map((time, i) => [times[i], time])));
+  });
+
   it.each([
     { name: 'nothing is stored', stored: [], gaps: [[10, 50]] },
     { name: 'everything is stored', stored: [[0, 60]], gaps: [] },

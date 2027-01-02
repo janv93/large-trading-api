@@ -1,14 +1,18 @@
 ﻿import { BarPrices, Bars, Exchange, Timeframe } from '@shared';
-import { FundingPayment, LivePriceTick, RateLimitBudgetReport, TimeRange } from '@interfaces';
+import { ArchivePeriod, FundingPayment, LivePriceTick, RateLimitBudgetReport, TimeRange } from '@interfaces';
 import axios, { AxiosResponse } from 'axios';
 import { NS_PER_MS } from '@constants';
+import ArchiveClient from './archive-client';
 import BaseExchange from './base-exchange';
 import RateLimiter from './rate-limiter';
 import { clock, timeframeToMilliseconds, timeframeToMinutes } from '@utils';
 
 export class Kucoin extends BaseExchange {
   readonly exchange = Exchange.Kucoin;
-  readonly fundingPaymentsPerRequest = 100;
+  readonly FUNDING_PAYMENTS_PER_REQUEST = 100;
+  readonly ARCHIVE_PERIODS: ArchivePeriod[] = [ArchivePeriod.Day];
+  readonly HAS_BARS_WITHOUT_TRADES = false;
+  private readonly archiveClient = new ArchiveClient('https://historical-data.kucoin.com/data/futures');
 
   private readonly rateLimiter = new RateLimiter(
     (response: AxiosResponse) => this.getBudgetReport(response),
@@ -53,6 +57,12 @@ export class Kucoin extends BaseExchange {
     return this.getSortedCompletedBars(this.createBars(symbol, timeframe, klines), { startTime: 0, endTime }, requestTime);
   }
 
+  public async getArchivedBars(symbol: string, timeframe: Timeframe, period: ArchivePeriod, startTime: number): Promise<Bars> {
+    const archivedSymbol: string = symbol.replace(/^XBTUSD/, 'BTCUSD');
+    const rows: string[][] = await this.archiveClient.getBarRows(archivedSymbol, timeframe, period, startTime);
+    return this.createBars(symbol, timeframe, this.halveDoubledVolumes(rows)).getSortedUniqueBars();
+  }
+
   public async fetchFundingPayments(symbol: string, { startTime, endTime }: TimeRange): Promise<FundingPayment[]> {
     const fundingPayments: FundingPayment[] = [];
     let nextEndTime: number = endTime - 1;
@@ -66,7 +76,7 @@ export class Kucoin extends BaseExchange {
 
       const entries: any[] = this.getCheckedData(response) ?? [];
       fundingPayments.push(...entries.map((entry: any) => ({ time: entry.timepoint, rate: entry.fundingRate })));
-      if (entries.length < this.fundingPaymentsPerRequest) return fundingPayments.sort((a, b) => a.time - b.time);
+      if (entries.length < this.FUNDING_PAYMENTS_PER_REQUEST) return fundingPayments.sort((a, b) => a.time - b.time);
       nextEndTime = entries.at(-1).timepoint - 1;
     }
   }
@@ -98,10 +108,19 @@ export class Kucoin extends BaseExchange {
 
     klines.forEach((kline: any) => {
       const prices: BarPrices = { open: Number(kline[1]), high: Number(kline[2]), low: Number(kline[3]), close: Number(kline[4]) };
-      bars.add(kline[0], prices, Number(kline[5]));
+      bars.add(Number(kline[0]), prices, Number(kline[5]));
     });
 
     return bars;
+  }
+
+  private halveDoubledVolumes(rows: string[][]): unknown[][] {
+    const DOUBLED_VOLUME_START_TIME: number = Date.UTC(2025, 8, 29);
+
+    return rows.map(([openTime, open, high, low, close, volume]) => {
+      const isVolumeDoubled: boolean = Number(openTime) >= DOUBLED_VOLUME_START_TIME;
+      return [openTime, open, high, low, close, isVolumeDoubled ? Number(volume) / 2 : volume];
+    });
   }
 
   private getBudgetReport(response: AxiosResponse): RateLimitBudgetReport | undefined {

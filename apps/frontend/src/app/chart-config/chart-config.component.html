@@ -93,7 +93,15 @@
         </label>
         <label>
           <span>rank</span>
-          <input type="number" min="1" step="1" [(ngModel)]="config.rank" [disabled]="!config.autoSymbols" />
+          <input
+            #rankInput
+            type="number"
+            min="1"
+            step="1"
+            [(ngModel)]="config.rank"
+            (ngModelChange)="limitRank(rankInput)"
+            [disabled]="!config.autoSymbols"
+          />
         </label>
       </div>
       <fieldset class="symbol-list" [disabled]="config.autoSymbols">

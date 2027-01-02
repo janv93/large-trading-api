@@ -22,7 +22,8 @@ let database: FakeDatabase;
 
 const EXCHANGE_INFO = { rateLimits: [{ rateLimitType: 'REQUEST_WEIGHT', interval: 'MINUTE', intervalNum: 1, limit: 2400 }] };
 
-const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; headers: unknown }> => {
+const get = jest.fn(async (url: string, config?: any): Promise<any> => {
+  if (url.endsWith('.zip')) return { status: 404 };
   if (url.includes('/exchangeInfo')) return { data: EXCHANGE_INFO, headers: {} };
 
   if (url.includes('/fundingRate')) {
@@ -46,7 +47,7 @@ const get = jest.fn(async (url: string, config?: any): Promise<{ data: unknown; 
 });
 
 function countBarRequests(): number {
-  return get.mock.calls.filter(([url]) => url.includes('/klines')).length;
+  return get.mock.calls.filter(([url]) => url.endsWith('/klines')).length;
 }
 
 afterEach(() => {
@@ -213,7 +214,7 @@ describe('binance bars', () => {
     klineOpenTimes = Array.from({ length: 2500 }, (_, i) => Date.UTC(2026, 0, 1) + i * 60_000);
     jest.useFakeTimers({ now: Date.UTC(2026, 0, 1) + 2500 * 60_000 });
     const bars: Bars = await binance.getBarsFromStartUntilNow('BTCUSDT', Date.UTC(2026, 0, 1), Timeframe._1Minute);
-    const barRequestConfigs: any[] = get.mock.calls.filter(([url]) => url.includes('/klines')).map(([, config]) => config);
+    const barRequestConfigs: any[] = get.mock.calls.filter(([url]) => url.endsWith('/klines')).map(([, config]) => config);
 
     expect(getOpenTimes(bars)).toEqual(klineOpenTimes);
     expect(barRequestConfigs.map((config) => [config.params.startTime, config.params.endTime])).toEqual([

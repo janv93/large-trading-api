@@ -20,6 +20,7 @@ describe('bar history', () => {
 
   const get = jest.fn(async (url: string, config?: any): Promise<any> => {
     if (url.includes('/exchangeInfo')) return { data: EXCHANGE_INFO, headers: {} };
+    if (url.endsWith('.zip')) return { status: 404 };
     if (url.includes('/fundingRate')) return { data: [], headers: {} };
     const publishedUntilTime: number = publishedUntilTimes.shift() ?? Infinity;
     highestRunningRequestCount = Math.max(highestRunningRequestCount, ++runningRequestCount);
@@ -35,8 +36,12 @@ describe('bar history', () => {
     return { data, headers };
   });
 
+  function getBarRequests(): any[][] {
+    return get.mock.calls.filter(([url]) => url.endsWith('/klines'));
+  }
+
   function getRequestedBarCounts(): number[] {
-    const requests: any[] = get.mock.calls.filter(([url]) => url.includes('/klines')).map(([, config]) => config.params);
+    const requests: any[] = getBarRequests().map(([, config]) => config.params);
     return requests
       .filter((params) => params.limit > 1)
       .map(({ startTime = 0, endTime, limit }) => Math.min(openTimes.filter((time) => time >= startTime && time <= endTime).length, limit));
@@ -47,7 +52,7 @@ describe('bar history', () => {
   }
 
   function countBarRequests(): number {
-    return get.mock.calls.filter(([url]) => url.includes('/klines')).length;
+    return getBarRequests().length;
   }
 
   function getBars(newestBarCount: number, isLive = false): Promise<Bars> {
@@ -133,7 +138,7 @@ describe('bar history', () => {
     expect(getOpenTimes(bars)).toEqual(openTimes.slice(0, 40_000));
     expect(requestedBarCount).toBe(40_000);
     expect(getOpenTimes(repeatedBars)).toEqual(getOpenTimes(bars));
-    expect(get.mock.calls.filter(([url]) => url.includes('/klines'))).toEqual([]);
+    expect(getBarRequests()).toEqual([]);
   });
 
   it('goes further back until it has enough bars when the symbol did not trade all the time', async () => {
@@ -180,7 +185,7 @@ describe('bar history', () => {
     const bars: Bars = await getBars(1000);
 
     expect(getOpenTimes(bars)).toEqual(openTimes.slice(4000));
-    expect(get.mock.calls.filter(([url]) => url.includes('/klines'))).toHaveLength(1);
+    expect(countBarRequests()).toBe(1);
   });
 
   it('downloads the bars of a symbol that trades again after a long pause', async () => {
@@ -192,7 +197,7 @@ describe('bar history', () => {
     const bars: Bars = await getBars(1000);
 
     expect(getOpenTimes(bars)).toEqual(openTimes.slice(4010, 5010));
-    expect(get.mock.calls.filter(([url]) => url.includes('/klines')).length).toBeLessThan(5);
+    expect(countBarRequests()).toBeLessThan(5);
   });
 
   it.each([
